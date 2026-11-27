@@ -1,0 +1,7 @@
+/smw_core/config/config.local.php
+/smw_core/storage/logs/*.log
+/smw_core/storage/temporary/*
+!/smw_core/storage/temporary/.htaccess
+!/smw_core/storage/temporary/index.php
+.DS_Store
+Thumbs.db

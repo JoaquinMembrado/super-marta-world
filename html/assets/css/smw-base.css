@@ -1,0 +1,277 @@
+/* Super Marta World — CSS Base (Estética 16-bit / Pixel Art original, Fase 1) */
+
+:root {
+    --smw-sky-top: #2b7de9;
+    --smw-sky-bottom: #7cc4fa;
+    --smw-panel-bg: #fffdf7;
+    --smw-panel-alt: #f4efe0;
+    --smw-ink: #1b2236;
+    --smw-ink-muted: #495473;
+    --smw-border: #1b2236;
+    --smw-accent-grass: #2ea84f;
+    --smw-accent-sun: #f7c927;
+    --smw-accent-berry: #d94862;
+    --smw-accent-sky: #2563eb;
+    --smw-pixel-shadow: 4px 4px 0 #1b2236;
+    --smw-font-pixel: "Courier New", Courier, monospace;
+    --smw-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+}
+
+body.smw-body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--smw-font-ui);
+    color: var(--smw-ink);
+    background: linear-gradient(180deg, var(--smw-sky-top) 0%, var(--smw-sky-bottom) 55%, #b7e4c7 100%);
+    position: relative;
+    overflow-x: hidden;
+}
+
+.smw-sky-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: 16px 16px;
+    z-index: 0;
+}
+
+.smw-shell {
+    position: relative;
+    z-index: 1;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 1.25rem 1rem 2.5rem;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    gap: 1.25rem;
+}
+
+.smw-header {
+    background-color: var(--smw-panel-bg);
+    border: 3px solid var(--smw-border);
+    box-shadow: var(--smw-pixel-shadow);
+    padding: 0.85rem 1.1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.smw-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.smw-pixel-badge {
+    font-family: var(--smw-font-pixel);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    background-color: var(--smw-accent-sun);
+    color: var(--smw-border);
+    border: 2px solid var(--smw-border);
+    padding: 0.25rem 0.5rem;
+}
+
+.smw-brand__link {
+    font-family: var(--smw-font-pixel);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--smw-ink);
+    text-decoration: none;
+}
+
+.smw-brand__link:hover,
+.smw-brand__link:focus-visible {
+    color: var(--smw-accent-sky);
+    outline: 2px solid var(--smw-accent-sky);
+    outline-offset: 2px;
+}
+
+.smw-status-pill {
+    font-family: var(--smw-font-pixel);
+    font-size: 0.8rem;
+    font-weight: 700;
+    background-color: var(--smw-accent-grass);
+    color: #ffffff;
+    border: 2px solid var(--smw-border);
+    padding: 0.3rem 0.65rem;
+    display: inline-block;
+}
+
+.smw-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.smw-card {
+    background-color: var(--smw-panel-bg);
+    border: 3px solid var(--smw-border);
+    box-shadow: var(--smw-pixel-shadow);
+    padding: 1.35rem;
+}
+
+.smw-pixel-horizon {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+    height: 44px;
+    padding: 0.4rem 0.75rem;
+    margin-bottom: 1rem;
+    background-color: #dff2ff;
+    border: 2px solid var(--smw-border);
+}
+
+.smw-pixel-block {
+    display: inline-block;
+    border: 2px solid var(--smw-border);
+}
+
+.smw-pixel-block--sun {
+    width: 20px;
+    height: 20px;
+    background-color: var(--smw-accent-sun);
+    align-self: flex-start;
+}
+
+.smw-pixel-block--hill {
+    width: 48px;
+    height: 18px;
+    background-color: var(--smw-accent-grass);
+}
+
+.smw-pixel-block--star {
+    width: 14px;
+    height: 14px;
+    background-color: var(--smw-accent-berry);
+    margin-left: auto;
+    align-self: center;
+}
+
+.smw-pixel-block--castle {
+    width: 28px;
+    height: 26px;
+    background-color: #e5d4b3;
+}
+
+.smw-kicker {
+    margin: 0 0 0.4rem;
+    font-family: var(--smw-font-pixel);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--smw-accent-sky);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.smw-title {
+    margin: 0 0 0.75rem;
+    font-family: var(--smw-font-pixel);
+    font-size: clamp(1.5rem, 4vw, 2.25rem);
+    line-height: 1.2;
+    color: var(--smw-ink);
+}
+
+.smw-title--small {
+    font-size: clamp(1.25rem, 3vw, 1.65rem);
+}
+
+.smw-h2 {
+    margin: 0 0 0.5rem;
+    font-family: var(--smw-font-pixel);
+    font-size: 1.05rem;
+    color: var(--smw-ink);
+}
+
+.smw-lead {
+    margin: 0 0 1rem;
+    font-size: 1.02rem;
+    line-height: 1.6;
+    color: var(--smw-ink-muted);
+}
+
+.smw-text {
+    margin: 0;
+    font-size: 0.96rem;
+    line-height: 1.55;
+    color: var(--smw-ink-muted);
+}
+
+.smw-notice {
+    background-color: var(--smw-panel-alt);
+    border: 2px solid var(--smw-border);
+    border-left: 6px solid var(--smw-accent-sky);
+    padding: 0.85rem 1rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.smw-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.15rem;
+}
+
+.smw-debug {
+    margin: 1rem 0;
+    padding: 0.85rem;
+    background-color: #111827;
+    color: #f9fafb;
+    font-family: var(--smw-font-pixel);
+    font-size: 0.82rem;
+    overflow-x: auto;
+    border: 2px solid var(--smw-border);
+}
+
+.smw-back-link {
+    display: inline-block;
+    margin-top: 0.75rem;
+    font-family: var(--smw-font-pixel);
+    font-weight: 700;
+    color: var(--smw-accent-sky);
+    text-decoration: none;
+}
+
+.smw-back-link:hover,
+.smw-back-link:focus-visible {
+    text-decoration: underline;
+}
+
+.smw-footer {
+    background-color: var(--smw-panel-bg);
+    border: 3px solid var(--smw-border);
+    box-shadow: var(--smw-pixel-shadow);
+    padding: 0.85rem 1.1rem;
+    font-size: 0.88rem;
+    color: var(--smw-ink-muted);
+}
+
+.smw-footer__text {
+    margin: 0;
+    line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+    .smw-card {
+        padding: 1rem;
+    }
+}
