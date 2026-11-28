@@ -1,5 +1,12 @@
 # Changelog
 
+## Misión Hotel Hard Rock (Adeje) — Plano Interactivo 16-bit, Pin-Pon y Snorkel
+- Añadida migración idempotente `006_mission_hard_rock_adeje.sql` activando el módulo `tenerife-hard-rock` con sus 2 fases (`ping-pong`, fragmento `HRK-3P1`; `snorkel`, fragmento `HRK-8S5`), sello `STAMP-TFN-HARDROCK` y desbloqueo automático de las 6 excursiones de Tenerife al completar ambas fases.
+- Creado el plano interactivo SVG 16-bit del Hotel Hard Rock (`views/missions/partials/hard_rock_map.php` + `assets/js/smw-hard-rock-map.js`) como selector visual de fases con pantalla completa y puntos de interés del resort.
+- Implementado el Minijuego 1: **Pin-Pon en la Terraza** (`games/missions/tenerife-hard-rock/ping-pong.html`) con perspectiva arcade 16-bit, 3 rivales (Fácil, Normal, Pro), duración a 5/7/11 puntos, controles táctiles y modo pantalla completa inmersivo (`integrated_fullscreen_ui: true`).
+- Implementado el Minijuego 2: **Snorkel en la Laguna Atlántica** (`games/missions/tenerife-hard-rock/snorkel.html`), arcade submarino 2D 100% original en HTML5 Canvas con física de flotabilidad y brazada, 4 capas de paralaje volcánico de Costa Adeje, protagonista con gorro rojo de merengue y gafas/tubo de snorkel, 3 boyas de control, 12 tesoros marinos, corrientes de burbujas recargables, fauna marina (medusas, peces globo, rayas, erizos volcánicos), audio retro Web Audio API, controles táctiles y modo pantalla completa inmersivo (`integrated_fullscreen_ui: true`).
+- Completada la generación y validación en servidor de ambas fases en `app/Services/GameChallengeRegistry.php` (`tenerife-hard-rock` -> `ping-pong` y `snorkel`).
+
 ## Fase 3 — Mundo "Isla de Tenerife", Misiones, Protocolo de Minijuegos y 1º Minijuego
 - Añadida migración `004_phase3_worlds_missions_games.sql` (9 tablas InnoDB/UTF8MB4 compatibles con MySQL 8: `worlds`, `missions`, `mission_phases`, `mission_requirements`, `user_mission_progress`, `user_phase_progress`, `game_sessions`, `game_rewards`, `user_rewards`).
 - Añadida semilla idempotente `002_seed_world_tenerife.sql` con el mundo **Isla de Tenerife**, sus **9 misiones** (Aeropuerto, Hotel Hard Rock Adeje, Siam Park, Parasailing en la playa, Kayak con delfines en Los Gigantes, El Norte de la isla, Piscinas naturales de Bajamar, Excursión en buggy por el Teide y Pico del Teide como etapa final), sus fases, requisitos de desbloqueo semi-abierto y sellos/trofeo.

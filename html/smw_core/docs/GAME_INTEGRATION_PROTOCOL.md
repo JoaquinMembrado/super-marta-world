@@ -43,6 +43,9 @@ html/smw_core/games/
     ├── tenerife-airport/              # 1º minijuego integrado (2 fases HTML5 independientes)
     │   ├── vuelo-avioneta.html        # Fase 1: Vuelo en avioneta Mode 7
     │   └── salto-paracaidas.html      # Fase 2: Salto en paracaídas hacia la diana
+    ├── tenerife-hard-rock/            # 2º minijuego integrado (Hotel Hard Rock Adeje)
+    │   ├── ping-pong.html             # Fase 1: Torneo de Pin-Pon en la Terraza
+    │   └── snorkel.html               # Fase 2: Arcade submarino Snorkel en la Laguna Atlántica
     └── <tu-nuevo-modulo>/
         ├── index.html                 # Opción A: módulo único (retrocompatible)
         └── <phase-code>.html          # Opción B: un archivo autocontenido por fase activa
@@ -130,7 +133,7 @@ La página anfitriona (`html/assets/js/smw-game-host.js`) se encarga de la auten
 ## 5. Validación en servidor y transparencia sobre limitaciones
 
 - **Retos ciegos verificables en servidor** (como *Maleta de aventuras* y *Panel de vuelos*): el servidor nunca envía las respuestas correctas al cliente; la validación es estricta en PHP (`GameChallengeRegistry`).
-- **Retos de secuencia/memoria o habilidad arcade en tiempo real** (como *Vuelo en avioneta*, *Salto en paracaídas* y *Pin-Pon en la Terraza*): el cliente recibe la configuración y semilla/geometría del reto generado en servidor para renderizar la partida a 60 FPS y envía la telemetría correspondiente (paso por aros/aterrizaje o marcador, historial cronológico de puntos y golpes del partido). El servidor valida la coincidencia con la semilla y parámetros del reto, las reglas de puntuación/ventaja, la coherencia cronológica del historial, el token único de sesión y el tiempo mínimo (`min_duration_seconds`), si bien —como en toda mecánica arcade ejecutada en navegador— no constituye un sistema antifraude infalible frente a manipulación manual del tráfico.
+- **Retos de secuencia/memoria o habilidad arcade en tiempo real** (como *Vuelo en avioneta*, *Salto en paracaídas*, *Pin-Pon en la Terraza* y *Snorkel en la Laguna Atlántica*): el cliente recibe la configuración y semilla/geometría del reto generado en servidor para renderizar la partida a 60 FPS y envía la telemetría correspondiente (paso por aros/aterrizaje, marcador e historial cronológico de golpes, o paso ordenado por boyas de control, tesoros recogidos, corazones restantes y llegada a la meta). El servidor valida la coincidencia con la semilla y parámetros del reto, las reglas de puntuación/ventaja o requisitos mínimos, la coherencia cronológica y espacial de los hitos, el token único de sesión y el tiempo mínimo (`min_duration_seconds`), si bien —como en toda mecánica arcade ejecutada en navegador— no constituye un sistema antifraude infalible frente a manipulación manual del tráfico.
 
 ---
 

@@ -2,177 +2,2920 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Snorkel en la Laguna Atlántica — Hotel Hard Rock (Adeje)</title>
     <style>
-        * { box-sizing: border-box; }
-        body {
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
             margin: 0;
-            min-height: 100vh;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #06182c;
+            color: #f8fafc;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .game-shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 0.4rem;
+            gap: 0.36rem;
+        }
+
+        /* =====================================================================
+           BARRA SUPERIOR & HUD ARCADE 16-BIT SUBMARINO
+           ===================================================================== */
+        .snk-top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.35rem;
+            flex-shrink: 0;
+        }
+
+        .snk-hud {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: nowrap;
+            gap: 0.42rem;
+            flex: 1 1 auto;
+            min-width: 0;
+            background: #081529;
+            border: 2px solid #2563eb;
+            border-radius: 9px;
+            padding: 0.28rem 0.52rem;
+            font-family: "Courier New", Courier, monospace;
+            box-shadow: 0 3px 0 #030914;
+        }
+
+        .snk-hud-group {
+            display: flex;
+            align-items: center;
+            gap: 0.38rem;
+            min-width: 0;
+        }
+
+        .snk-hearts {
+            font-size: 0.96rem;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+            line-height: 1;
+        }
+
+        .snk-o2-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            min-width: 82px;
+        }
+        .snk-o2-icon {
+            font-size: 0.85rem;
+            line-height: 1;
+        }
+        .snk-o2-track {
+            position: relative;
+            width: 68px;
+            height: 12px;
+            background: #0f172a;
+            border: 2px solid #38bdf8;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .snk-o2-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #06b6d4 0%, #67e8f9 100%);
+            transition: width 0.08s linear;
+        }
+        .snk-o2-wrap.low .snk-o2-track {
+            border-color: #f97316;
+            animation: pulseO2 0.55s ease-in-out infinite;
+        }
+        .snk-o2-wrap.low .snk-o2-fill {
+            background: linear-gradient(90deg, #ef4444 0%, #facc15 100%);
+        }
+        @keyframes pulseO2 {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7); }
+            50% { box-shadow: 0 0 0 4px rgba(249, 115, 22, 0); }
+        }
+
+        .snk-stat-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.22rem;
+            padding: 0.14rem 0.4rem;
+            border-radius: 6px;
+            background: #0f2140;
+            border: 1.5px solid #2b4c7e;
+            font-size: 0.75rem;
+            font-weight: 800;
+            color: #e0f2fe;
+            white-space: nowrap;
+        }
+        .snk-stat-chip--gold {
+            border-color: #eab308;
+            color: #fef08a;
+        }
+        .snk-stat-chip--ok {
+            border-color: #22c55e;
+            color: #86efac;
+            background: rgba(20, 83, 45, 0.5);
+        }
+        .snk-stat-chip--warn {
+            border-color: #f97316;
+            color: #fed7aa;
+            background: rgba(124, 45, 18, 0.55);
+        }
+
+        .snk-tools {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            flex-shrink: 0;
+        }
+
+        .snk-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.2rem;
+            min-height: 34px;
+            padding: 0.22rem 0.48rem;
+            border-radius: 7px;
+            border: 2px solid #2b4c7e;
+            background: #0d1d38;
+            color: #f1f5f9;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.73rem;
+            font-weight: 700;
+            cursor: pointer;
+            touch-action: manipulation;
+            white-space: nowrap;
+        }
+        .snk-pill:hover {
+            border-color: #38bdf8;
+            color: #bae6fd;
+        }
+        .snk-pill:active {
+            transform: translateY(1px);
+        }
+        .snk-pill:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .snk-pill[hidden] { display: none; }
+        .snk-pill--exit {
+            border-color: rgba(248, 113, 113, 0.85);
+            background: rgba(127, 29, 29, 0.75);
+            color: #fee2e2;
+        }
+
+        /* Banner informativo */
+        .snk-banner {
+            display: none;
+            padding: 0.34rem 0.62rem;
+            border-radius: 7px;
+            border: 2px solid #38bdf8;
+            background: rgba(14, 116, 144, 0.34);
+            color: #e0f2fe;
+            font-size: 0.82rem;
+            font-weight: 700;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .snk-banner.show { display: block; }
+        .snk-banner.ok {
+            border-color: #4ade80;
+            background: rgba(22, 101, 52, 0.5);
+            color: #dcfce7;
+        }
+        .snk-banner.warn {
+            border-color: #facc15;
+            background: rgba(113, 63, 18, 0.56);
+            color: #fef08a;
+        }
+
+        /* =====================================================================
+           LIENZO SUBMARINO 2D Y OVERLAYS
+           ===================================================================== */
+        .snk-canvas-wrap {
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 210px;
+            background: #062849;
+            border: 3px solid #2563eb;
+            border-radius: 10px;
+            overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 1rem;
-            font-family: system-ui, -apple-system, sans-serif;
-            background: radial-gradient(circle at 50% 18%, #0e7490 0%, #0b3b66 68%, #071936 100%);
-            color: #f8fafc;
+            box-shadow: inset 0 0 0 2px rgba(103, 232, 249, 0.12);
         }
-        .card {
+
+        .snk-canvas {
+            display: block;
             width: 100%;
-            max-width: 620px;
-            background: #11162b;
+            height: 100%;
+            object-fit: contain;
+            image-rendering: pixelated;
+            touch-action: none;
+        }
+
+        .snk-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.72rem;
+            background: rgba(4, 15, 32, 0.72);
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+            overflow-y: auto;
+            touch-action: pan-y;
+        }
+        .snk-overlay[hidden] { display: none; }
+
+        .snk-card {
+            width: 100%;
+            max-width: 540px;
+            background: linear-gradient(180deg, #0d2444 0%, #071429 100%);
             border: 3px solid #38bdf8;
-            border-radius: 14px;
-            padding: 1.5rem;
-            box-shadow: 0 8px 0 #050814;
+            border-radius: 13px;
+            padding: 0.92rem 1.05rem;
+            box-shadow: 0 8px 0 rgba(3, 8, 20, 0.85), 0 0 24px rgba(56, 189, 248, 0.18);
             text-align: center;
         }
-        .badge {
+
+        .snk-kicker {
             display: inline-block;
-            padding: 0.25rem 0.65rem;
+            padding: 0.16rem 0.56rem;
             border-radius: 999px;
-            background: rgba(56, 189, 248, 0.16);
             border: 1px solid #38bdf8;
+            background: rgba(56, 189, 248, 0.16);
             color: #bae6fd;
-            font-family: "Courier New", monospace;
-            font-size: 0.78rem;
-            font-weight: 700;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.68rem;
+            font-weight: 800;
             letter-spacing: 0.04em;
-            margin-bottom: 0.7rem;
+            margin-bottom: 0.34rem;
         }
-        .icon {
-            font-size: 3.1rem;
-            line-height: 1;
-            margin-bottom: 0.5rem;
+
+        .snk-card h2 {
+            margin: 0 0 0.28rem;
+            font-family: "Courier New", Courier, monospace;
+            color: #fde047;
+            font-size: clamp(1.06rem, 3vw, 1.38rem);
+            line-height: 1.2;
         }
-        h1 {
-            margin: 0 0 0.5rem;
-            font-family: "Courier New", monospace;
-            font-size: 1.45rem;
-            color: #38bdf8;
-        }
-        p {
-            margin: 0.45rem 0;
+
+        .snk-card p {
+            margin: 0.26rem 0;
             color: #cbd5e1;
-            line-height: 1.5;
-            font-size: 0.95rem;
-        }
-        .meta {
-            margin: 1rem 0;
-            padding: 0.85rem;
-            background: #0b0f1f;
-            border: 2px solid #2b3863;
-            border-radius: 8px;
-            text-align: left;
-            font-family: "Courier New", monospace;
             font-size: 0.84rem;
-            color: #bae6fd;
+            line-height: 1.45;
         }
-        .meta div { margin: 0.22rem 0; }
-        .actions {
-            margin-top: 1.1rem;
+
+        .snk-tips-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.38rem;
+            margin: 0.58rem 0;
+            text-align: left;
+        }
+        .snk-tip {
+            background: rgba(6, 18, 36, 0.84);
+            border: 1.5px solid #244775;
+            border-radius: 8px;
+            padding: 0.42rem 0.48rem;
+            font-size: 0.72rem;
+            color: #cbd5e1;
+            line-height: 1.32;
+        }
+        .snk-tip strong {
+            display: block;
+            color: #7dd3fc;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.74rem;
+            margin-bottom: 0.14rem;
+        }
+
+        .snk-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.38rem;
+            margin: 0.6rem 0;
+        }
+        .snk-stat-box {
+            background: #071326;
+            border: 1.5px solid #244775;
+            border-radius: 7px;
+            padding: 0.38rem 0.26rem;
+            font-family: "Courier New", Courier, monospace;
+        }
+        .snk-stat-box small {
+            display: block;
+            font-size: 0.6rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+        .snk-stat-box strong {
+            font-size: 0.96rem;
+            color: #fde047;
+        }
+
+        .snk-btn-row {
             display: flex;
             flex-wrap: wrap;
+            align-items: center;
             justify-content: center;
-            gap: 0.65rem;
+            gap: 0.5rem;
+            margin-top: 0.58rem;
         }
-        button {
-            padding: 0.65rem 1.1rem;
-            border-radius: 8px;
-            border: 2px solid #3b4b80;
-            background: #171e38;
-            color: #f8fafc;
-            font-weight: 700;
-            font-size: 0.9rem;
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.36rem;
+            padding: 0.6rem 1.18rem;
+            border-radius: 9px;
+            border: 2px solid #0284c7;
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            color: #041322;
+            font-weight: 900;
+            font-size: 0.92rem;
             cursor: pointer;
+            touch-action: manipulation;
+            box-shadow: 0 3px 0 #073257;
         }
-        button:hover {
+        .btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #073257;
+        }
+        .btn:disabled {
+            opacity: 0.52;
+            cursor: not-allowed;
+        }
+        .btn-gold {
+            border-color: #b48312;
+            background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+            color: #11162b;
+            box-shadow: 0 3px 0 #784f08;
+        }
+        .btn-gold:active {
+            box-shadow: 0 1px 0 #784f08;
+        }
+        .btn-secondary {
+            border-color: #475569;
+            background: #1e293b;
+            color: #f8fafc;
+            box-shadow: 0 3px 0 #090d1a;
+        }
+        .btn-secondary:hover {
             border-color: #38bdf8;
-            color: #38bdf8;
+            color: #bae6fd;
         }
-        .status-err {
-            color: #fecaca;
-            margin-top: 0.65rem;
-            font-size: 0.86rem;
+
+        /* =====================================================================
+           CONTROLES TÁCTILES ERGONÓMICOS (◀ ▼ ▶ + GRAN BOTÓN 🏊 NADAR)
+           ===================================================================== */
+        .snk-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.55rem;
+            background: #071429;
+            border: 2px solid #244775;
+            border-radius: 10px;
+            padding: 0.42rem 0.58rem;
+            flex-shrink: 0;
+            touch-action: none;
+        }
+
+        .snk-dpad {
+            display: flex;
+            align-items: center;
+            gap: 0.38rem;
+            flex-shrink: 0;
+        }
+
+        .snk-key {
+            width: 56px;
+            height: 50px;
+            border-radius: 10px;
+            border: 2px solid #3b6399;
+            background: #102442;
+            color: #f8fafc;
+            font-weight: 900;
+            font-size: 1.2rem;
+            cursor: pointer;
+            touch-action: none;
+            box-shadow: 0 3px 0 #050d1c;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .snk-key:active,
+        .snk-key.pressed {
+            background: #38bdf8;
+            color: #041322;
+            border-color: #0284c7;
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #050d1c;
+        }
+
+        .snk-ctrl-hint {
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.7rem;
+            color: #7dd3fc;
+            text-align: center;
+            line-height: 1.28;
+            flex: 1 1 auto;
+            padding: 0 0.25rem;
+        }
+
+        .btn-swim {
+            min-width: 146px;
+            min-height: 52px;
+            padding: 0.46rem 0.96rem;
+            border-radius: 12px;
+            border: 2.5px solid #0ea5e9;
+            background: linear-gradient(180deg, #67e8f9 0%, #0284c7 100%);
+            color: #04192d;
+            font-weight: 900;
+            font-size: 0.96rem;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            touch-action: none;
+            box-shadow: 0 4px 0 #06355c, 0 0 12px rgba(56, 189, 248, 0.28);
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.34rem;
+        }
+        .btn-swim.pressed,
+        .btn-swim:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #06355c;
+            background: linear-gradient(180deg, #a5f3fc 0%, #0ea5e9 100%);
+        }
+
+        @media (max-width: 660px) {
+            .snk-btn-lbl { display: none; }
+            .snk-ctrl-hint { display: none; }
+            .snk-key { width: 52px; height: 48px; font-size: 1.12rem; }
+            .btn-swim { min-width: 132px; min-height: 50px; font-size: 0.88rem; padding: 0.4rem 0.75rem; }
+            .snk-o2-track { width: 52px; }
+            .snk-stat-chip { font-size: 0.69rem; padding: 0.12rem 0.32rem; }
+            .snk-hearts { font-size: 0.85rem; }
+            .snk-tips-grid { grid-template-columns: 1fr; gap: 0.26rem; }
+        }
+
+        /* =====================================================================
+           MODO PANTALLA COMPLETA INMERSIVO EN MÓVIL (integrated_fullscreen_ui)
+           ===================================================================== */
+        body.is-mobile-immersive .game-shell {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            gap: 0;
+            overflow: hidden;
+        }
+
+        body.is-mobile-immersive .snk-canvas-wrap {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            border: 0;
+            border-radius: 0;
+        }
+
+        body.is-mobile-immersive .snk-canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: fill;
+        }
+
+        body.is-mobile-immersive .snk-top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 30;
+            padding: max(0.32rem, env(safe-area-inset-top)) max(0.45rem, env(safe-area-inset-right)) 0 max(0.45rem, env(safe-area-inset-left));
+            pointer-events: none;
+        }
+
+        body.is-mobile-immersive .snk-hud {
+            background: rgba(6, 18, 38, 0.72);
+            border-color: rgba(56, 189, 248, 0.65);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            padding: 0.2rem 0.42rem;
+            box-shadow: 0 2px 8px rgba(3, 8, 20, 0.45);
+        }
+
+        body.is-mobile-immersive .snk-tools {
+            pointer-events: auto;
+        }
+        body.is-mobile-immersive .snk-pill {
+            background: rgba(6, 18, 38, 0.76);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            min-height: 34px;
+            padding: 0.2rem 0.44rem;
+        }
+        body.is-mobile-immersive .snk-pill--exit {
+            background: rgba(127, 29, 29, 0.8);
+        }
+
+        body.is-mobile-immersive.is-portrait .snk-top-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.24rem;
+        }
+        body.is-mobile-immersive.is-portrait .snk-tools {
+            order: -1;
+            justify-content: flex-end;
+        }
+        body.is-mobile-immersive.is-portrait .snk-hud {
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 0.26rem;
+        }
+
+        body.is-mobile-immersive .snk-banner {
+            position: absolute;
+            top: var(--snk-top-safe-y, 56px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 28;
+            max-width: calc(100% - 1rem);
+            background: rgba(6, 18, 38, 0.9);
+            pointer-events: none;
+        }
+
+        body.is-mobile-immersive .snk-overlay {
+            z-index: 25;
+            padding: max(3.4rem, calc(env(safe-area-inset-top) + 2.8rem)) max(0.75rem, env(safe-area-inset-right)) max(0.85rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+        }
+        body.is-mobile-immersive.is-portrait .snk-overlay {
+            padding-top: max(6.2rem, calc(env(safe-area-inset-top) + 5.6rem));
+        }
+
+        body.is-mobile-immersive .snk-controls {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 16;
+            background: linear-gradient(180deg, rgba(4, 15, 32, 0) 0%, rgba(4, 15, 32, 0.48) 45%, rgba(4, 15, 32, 0.78) 100%);
+            border: 0;
+            border-radius: 0;
+            padding: 0.48rem max(0.6rem, env(safe-area-inset-right)) max(0.58rem, env(safe-area-inset-bottom)) max(0.6rem, env(safe-area-inset-left));
+        }
+
+        body.is-mobile-immersive .snk-key {
+            background: rgba(10, 26, 52, 0.68);
+            border-color: rgba(125, 211, 252, 0.6);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+        }
+        body.is-mobile-immersive .btn-swim {
+            background: linear-gradient(180deg, rgba(103, 232, 249, 0.88) 0%, rgba(2, 132, 199, 0.92) 100%);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+        }
+
+        @media (max-height: 430px) {
+            .snk-card { padding: 0.62rem 0.78rem; }
+            .snk-card h2 { font-size: 1rem; }
+            .snk-tips-grid { grid-template-columns: repeat(3, 1fr); margin: 0.36rem 0; }
+            .snk-tip { padding: 0.3rem 0.36rem; font-size: 0.66rem; }
+            .btn { padding: 0.46rem 0.9rem; font-size: 0.84rem; }
         }
     </style>
 </head>
 <body>
-    <main class="card">
-        <div class="badge">MÓDULO INTEGRADO · SMW-GAME-PROTOCOL-1.0</div>
-        <div class="icon" aria-hidden="true">🤿</div>
-        <h1 id="phase-title">Snorkel en la Laguna Atlántica</h1>
-        <p id="phase-desc">
-            Conectando con el servidor seguro de Super Marta World para preparar el arrecife submarino...
-        </p>
-        <div id="challenge-meta" class="meta" hidden>
-            <div id="meta-status">Estado: Circuito submarino recibido del servidor</div>
-            <div id="meta-course"></div>
-            <div id="meta-targets"></div>
-            <div id="meta-note">Nota: Este módulo está listo en plataforma (Parte 1). El arcade submarino completo de Snorkel se integrará en la Parte 3 sin simular victorias.</div>
+    <main class="game-shell">
+        <header class="snk-top-bar" id="snk-top-bar">
+            <div class="snk-hud" aria-label="Estado de la inmersión">
+                <div class="snk-hud-group">
+                    <span class="snk-hearts" id="hud-hearts" aria-label="Corazones">❤️❤️❤️</span>
+                    <div class="snk-o2-wrap" id="hud-o2-wrap" title="Oxígeno">
+                        <span class="snk-o2-icon" aria-hidden="true">🫧</span>
+                        <div class="snk-o2-track" role="progressbar" aria-label="Oxígeno" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                            <div class="snk-o2-fill" id="hud-o2-fill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="snk-hud-group">
+                    <span class="snk-stat-chip snk-stat-chip--gold" id="hud-treasures">★ 0/12 (mín 6)</span>
+                    <span class="snk-stat-chip" id="hud-progress">🚩 0%</span>
+                    <span class="snk-stat-chip" id="hud-time">⏱ 95s</span>
+                </div>
+            </div>
+
+            <div class="snk-tools" id="snk-tools">
+                <button type="button" id="btn-mute" class="snk-pill" aria-label="Silenciar audio" title="Audio">🔊<span class="snk-btn-lbl"> Audio</span></button>
+                <button type="button" id="btn-pause" class="snk-pill" aria-label="Pausar inmersión" title="Pausa (P)">⏸<span class="snk-btn-lbl"> Pausa</span></button>
+                <button type="button" id="btn-restart" class="snk-pill" hidden aria-label="Reiniciar fase" title="Reiniciar fase">↻<span class="snk-btn-lbl"> Reiniciar</span></button>
+                <button type="button" id="btn-exit-fs" class="snk-pill snk-pill--exit" hidden aria-label="Salir de pantalla completa" title="Salir">✕<span class="snk-btn-lbl"> Salir</span></button>
+            </div>
+        </header>
+
+        <div class="snk-banner" id="feedback-banner" role="status" aria-live="polite"></div>
+
+        <div class="snk-canvas-wrap" id="snk-canvas-wrap">
+            <canvas id="ocean-canvas" class="snk-canvas" width="760" height="420"></canvas>
+
+            <!-- OVERLAY 1: INICIO DE INMERSIÓN -->
+            <div id="intro-overlay" class="snk-overlay">
+                <section class="snk-card" aria-labelledby="intro-title">
+                    <span class="snk-kicker">HOTEL HARD ROCK · CALITA ATLÁNTICA DE ADEJE</span>
+                    <h2 id="intro-title">🤿 Snorkel en la Laguna Atlántica</h2>
+                    <p id="intro-subtitle">Bucea por el arrecife volcánico de Costa Adeje, atraviesa las 3 boyas de control, recoge tesoros marinos y abre el Cofre Final.</p>
+
+                    <div class="snk-tips-grid">
+                        <div class="snk-tip">
+                            <strong>🏊 Brazada clásica</strong>
+                            Pulsa <b>Espacio / ↑ / W</b> o <b>🏊 NADAR</b> para dar impulsos suaves hacia arriba.
+                        </div>
+                        <div class="snk-tip">
+                            <strong>🫧 Aire y superficie</strong>
+                            Sube a la superficie turquesa o cruza chorros de burbujas volcánicas para recargar oxígeno.
+                        </div>
+                        <div class="snk-tip">
+                            <strong>★ Objetivo</strong>
+                            Pasa las <span id="tip-chk-count">3</span> boyas, recoge al menos <span id="tip-min-col">6</span> tesoros y llega a la boya final.
+                        </div>
+                    </div>
+
+                    <div class="snk-btn-row">
+                        <button type="button" id="btn-start-dive" class="btn btn-gold" disabled>Cargando arrecife...</button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- OVERLAY 2: PAUSA -->
+            <div id="pause-overlay" class="snk-overlay" hidden>
+                <section class="snk-card" aria-labelledby="pause-title">
+                    <span class="snk-kicker">INMERSIÓN EN PAUSA</span>
+                    <h2 id="pause-title">⏸ Descanso en la Laguna</h2>
+                    <p>Usa <strong>← / →</strong> (o <strong>A / D</strong>) para avanzar, <strong>↓ / S</strong> para bajar más rápido y <strong>Espacio / ↑ / W</strong> o <strong>🏊 NADAR</strong> para dar brazadas.</p>
+                    <div class="snk-btn-row">
+                        <button type="button" id="btn-resume" class="btn btn-gold">▶ Continuar buceo</button>
+                        <button type="button" id="btn-pause-retry" class="btn btn-secondary">↻ Empezar inmersión de nuevo</button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- OVERLAY 3: RESULTADO / REINTENTO POSITIVO -->
+            <div id="result-overlay" class="snk-overlay" hidden>
+                <section class="snk-card" aria-labelledby="result-title">
+                    <span class="snk-kicker" id="result-kicker">FIN DE LA INMERSIÓN</span>
+                    <h2 id="result-title">¡Buen intento de buceo!</h2>
+                    <p id="result-text">Respira hondo y vuelve a sumergirte.</p>
+                    <div class="snk-stats-grid">
+                        <div class="snk-stat-box"><small>Tesoros</small><strong id="stat-treasures">0 / 12</strong></div>
+                        <div class="snk-stat-box"><small>Boyas</small><strong id="stat-checkpoints">0 / 3</strong></div>
+                        <div class="snk-stat-box"><small>Tiempo</small><strong id="stat-time">0s</strong></div>
+                    </div>
+                    <div class="snk-btn-row">
+                        <button type="button" id="btn-retry" class="btn btn-gold">🤿 ¡Volver a sumergirme!</button>
+                    </div>
+                </section>
+            </div>
         </div>
-        <div id="error-box" class="status-err" hidden></div>
-        <div class="actions">
-            <button type="button" id="exit-fs-btn">✕ Salir de pantalla completa</button>
-        </div>
+
+        <footer class="snk-controls" aria-label="Controles de buceo">
+            <div class="snk-dpad">
+                <button type="button" class="snk-key" id="key-left" aria-label="Nadar a la izquierda">◀</button>
+                <button type="button" class="snk-key" id="key-down" aria-label="Bucear hacia abajo">▼</button>
+                <button type="button" class="snk-key" id="key-right" aria-label="Nadar a la derecha">▶</button>
+            </div>
+
+            <div class="snk-ctrl-hint">
+                ◀ ▶ Mover · ▼ Bajar · <b>Espacio / ↑ / W</b> Brazada · <b>P</b> Pausa
+            </div>
+
+            <button type="button" id="btn-swim" class="btn-swim" aria-label="Dar brazada hacia arriba">🏊 NADAR</button>
+        </footer>
     </main>
 
     <!-- SMWGameSDK es inyectado automáticamente por GameSandboxController -->
     <script>
         (function () {
             'use strict';
-            var titleEl = document.getElementById('phase-title');
-            var descEl = document.getElementById('phase-desc');
-            var metaEl = document.getElementById('challenge-meta');
-            var courseEl = document.getElementById('meta-course');
-            var targetsEl = document.getElementById('meta-targets');
-            var errEl = document.getElementById('error-box');
-            var exitBtn = document.getElementById('exit-fs-btn');
 
-            if (exitBtn) {
-                exitBtn.addEventListener('click', function () {
-                    if (window.SMWGame && typeof window.SMWGame.requestExitFullscreen === 'function') {
-                        window.SMWGame.requestExitFullscreen();
+            // =========================================================================
+            // REFERENCIAS DOM
+            // =========================================================================
+            var topBarEl = document.getElementById('snk-top-bar');
+            var canvasWrap = document.getElementById('snk-canvas-wrap');
+            var canvas = document.getElementById('ocean-canvas');
+            var ctx = canvas.getContext('2d');
+
+            var hudHearts = document.getElementById('hud-hearts');
+            var hudO2Wrap = document.getElementById('hud-o2-wrap');
+            var hudO2Fill = document.getElementById('hud-o2-fill');
+            var hudTreasures = document.getElementById('hud-treasures');
+            var hudProgress = document.getElementById('hud-progress');
+            var hudTime = document.getElementById('hud-time');
+            var bannerEl = document.getElementById('feedback-banner');
+
+            var btnMute = document.getElementById('btn-mute');
+            var btnPause = document.getElementById('btn-pause');
+            var btnRestart = document.getElementById('btn-restart');
+            var btnExitFs = document.getElementById('btn-exit-fs');
+
+            var introOverlay = document.getElementById('intro-overlay');
+            var introTitle = document.getElementById('intro-title');
+            var introSubtitle = document.getElementById('intro-subtitle');
+            var tipChkCount = document.getElementById('tip-chk-count');
+            var tipMinCol = document.getElementById('tip-min-col');
+            var btnStartDive = document.getElementById('btn-start-dive');
+
+            var pauseOverlay = document.getElementById('pause-overlay');
+            var btnResume = document.getElementById('btn-resume');
+            var btnPauseRetry = document.getElementById('btn-pause-retry');
+
+            var resultOverlay = document.getElementById('result-overlay');
+            var resultKicker = document.getElementById('result-kicker');
+            var resultTitle = document.getElementById('result-title');
+            var resultText = document.getElementById('result-text');
+            var statTreasures = document.getElementById('stat-treasures');
+            var statCheckpoints = document.getElementById('stat-checkpoints');
+            var statTime = document.getElementById('stat-time');
+            var btnRetry = document.getElementById('btn-retry');
+
+            var keyLeftBtn = document.getElementById('key-left');
+            var keyDownBtn = document.getElementById('key-down');
+            var keyRightBtn = document.getElementById('key-right');
+            var btnSwim = document.getElementById('btn-swim');
+
+            // =========================================================================
+            // CONSTANTES DEL MUNDO SUBMARINO (COSTA ADEJE · 16-BIT)
+            // =========================================================================
+            var BASE_W = 760;
+            var BASE_H = 420;
+            var WORLD_H = 420;
+            var SURFACE_Y = 64;
+            var MIN_Y = 74;
+            var FLOOR_Y = 368;
+            var MAX_Y = 348;
+
+            var W = BASE_W;
+            var H = BASE_H;
+            var viewScale = 1;
+            var viewW = BASE_W;
+
+            var GRAVITY = 152;
+            var MAX_FALL_VY = 128;
+            var DIVE_ACCEL = 290;
+            var MAX_DIVE_VY = 196;
+            var SWIM_IMPULSE_VY = -164;
+            var MAX_RISE_VY = -205;
+            var HORIZ_ACCEL = 540;
+            var MAX_VX = 178;
+
+            // =========================================================================
+            // ESTADO GLOBAL Y DEL PROTOCOLO SMW
+            // =========================================================================
+            var isMobileImmersive = false;
+            var hostOrientation = 'landscape';
+            var soundMuted = false;
+            var restartUnlockTimer = null;
+
+            var challengeReady = false;
+            var standaloneMode = false;
+            var phaseValidated = false;
+            var submitting = false;
+
+            // Estados: 'intro' | 'playing' | 'paused' | 'victory_anim' | 'ended'
+            var gameState = 'intro';
+            var stateBeforePause = 'playing';
+
+            var level = {
+                course_seed: 0,
+                course_length: 3600,
+                min_collectibles: 6,
+                time_limit_sec: 95,
+                max_hearts: 3,
+                checkpoints: [],
+                collectibles: [],
+                bubble_vents: [],
+                hazards: [],
+                finish_gate: { x: 3520, y: 210, radius: 90 }
+            };
+
+            // Decoraciones procedurales deterministas generadas a partir de course_seed
+            var decor = {
+                arches: [],
+                kelp: [],
+                corals: [],
+                rocks: [],
+                bgFish: []
+            };
+
+            // Estado de la inmersión activa
+            var diveTimeSec = 0;
+            var diveStartPerfMs = 0;
+            var worldClock = 0;
+            var lastProgressSentAt = 0;
+            var lastHudSyncAt = 0;
+            var camX = 0;
+
+            var player = {
+                x: 115,
+                y: 185,
+                vx: 0,
+                vy: 0,
+                facing: 1,
+                hearts: 3,
+                oxygen: 100,
+                invulnTimer: 0,
+                strokeAnim: 0,
+                finPhase: 0,
+                inVent: false,
+                nearSurface: false,
+                surfaceSplashCd: 0,
+                ventSfxCd: 0,
+                lowO2SfxCd: 0
+            };
+
+            var checkpointsPassed = [];
+            var nextCheckpointIdx = 0;
+            var lastCheckpointTMs = 0;
+            var collectiblesGrabbed = [];
+            var gateWarnedOnce = false;
+            var gateWarnCooldown = 0;
+            var victoryTimer = 0;
+            var victorySubmitted = false;
+            var chestOpenAmt = 0;
+            var screenShake = 0;
+
+            var particles = [];
+            var popups = [];
+
+            var keys = {
+                left: false,
+                right: false,
+                down: false,
+                swimHeld: false,
+                swimHoldTimer: 0
+            };
+
+            var bannerTimer = null;
+
+            // =========================================================================
+            // AUDIO RETRO 16-BIT (WEB AUDIO API PURO, SIN RECURSOS EXTERNOS)
+            // =========================================================================
+            var audioCtx = null;
+
+            function ensureAudio() {
+                if (soundMuted) { return null; }
+                var AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) { return null; }
+                if (!audioCtx) {
+                    try {
+                        audioCtx = new AC();
+                    } catch (e) {
+                        return null;
                     }
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(function () {});
+                }
+                return audioCtx;
+            }
+
+            function playTone(freq, endFreq, duration, type, volume, delay) {
+                var ac = ensureAudio();
+                if (!ac) { return; }
+                var t0 = ac.currentTime + (delay || 0);
+                var osc = ac.createOscillator();
+                var gain = ac.createGain();
+                osc.type = type || 'square';
+                osc.frequency.setValueAtTime(Math.max(40, freq), t0);
+                if (endFreq && endFreq !== freq) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + duration);
+                }
+                gain.gain.setValueAtTime(0.0001, t0);
+                gain.gain.linearRampToValueAtTime(volume || 0.08, t0 + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(t0);
+                osc.stop(t0 + duration + 0.02);
+            }
+
+            function playSfx(kind, extra) {
+                if (soundMuted) { return; }
+                if (kind === 'swim') {
+                    playTone(210, 390, 0.09, 'sine', 0.075, 0);
+                    playTone(320, 520, 0.07, 'triangle', 0.045, 0.03);
+                } else if (kind === 'splash') {
+                    playTone(480, 260, 0.1, 'triangle', 0.055, 0);
+                    playTone(620, 410, 0.08, 'sine', 0.04, 0.04);
+                } else if (kind === 'collect') {
+                    var step = Math.min(8, extra || 0);
+                    var base = 523.25 * Math.pow(1.06, step);
+                    playTone(base, base * 1.15, 0.09, 'square', 0.06, 0);
+                    playTone(base * 1.5, base * 1.52, 0.14, 'triangle', 0.075, 0.06);
+                } else if (kind === 'checkpoint') {
+                    playTone(523.25, 523.25, 0.1, 'square', 0.07, 0);
+                    playTone(659.25, 659.25, 0.1, 'square', 0.07, 0.09);
+                    playTone(783.99, 783.99, 0.12, 'square', 0.075, 0.18);
+                    playTone(1046.5, 1046.5, 0.22, 'triangle', 0.085, 0.27);
+                } else if (kind === 'o2') {
+                    playTone(440, 740, 0.11, 'sine', 0.05, 0);
+                    playTone(587, 880, 0.1, 'sine', 0.04, 0.05);
+                } else if (kind === 'hurt') {
+                    playTone(230, 105, 0.22, 'sawtooth', 0.09, 0);
+                    playTone(170, 90, 0.18, 'triangle', 0.07, 0.06);
+                } else if (kind === 'warn') {
+                    playTone(392, 330, 0.12, 'triangle', 0.075, 0);
+                    playTone(330, 294, 0.14, 'triangle', 0.065, 0.11);
+                } else if (kind === 'victory') {
+                    var notes = [523.25, 659.25, 783.99, 659.25, 1046.5];
+                    var times = [0, 0.1, 0.2, 0.31, 0.42];
+                    var durs = [0.1, 0.1, 0.11, 0.1, 0.38];
+                    for (var i = 0; i < notes.length; i++) {
+                        playTone(notes[i], notes[i], durs[i], 'square', 0.075, times[i]);
+                        playTone(notes[i] * 0.5, notes[i] * 0.5, durs[i], 'triangle', 0.06, times[i]);
+                    }
+                } else if (kind === 'fail') {
+                    playTone(392, 349, 0.15, 'triangle', 0.075, 0);
+                    playTone(349, 294, 0.18, 'triangle', 0.07, 0.15);
+                    playTone(294, 247, 0.26, 'sine', 0.07, 0.32);
+                }
+            }
+
+            function updateMuteLabel() {
+                if (!btnMute) { return; }
+                btnMute.innerHTML = (soundMuted ? '🔇' : '🔊') + '<span class="snk-btn-lbl"> Audio</span>';
+                btnMute.setAttribute('aria-label', soundMuted ? 'Activar audio' : 'Silenciar audio');
+            }
+
+            // =========================================================================
+            // UTILIDADES DETERMINISTAS Y BANNER
+            // =========================================================================
+            function mulberry32(seed) {
+                var a = (seed >>> 0) || 123456;
+                return function () {
+                    a |= 0;
+                    a = (a + 0x6D2B79F5) | 0;
+                    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+                    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+            }
+
+            function clamp(v, lo, hi) {
+                return v < lo ? lo : (v > hi ? hi : v);
+            }
+
+            function showBanner(text, kind, autoClearMs) {
+                if (!bannerEl) { return; }
+                if (bannerTimer) {
+                    window.clearTimeout(bannerTimer);
+                    bannerTimer = null;
+                }
+                bannerEl.textContent = text;
+                bannerEl.className = 'snk-banner show' + (kind ? (' ' + kind) : '');
+                if (autoClearMs && autoClearMs > 0) {
+                    bannerTimer = window.setTimeout(function () {
+                        bannerEl.className = 'snk-banner';
+                    }, autoClearMs);
+                }
+            }
+
+            function clearBanner() {
+                if (!bannerEl) { return; }
+                if (bannerTimer) {
+                    window.clearTimeout(bannerTimer);
+                    bannerTimer = null;
+                }
+                bannerEl.className = 'snk-banner';
+                bannerEl.textContent = '';
+            }
+
+            // =========================================================================
+            // CONSTRUCCIÓN DEL ARRECIFE Y CIRCUITO DESDE EL SERVIDOR
+            // =========================================================================
+            function buildFallbackChallenge() {
+                var courseLen = 3600;
+                var checkpoints = [
+                    { id: 'chk-1', x: 900, y: 205, radius: 60 },
+                    { id: 'chk-2', x: 1800, y: 175, radius: 60 },
+                    { id: 'chk-3', x: 2700, y: 235, radius: 60 }
+                ];
+                var kinds = ['star', 'shell', 'merengue'];
+                var collectibles = [];
+                for (var c = 0; c < 12; c++) {
+                    var cx = Math.round(340 + c * ((courseLen - 680) / 11));
+                    var cy = (c % 3 === 0) ? 135 : ((c % 3 === 1) ? 210 : 272);
+                    collectibles.push({
+                        id: 'col-' + (c + 1),
+                        kind: kinds[c % 3],
+                        x: cx,
+                        y: cy,
+                        radius: 30
+                    });
+                }
+                var bubbleVents = [
+                    { id: 'vent-1', x: 560, width: 54 },
+                    { id: 'vent-2', x: 1240, width: 54 },
+                    { id: 'vent-3', x: 1960, width: 54 },
+                    { id: 'vent-4', x: 2520, width: 54 },
+                    { id: 'vent-5', x: 3120, width: 54 }
+                ];
+                var hazards = [
+                    { id: 'haz-1', kind: 'jellyfish', x: 520, y: 195, amp: 38, speed: 1.5, radius: 23 },
+                    { id: 'haz-2', kind: 'puffer', x: 760, y: 250, amp: 34, speed: 1.4, radius: 23 },
+                    { id: 'haz-3', kind: 'urchin', x: 1090, y: 352, amp: 0, speed: 0, radius: 21 },
+                    { id: 'haz-4', kind: 'ray', x: 1410, y: 175, amp: 36, speed: 1.6, radius: 23 },
+                    { id: 'haz-5', kind: 'jellyfish', x: 1640, y: 225, amp: 40, speed: 1.7, radius: 23 },
+                    { id: 'haz-6', kind: 'puffer', x: 2070, y: 165, amp: 36, speed: 1.5, radius: 23 },
+                    { id: 'haz-7', kind: 'urchin', x: 2320, y: 352, amp: 0, speed: 0, radius: 21 },
+                    { id: 'haz-8', kind: 'ray', x: 2530, y: 210, amp: 34, speed: 1.6, radius: 23 },
+                    { id: 'haz-9', kind: 'jellyfish', x: 2940, y: 185, amp: 42, speed: 1.8, radius: 23 },
+                    { id: 'haz-10', kind: 'puffer', x: 3250, y: 235, amp: 35, speed: 1.5, radius: 23 }
+                ];
+                return {
+                    course_seed: 777420,
+                    course_length: courseLen,
+                    min_collectibles: 6,
+                    time_limit_sec: 95,
+                    max_hearts: 3,
+                    checkpoints: checkpoints,
+                    collectibles: collectibles,
+                    bubble_vents: bubbleVents,
+                    hazards: hazards,
+                    finish_gate: { x: 3520, y: 210, radius: 90 }
+                };
+            }
+
+            function buildDecor(seed, courseLen) {
+                var rng = mulberry32(seed || 12345);
+                decor.arches = [];
+                decor.kelp = [];
+                decor.corals = [];
+                decor.rocks = [];
+                decor.bgFish = [];
+
+                // Arcos de roca volcánica basáltica (plano intermedio paralaje 0.55)
+                var archSpan = Math.ceil(courseLen * 0.65);
+                for (var ax = 140; ax < archSpan; ax += 260 + Math.floor(rng() * 140)) {
+                    decor.arches.push({
+                        x: ax,
+                        w: 110 + Math.floor(rng() * 75),
+                        h: 115 + Math.floor(rng() * 85),
+                        hasHole: rng() > 0.35
+                    });
+                }
+
+                // Algas ondulantes en el plano intermedio y fondo
+                for (var kx = 70; kx < courseLen; kx += 75 + Math.floor(rng() * 65)) {
+                    decor.kelp.push({
+                        x: kx,
+                        h: 48 + Math.floor(rng() * 64),
+                        phase: rng() * Math.PI * 2,
+                        tint: rng() > 0.5 ? '#10b981' : '#059669'
+                    });
+                }
+
+                // Corales coloridos y rocas volcánicas en el plano jugable
+                var coralColors = ['#f43f5e', '#fb923c', '#e879f9', '#facc15', '#2dd4bf'];
+                for (var cx = 90; cx < courseLen - 120; cx += 95 + Math.floor(rng() * 85)) {
+                    decor.corals.push({
+                        x: cx,
+                        kind: Math.floor(rng() * 3),
+                        color: coralColors[Math.floor(rng() * coralColors.length)],
+                        size: 14 + Math.floor(rng() * 14)
+                    });
+                }
+                for (var rx = 40; rx < courseLen; rx += 110 + Math.floor(rng() * 90)) {
+                    decor.rocks.push({
+                        x: rx,
+                        w: 32 + Math.floor(rng() * 44),
+                        h: 12 + Math.floor(rng() * 18)
+                    });
+                }
+
+                // Bancos de pececillos decorativos en el plano intermedio
+                for (var f = 0; f < 26; f++) {
+                    decor.bgFish.push({
+                        x: rng() * courseLen * 0.75,
+                        y: 95 + rng() * 215,
+                        speed: 14 + rng() * 22,
+                        dir: rng() > 0.35 ? 1 : -1,
+                        size: 4 + Math.floor(rng() * 4),
+                        color: rng() > 0.5 ? '#7dd3fc' : '#a5f3fc',
+                        phase: rng() * Math.PI * 2
+                    });
+                }
+            }
+
+            function loadChallenge(ch) {
+                var src = (ch && typeof ch === 'object') ? ch : buildFallbackChallenge();
+                var courseLen = Math.max(2400, Number(src.course_length || 3600));
+                var rawChks = Array.isArray(src.checkpoints) ? src.checkpoints : [];
+                var rawCols = Array.isArray(src.collectibles) ? src.collectibles : [];
+                var rawVents = Array.isArray(src.bubble_vents) ? src.bubble_vents : [];
+                var rawHaz = Array.isArray(src.hazards) ? src.hazards : [];
+                var fg = (src.finish_gate && typeof src.finish_gate === 'object')
+                    ? src.finish_gate
+                    : { x: courseLen - 80, y: 210, radius: 90 };
+
+                level = {
+                    course_seed: Number(src.course_seed || 0),
+                    course_length: courseLen,
+                    min_collectibles: Math.max(1, Number(src.min_collectibles || 6)),
+                    time_limit_sec: Math.max(45, Number(src.time_limit_sec || 95)),
+                    max_hearts: Math.max(1, Number(src.max_hearts || 3)),
+                    checkpoints: rawChks.map(function (item, idx) {
+                        return {
+                            id: String(item.id || ('chk-' + (idx + 1))),
+                            num: idx + 1,
+                            x: Number(item.x || (900 * (idx + 1))),
+                            y: Number(item.y || 205),
+                            radius: Number(item.radius || 60),
+                            passed: false,
+                            flash: 0
+                        };
+                    }).sort(function (a, b) { return a.x - b.x; }),
+                    collectibles: rawCols.map(function (item, idx) {
+                        return {
+                            id: String(item.id || ('col-' + (idx + 1))),
+                            kind: String(item.kind || 'star'),
+                            x: Number(item.x || 400),
+                            y: Number(item.y || 200),
+                            radius: Number(item.radius || 30),
+                            collected: false,
+                            bobPhase: (idx * 0.9)
+                        };
+                    }),
+                    bubble_vents: rawVents.map(function (item, idx) {
+                        return {
+                            id: String(item.id || ('vent-' + (idx + 1))),
+                            x: Number(item.x || 600),
+                            width: Number(item.width || 54),
+                            phase: idx * 1.1
+                        };
+                    }),
+                    hazards: rawHaz.map(function (item, idx) {
+                        return {
+                            id: String(item.id || ('haz-' + (idx + 1))),
+                            kind: String(item.kind || 'jellyfish'),
+                            baseX: Number(item.x || 600),
+                            baseY: Number(item.y || 200),
+                            x: Number(item.x || 600),
+                            y: Number(item.y || 200),
+                            prevX: Number(item.x || 600),
+                            facing: -1,
+                            amp: Number(item.amp || 0),
+                            speed: Number(item.speed || 0),
+                            radius: Number(item.radius || 23),
+                            phase: idx * 1.37
+                        };
+                    }),
+                    finish_gate: {
+                        x: Number(fg.x || (courseLen - 80)),
+                        y: Number(fg.y || 210),
+                        radius: Number(fg.radius || 90)
+                    }
+                };
+
+                buildDecor(level.course_seed, level.course_length);
+
+                if (tipChkCount) { tipChkCount.textContent = String(level.checkpoints.length); }
+                if (tipMinCol) { tipMinCol.textContent = String(level.min_collectibles); }
+                resetDiveState();
+            }
+
+            function resetDiveState() {
+                diveTimeSec = 0;
+                diveStartPerfMs = performance.now();
+                lastProgressSentAt = 0;
+                lastHudSyncAt = 0;
+                camX = 0;
+
+                player.x = 115;
+                player.y = 185;
+                player.vx = 0;
+                player.vy = 0;
+                player.facing = 1;
+                player.hearts = level.max_hearts;
+                player.oxygen = 100;
+                player.invulnTimer = 0;
+                player.strokeAnim = 0;
+                player.finPhase = 0;
+                player.inVent = false;
+                player.nearSurface = false;
+                player.surfaceSplashCd = 0;
+                player.ventSfxCd = 0;
+                player.lowO2SfxCd = 0;
+
+                checkpointsPassed = [];
+                nextCheckpointIdx = 0;
+                lastCheckpointTMs = 0;
+                collectiblesGrabbed = [];
+                gateWarnedOnce = false;
+                gateWarnCooldown = 0;
+                victoryTimer = 0;
+                victorySubmitted = false;
+                chestOpenAmt = 0;
+                screenShake = 0;
+
+                particles = [];
+                popups = [];
+
+                for (var i = 0; i < level.checkpoints.length; i++) {
+                    level.checkpoints[i].passed = false;
+                    level.checkpoints[i].flash = 0;
+                }
+                for (var c = 0; c < level.collectibles.length; c++) {
+                    level.collectibles[c].collected = false;
+                }
+
+                syncHud(true);
+            }
+
+            // =========================================================================
+            // PARTÍCULAS Y TEXTOS FLOTANTES
+            // =========================================================================
+            function spawnBubbles(x, y, count, speedScale, color) {
+                for (var i = 0; i < count; i++) {
+                    particles.push({
+                        kind: 'bubble',
+                        x: x + (Math.random() - 0.5) * 14,
+                        y: y + (Math.random() - 0.5) * 10,
+                        vx: (Math.random() - 0.5) * 28 * (speedScale || 1),
+                        vy: -(24 + Math.random() * 48) * (speedScale || 1),
+                        r: 2 + Math.floor(Math.random() * 4),
+                        life: 0.55 + Math.random() * 0.75,
+                        maxLife: 1.3,
+                        color: color || '#bae6fd'
+                    });
+                }
+            }
+
+            function spawnSparkles(x, y, count, color) {
+                for (var i = 0; i < count; i++) {
+                    var ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+                    var spd = 45 + Math.random() * 75;
+                    particles.push({
+                        kind: 'spark',
+                        x: x,
+                        y: y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        r: 3 + Math.floor(Math.random() * 2),
+                        life: 0.45 + Math.random() * 0.35,
+                        maxLife: 0.8,
+                        color: color || '#fde047'
+                    });
+                }
+            }
+
+            function spawnPopup(x, y, text, color) {
+                popups.push({
+                    x: x,
+                    y: y,
+                    text: text,
+                    color: color || '#fde047',
+                    life: 1.15,
+                    maxLife: 1.15
                 });
             }
 
-            if (!window.SMWGame) {
-                if (errEl) {
-                    errEl.textContent = 'No se detectó el SDK de Super Marta World.';
-                    errEl.hidden = false;
+            // =========================================================================
+            // ACCIONES DE JUEGO: BRAZADA, PAUSA, INICIO, ENVÍO
+            // =========================================================================
+            function performSwimStroke() {
+                if (gameState !== 'playing') { return; }
+                ensureAudio();
+                player.vy = Math.max(MAX_RISE_VY, Math.min(player.vy - 115, SWIM_IMPULSE_VY));
+                player.strokeAnim = 0.28;
+                // Pequeño empuje en dirección horizontal si el jugador está pulsando dirección
+                if (keys.right) {
+                    player.vx = Math.min(MAX_VX, player.vx + 22);
+                } else if (keys.left) {
+                    player.vx = Math.max(-MAX_VX, player.vx - 22);
                 }
-                return;
+                spawnBubbles(player.x - player.facing * 12, player.y + 4, 4, 0.9, '#e0f2fe');
+                playSfx('swim');
             }
 
-            window.SMWGame.onInit(function (data) {
-                var challenge = (data && data.challenge) ? data.challenge : {};
-                if (titleEl) {
-                    titleEl.textContent = challenge.title || data.phase_name || 'Snorkel en la Laguna Atlántica';
+            function startDive() {
+                if (!challengeReady || submitting) { return; }
+                ensureAudio();
+                clearBanner();
+                resetDiveState();
+                introOverlay.hidden = true;
+                pauseOverlay.hidden = true;
+                resultOverlay.hidden = true;
+                gameState = 'playing';
+                performSwimStroke();
+                sendGameProgress(true);
+            }
+
+            function togglePause() {
+                if (gameState === 'playing') {
+                    stateBeforePause = 'playing';
+                    gameState = 'paused';
+                    pauseOverlay.hidden = false;
+                } else if (gameState === 'paused') {
+                    pauseOverlay.hidden = true;
+                    gameState = stateBeforePause;
                 }
-                if (descEl) {
-                    descEl.textContent = challenge.instructions || 'Fase preparada para el arcade submarino del Hotel Hard Rock.';
+            }
+
+            function finishDiveFailure(reasonTitle, reasonText) {
+                gameState = 'ended';
+                playSfx('fail');
+                showBanner(reasonTitle, 'warn');
+                resultKicker.textContent = '¡ÁNIMO, BUCEADOR!';
+                resultTitle.textContent = reasonTitle;
+                resultText.textContent = reasonText;
+                statTreasures.textContent = collectiblesGrabbed.length + ' / ' + level.collectibles.length;
+                statCheckpoints.textContent = checkpointsPassed.length + ' / ' + level.checkpoints.length;
+                statTime.textContent = Math.round(diveTimeSec) + 's';
+                btnRetry.hidden = false;
+                resultOverlay.hidden = false;
+            }
+
+            function submitDiveResult() {
+                if (submitting || victorySubmitted) { return; }
+                victorySubmitted = true;
+                var durationMs = Math.max(1000, Math.round(diveTimeSec * 1000));
+                var submission = {
+                    course_seed: level.course_seed,
+                    duration_ms: durationMs,
+                    hearts_left: Math.max(1, player.hearts),
+                    checkpoints_passed: checkpointsPassed.slice(),
+                    collectibles_grabbed: collectiblesGrabbed.slice(),
+                    goal: {
+                        x: Math.round(player.x),
+                        y: Math.round(player.y)
+                    }
+                };
+
+                if (standaloneMode || !window.SMWGame) {
+                    gameState = 'ended';
+                    resultKicker.textContent = 'MODO PRÁCTICA LOCAL';
+                    resultTitle.textContent = '🏆 ¡Cofre de Costa Adeje abierto!';
+                    resultText.textContent = 'Recogiste ' + collectiblesGrabbed.length + '/' + level.collectibles.length + ' tesoros y pasaste ' + checkpointsPassed.length + '/' + level.checkpoints.length + ' boyas.';
+                    statTreasures.textContent = collectiblesGrabbed.length + ' / ' + level.collectibles.length;
+                    statCheckpoints.textContent = checkpointsPassed.length + ' / ' + level.checkpoints.length;
+                    statTime.textContent = Math.round(diveTimeSec) + 's';
+                    btnRetry.hidden = false;
+                    resultOverlay.hidden = false;
+                    return;
                 }
-                if (metaEl && courseEl && targetsEl) {
-                    var chkCount = Array.isArray(challenge.checkpoints) ? challenge.checkpoints.length : 3;
-                    var colCount = Array.isArray(challenge.collectibles) ? challenge.collectibles.length : 12;
-                    var minCol = challenge.min_collectibles || 6;
-                    courseEl.textContent = 'Recorrido: ' + (challenge.course_length || 3600) + ' u · Boyas de control: ' + chkCount;
-                    targetsEl.textContent = 'Tesoros generados: ' + colCount + ' (mínimo requerido: ' + minCol + ') · Tiempo: ' + (challenge.time_limit_sec || 95) + ' s';
-                    metaEl.hidden = false;
+
+                submitting = true;
+                showBanner('Validando tu inmersión en el servidor...', '', 0);
+                window.SMWGame.submitPhase(submission);
+            }
+
+            function sendGameProgress(force) {
+                if (standaloneMode || !window.SMWGame || typeof window.SMWGame.sendProgress !== 'function') {
+                    return;
                 }
-                window.SMWGame.sendStarted();
-                window.SMWGame.sendProgress('Calita de snorkel preparada (Parte 3 pendiente de despliegue)');
+                var now = performance.now();
+                if (!force && (now - lastProgressSentAt) < 2800) {
+                    return;
+                }
+                lastProgressSentAt = now;
+                var pct = clamp(Math.round((player.x / Math.max(1, level.finish_gate.x)) * 100), 0, 100);
+                window.SMWGame.sendProgress(
+                    'Tesoros ' + collectiblesGrabbed.length + '/' + level.collectibles.length + ' · Progreso ' + pct + '%'
+                );
+            }
+
+            function syncHud(force) {
+                var now = performance.now();
+                if (!force && (now - lastHudSyncAt) < 90) {
+                    return;
+                }
+                lastHudSyncAt = now;
+
+                var hStr = '';
+                for (var i = 0; i < level.max_hearts; i++) {
+                    hStr += (i < player.hearts) ? '❤️' : '🖤';
+                }
+                hudHearts.textContent = hStr;
+
+                var o2Pct = clamp(Math.round(player.oxygen), 0, 100);
+                hudO2Fill.style.width = o2Pct + '%';
+                hudO2Wrap.classList.toggle('low', o2Pct < 28);
+
+                var colCount = collectiblesGrabbed.length;
+                var totalCol = level.collectibles.length;
+                hudTreasures.textContent = '★ ' + colCount + '/' + totalCol + ' (mín ' + level.min_collectibles + ')';
+                hudTreasures.className = 'snk-stat-chip ' + (colCount >= level.min_collectibles ? 'snk-stat-chip--ok' : 'snk-stat-chip--gold');
+
+                var pct = clamp(Math.round((player.x / Math.max(1, level.finish_gate.x)) * 100), 0, 100);
+                hudProgress.textContent = '🚩 ' + pct + '%';
+
+                var rem = Math.max(0, Math.ceil(level.time_limit_sec - diveTimeSec));
+                hudTime.textContent = '⏱ ' + rem + 's';
+                hudTime.className = 'snk-stat-chip' + (rem <= 15 ? ' snk-stat-chip--warn' : '');
+            }
+
+            // =========================================================================
+            // BUCLE DE FÍSICA Y LÓGICA (60 FPS)
+            // =========================================================================
+            function damagePlayer(sourceX, popupLabel) {
+                if (player.invulnTimer > 0 || gameState !== 'playing') { return; }
+                player.hearts = Math.max(0, player.hearts - 1);
+                player.invulnTimer = 1.8;
+                screenShake = 0.24;
+                playSfx('hurt');
+                spawnBubbles(player.x, player.y, 10, 1.35, '#fecaca');
+                spawnPopup(player.x, player.y - 20, popupLabel || '-1 ❤️', '#fca5a5');
+
+                if (typeof sourceX === 'number') {
+                    player.vx = (player.x < sourceX) ? -128 : 128;
+                    player.vy = -96;
+                } else {
+                    player.vy = -110;
+                }
+
+                syncHud(true);
+
+                if (player.hearts <= 0) {
+                    finishDiveFailure(
+                        '¡Buen intento de buceo!',
+                        'Respira hondo y vuelve a sumergirte. Esquiva las medusas y erizos y recarga aire en las burbujas.'
+                    );
+                }
+            }
+
+            function update(dt) {
+                worldClock += dt;
+
+                // Actualizar bancos de pececillos de fondo siempre (escena viva incluso en intro)
+                var maxBgX = level.course_length * 0.78;
+                for (var f = 0; f < decor.bgFish.length; f++) {
+                    var bf = decor.bgFish[f];
+                    bf.x += bf.speed * bf.dir * dt;
+                    if (bf.dir > 0 && bf.x > maxBgX) { bf.x = -30; }
+                    if (bf.dir < 0 && bf.x < -30) { bf.x = maxBgX; }
+                }
+
+                // Actualizar fauna marina
+                for (var h = 0; h < level.hazards.length; h++) {
+                    var haz = level.hazards[h];
+                    haz.prevX = haz.x;
+                    if (haz.kind === 'jellyfish') {
+                        haz.x = haz.baseX + Math.sin(worldClock * haz.speed * 0.55 + haz.phase) * 14;
+                        haz.y = clamp(
+                            haz.baseY + Math.sin(worldClock * haz.speed + haz.phase) * haz.amp,
+                            SURFACE_Y + 34,
+                            FLOOR_Y - 36
+                        );
+                    } else if (haz.kind === 'puffer') {
+                        haz.x = haz.baseX + Math.sin(worldClock * haz.speed * 0.8 + haz.phase) * (haz.amp * 1.15);
+                        haz.y = clamp(
+                            haz.baseY + Math.cos(worldClock * haz.speed * 1.05 + haz.phase) * (haz.amp * 0.4),
+                            SURFACE_Y + 34,
+                            FLOOR_Y - 34
+                        );
+                        if (Math.abs(haz.x - haz.prevX) > 0.02) {
+                            haz.facing = haz.x > haz.prevX ? 1 : -1;
+                        }
+                    } else if (haz.kind === 'ray') {
+                        haz.x = haz.baseX + Math.sin(worldClock * haz.speed * 0.85 + haz.phase) * (haz.amp * 1.35);
+                        haz.y = clamp(
+                            haz.baseY + Math.sin(worldClock * haz.speed * 1.3 + haz.phase) * (haz.amp * 0.5),
+                            SURFACE_Y + 34,
+                            FLOOR_Y - 40
+                        );
+                        if (Math.abs(haz.x - haz.prevX) > 0.02) {
+                            haz.facing = haz.x > haz.prevX ? 1 : -1;
+                        }
+                    } else {
+                        haz.x = haz.baseX;
+                        haz.y = haz.baseY;
+                    }
+                }
+
+                // Actualizar partículas y textos flotantes
+                for (var pi = particles.length - 1; pi >= 0; pi--) {
+                    var p = particles[pi];
+                    p.life -= dt;
+                    if (p.life <= 0) {
+                        particles.splice(pi, 1);
+                        continue;
+                    }
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    if (p.kind === 'bubble') {
+                        p.x += Math.sin(worldClock * 6 + pi) * 10 * dt;
+                        if (p.y < SURFACE_Y + 2) {
+                            particles.splice(pi, 1);
+                        }
+                    } else {
+                        p.vy += 60 * dt;
+                    }
+                }
+
+                for (var qi = popups.length - 1; qi >= 0; qi--) {
+                    var pop = popups[qi];
+                    pop.life -= dt;
+                    pop.y -= 28 * dt;
+                    if (pop.life <= 0) {
+                        popups.splice(qi, 1);
+                    }
+                }
+
+                if (screenShake > 0) {
+                    screenShake = Math.max(0, screenShake - dt);
+                }
+
+                // Animación de victoria al abrir el cofre final
+                if (gameState === 'victory_anim') {
+                    victoryTimer += dt;
+                    chestOpenAmt = Math.min(1, victoryTimer * 2.1);
+                    player.x += (level.finish_gate.x - 16 - player.x) * Math.min(1, dt * 4);
+                    player.y += (level.finish_gate.y - 8 - player.y) * Math.min(1, dt * 4);
+                    player.facing = 1;
+                    player.finPhase += dt * 10;
+                    if (Math.random() < 0.45) {
+                        spawnSparkles(level.finish_gate.x, level.finish_gate.y + 42, 2, Math.random() > 0.5 ? '#fde047' : '#67e8f9');
+                    }
+                    if (victoryTimer >= 1.15 && !victorySubmitted) {
+                        submitDiveResult();
+                    }
+                    return;
+                }
+
+                if (gameState !== 'playing') {
+                    // Flotación suave del buceador en la pantalla de introducción
+                    if (gameState === 'intro') {
+                        player.y = 185 + Math.sin(worldClock * 2.2) * 8;
+                        player.finPhase += dt * 4;
+                    }
+                    return;
+                }
+
+                // Temporizador de inmersión
+                diveTimeSec += dt;
+                if (diveTimeSec >= level.time_limit_sec) {
+                    syncHud(true);
+                    finishDiveFailure(
+                        '¡Se agotó el tiempo de inmersión!',
+                        '¡Buen intento de buceo! Respira hondo y vuelve a sumergirte. Aprovecha las corrientes de burbujas.'
+                    );
+                    return;
+                }
+
+                if (player.invulnTimer > 0) { player.invulnTimer = Math.max(0, player.invulnTimer - dt); }
+                if (player.strokeAnim > 0) { player.strokeAnim = Math.max(0, player.strokeAnim - dt); }
+                if (player.surfaceSplashCd > 0) { player.surfaceSplashCd = Math.max(0, player.surfaceSplashCd - dt); }
+                if (player.ventSfxCd > 0) { player.ventSfxCd = Math.max(0, player.ventSfxCd - dt); }
+                if (player.lowO2SfxCd > 0) { player.lowO2SfxCd = Math.max(0, player.lowO2SfxCd - dt); }
+                if (gateWarnCooldown > 0) { gateWarnCooldown = Math.max(0, gateWarnCooldown - dt); }
+
+                // Mantenimiento suave si el jugador mantiene pulsado NADAR
+                if (keys.swimHeld) {
+                    keys.swimHoldTimer += dt;
+                    if (keys.swimHoldTimer >= 0.34) {
+                        keys.swimHoldTimer = 0;
+                        performSwimStroke();
+                    }
+                } else {
+                    keys.swimHoldTimer = 0;
+                }
+
+                // Movimiento horizontal con inercia acuática natural
+                var ax = 0;
+                if (keys.left) {
+                    ax -= HORIZ_ACCEL;
+                    player.facing = -1;
+                }
+                if (keys.right) {
+                    ax += HORIZ_ACCEL;
+                    player.facing = 1;
+                }
+                player.vx += ax * dt;
+                var drag = Math.exp(-3.2 * dt);
+                player.vx *= drag;
+                player.vx = clamp(player.vx, -MAX_VX, MAX_VX);
+
+                // Gravedad submarina suave + buceo hacia abajo
+                var maxDown = keys.down ? MAX_DIVE_VY : MAX_FALL_VY;
+                player.vy += (GRAVITY + (keys.down ? DIVE_ACCEL : 0)) * dt;
+
+                // Corrientes ascendentes de burbujas volcánicas
+                player.inVent = false;
+                for (var vi = 0; vi < level.bubble_vents.length; vi++) {
+                    var vent = level.bubble_vents[vi];
+                    if (Math.abs(player.x - vent.x) <= (vent.width * 0.66) && player.y > SURFACE_Y + 8) {
+                        player.inVent = true;
+                        player.vy = Math.max(-148, player.vy - 270 * dt);
+                        player.oxygen = Math.min(100, player.oxygen + 48 * dt);
+                        if (player.ventSfxCd <= 0) {
+                            player.ventSfxCd = 0.48;
+                            playSfx('o2');
+                            spawnPopup(player.x, player.y - 22, '+🫧 AIRE', '#67e8f9');
+                        }
+                        break;
+                    }
+                }
+
+                if (player.vy > maxDown) { player.vy = maxDown; }
+                if (player.vy < MAX_RISE_VY) { player.vy = MAX_RISE_VY; }
+
+                player.x += player.vx * dt;
+                player.y += player.vy * dt;
+
+                // Límites del mundo
+                player.x = clamp(player.x, 36, level.course_length - 28);
+
+                // Superficie turquesa: chapoteo + recarga rápida de oxígeno
+                player.nearSurface = player.y <= SURFACE_Y + 26;
+                if (player.y <= MIN_Y) {
+                    player.y = MIN_Y;
+                    if (player.vy < -25 && player.surfaceSplashCd <= 0) {
+                        player.surfaceSplashCd = 0.4;
+                        playSfx('splash');
+                        spawnBubbles(player.x, SURFACE_Y + 4, 6, 1.15, '#ffffff');
+                    }
+                    if (player.vy < 0) { player.vy = 0; }
+                }
+                if (player.y >= MAX_Y) {
+                    player.y = MAX_Y;
+                    if (player.vy > 0) { player.vy = 0; }
+                }
+
+                // Oxígeno (recarga en superficie o burbujas, consumo pausado en profundidad)
+                if (player.nearSurface) {
+                    var prevO2 = player.oxygen;
+                    player.oxygen = Math.min(100, player.oxygen + 50 * dt);
+                    if (prevO2 < 75 && player.oxygen >= 75) {
+                        playSfx('o2');
+                        spawnPopup(player.x, player.y + 18, '+🫧 RESPIRA', '#a5f3fc');
+                    }
+                } else if (!player.inVent) {
+                    player.oxygen = Math.max(0, player.oxygen - 4.5 * dt);
+                    if (player.oxygen <= 0) {
+                        player.oxygen = 68;
+                        damagePlayer(null, '-1 ❤️ · +🫧 AIRE');
+                        if (gameState !== 'playing') { return; }
+                    } else if (player.oxygen < 22 && player.lowO2SfxCd <= 0) {
+                        player.lowO2SfxCd = 1.6;
+                        playSfx('warn');
+                    }
+                }
+
+                // Animación de aletas y burbujas del tubo de snorkel
+                var swimSpeed = Math.hypot(player.vx, player.vy);
+                player.finPhase += dt * (4.2 + (swimSpeed / 45) + (player.strokeAnim > 0 ? 9 : 0));
+                if (Math.random() < dt * 2.2) {
+                    spawnBubbles(player.x + player.facing * 4, player.y - 14, 1, 0.55, '#e0f2fe');
+                }
+
+                // Cámara horizontal suave
+                var leadRatio = hostOrientation === 'portrait' ? 0.38 : 0.34;
+                var targetCamX = clamp(player.x - viewW * leadRatio, 0, Math.max(0, level.course_length - viewW));
+                camX += (targetCamX - camX) * Math.min(1, dt * 6.5);
+
+                // 1. Comprobar boyas de control (checkpoints en orden secuencial estricto)
+                if (nextCheckpointIdx < level.checkpoints.length) {
+                    var chk = level.checkpoints[nextCheckpointIdx];
+                    var chkDist = Math.hypot(player.x - chk.x, player.y - chk.y);
+                    if (chkDist <= chk.radius + 22) {
+                        chk.passed = true;
+                        chk.flash = 1.0;
+                        var tMs = Math.max(lastCheckpointTMs + 60, Math.round(diveTimeSec * 1000));
+                        lastCheckpointTMs = tMs;
+                        checkpointsPassed.push({
+                            id: chk.id,
+                            x: Math.round(player.x),
+                            y: Math.round(player.y),
+                            t_ms: tMs
+                        });
+                        nextCheckpointIdx += 1;
+                        playSfx('checkpoint');
+                        spawnSparkles(chk.x, chk.y, 14, '#4ade80');
+                        spawnPopup(chk.x, chk.y - 28, '★ BOYA #' + chk.num + '!', '#4ade80');
+                        showBanner('¡Boya de control #' + chk.num + ' superada!', 'ok', 2200);
+                        sendGameProgress(true);
+                    }
+                }
+                for (var ci = 0; ci < level.checkpoints.length; ci++) {
+                    if (level.checkpoints[ci].flash > 0) {
+                        level.checkpoints[ci].flash = Math.max(0, level.checkpoints[ci].flash - dt * 1.4);
+                    }
+                }
+
+                // 2. Comprobar coleccionables (estrellas, conchas, merengues)
+                for (var k = 0; k < level.collectibles.length; k++) {
+                    var col = level.collectibles[k];
+                    if (col.collected) { continue; }
+                    var cDist = Math.hypot(player.x - col.x, player.y - col.y);
+                    if (cDist <= col.radius + 18) {
+                        col.collected = true;
+                        collectiblesGrabbed.push({
+                            id: col.id,
+                            x: Math.round(player.x),
+                            y: Math.round(player.y)
+                        });
+                        var iconLbl = col.kind === 'merengue' ? '+🧁 MERENGUE!' : (col.kind === 'shell' ? '+🐚 CONCHA!' : '+★ ESTRELLA!');
+                        var colTint = col.kind === 'merengue' ? '#fde68a' : (col.kind === 'shell' ? '#f9a8d4' : '#fde047');
+                        playSfx('collect', collectiblesGrabbed.length);
+                        spawnSparkles(col.x, col.y, 10, colTint);
+                        spawnPopup(col.x, col.y - 16, iconLbl, colTint);
+                        syncHud(true);
+                        sendGameProgress(false);
+                    }
+                }
+
+                // 3. Comprobar colisiones con fauna marina
+                if (player.invulnTimer <= 0) {
+                    for (var hi = 0; hi < level.hazards.length; hi++) {
+                        var hz = level.hazards[hi];
+                        var hitDist = Math.hypot(player.x - hz.x, player.y - hz.y);
+                        if (hitDist <= (hz.radius + 11)) {
+                            damagePlayer(hz.x, '-1 ❤️');
+                            if (gameState !== 'playing') { return; }
+                            break;
+                        }
+                    }
+                }
+
+                // 4. Comprobar llegada a la Boya / Cofre Final de Costa Adeje
+                var fg = level.finish_gate;
+                var fgDist = Math.hypot(player.x - fg.x, player.y - fg.y);
+                if (player.x >= (fg.x - 64) && fgDist <= (fg.radius + 18)) {
+                    var hasAllChks = checkpointsPassed.length >= level.checkpoints.length;
+                    var hasMinCols = collectiblesGrabbed.length >= level.min_collectibles;
+
+                    if (hasAllChks && hasMinCols) {
+                        gameState = 'victory_anim';
+                        victoryTimer = 0;
+                        playSfx('victory');
+                        spawnSparkles(fg.x, fg.y, 24, '#fde047');
+                        spawnBubbles(fg.x, fg.y + 30, 16, 1.35, '#a5f3fc');
+                        spawnPopup(fg.x, fg.y - 38, '🏆 ¡TESORO DE ADEJE!', '#fde047');
+                        showBanner('¡Cofre del Tesoro alcanzado! Validando inmersión...', 'ok', 0);
+                        syncHud(true);
+                        return;
+                    } else if (gateWarnCooldown <= 0) {
+                        if (!gateWarnedOnce) {
+                            // Primer aviso amable: rebotar suavemente y permitir recoger lo que falta
+                            gateWarnedOnce = true;
+                            gateWarnCooldown = 2.6;
+                            player.vx = -135;
+                            player.x = fg.x - 76;
+                            playSfx('warn');
+                            var missingCols = Math.max(0, level.min_collectibles - collectiblesGrabbed.length);
+                            var msg = '';
+                            if (!hasAllChks) {
+                                var nextNum = (nextCheckpointIdx + 1);
+                                msg = '¡Falta atravesar la Boya #' + nextNum + '! Nada hacia atrás para activarla.';
+                            } else {
+                                msg = '¡Casi! Te faltan ' + missingCols + ' tesoros (llevas ' + collectiblesGrabbed.length + '/' + level.min_collectibles + '). Nada atrás a recogerlos o toca el cofre otra vez.';
+                            }
+                            spawnPopup(fg.x - 40, fg.y - 26, '🔒 ¡FALTAN OBJETIVOS!', '#fde047');
+                            showBanner(msg, 'warn', 4500);
+                        } else {
+                            // Segundo toque deliberado: enviar al servidor para recibir feedback oficial y poder reintentar
+                            gateWarnCooldown = 3.0;
+                            submitDiveResult();
+                        }
+                    }
+                }
+
+                syncHud(false);
+                sendGameProgress(false);
+            }
+
+            // =========================================================================
+            // RENDERIZADO PIXEL ART 16-BIT (4 CAPAS DE PARALAJE)
+            // =========================================================================
+            function drawSkyAndDistantCoast() {
+                // Cielo soleado de Costa Adeje sobre la línea de superficie
+                var skyGrad = ctx.createLinearGradient(0, 0, 0, SURFACE_Y);
+                skyGrad.addColorStop(0, '#38a6f7');
+                skyGrad.addColorStop(0.7, '#7dd3fc');
+                skyGrad.addColorStop(1, '#cffafe');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, viewW, SURFACE_Y + 4);
+
+                // Sol retro sobre el horizonte
+                var sunX = viewW - 72;
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(sunX - 18, 8, 36, 36);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(sunX - 14, 12, 28, 28);
+
+                // Silueta lejana del acantilado costero y el muelle del Hotel Hard Rock (paralaje 0.14)
+                var coastShift = -(camX * 0.14);
+                ctx.fillStyle = '#5da9d6';
+                ctx.fillRect(Math.round(coastShift + 10), 34, 130, 32);
+                ctx.fillRect(Math.round(coastShift + 38), 22, 74, 16);
+                // Silueta lejana de las 2 torres del resort en la costa izquierda
+                ctx.fillStyle = '#8b5e3c';
+                ctx.fillRect(Math.round(coastShift + 26), 16, 16, 48);
+                ctx.fillStyle = '#4c4d80';
+                ctx.fillRect(Math.round(coastShift + 56), 24, 18, 40);
+                // Muelle costero lejano
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(Math.round(coastShift + 92), 48, 72, 6);
+                for (var px = 98; px <= 158; px += 18) {
+                    ctx.fillRect(Math.round(coastShift + px), 52, 4, 14);
+                }
+
+                // Acantilados suaves en la distancia a lo largo de Costa Adeje
+                ctx.fillStyle = '#4a98c9';
+                for (var mx = 220; mx < 900; mx += 190) {
+                    var dx = Math.round(coastShift + mx);
+                    ctx.fillRect(dx, 44, 120, 22);
+                    ctx.fillRect(dx + 22, 34, 70, 12);
+                }
+
+                // Gradiente de agua atlántica profunda (Capa 1)
+                var waterGrad = ctx.createLinearGradient(0, SURFACE_Y, 0, WORLD_H);
+                waterGrad.addColorStop(0, '#0ea5e9');
+                waterGrad.addColorStop(0.28, '#0369a1');
+                waterGrad.addColorStop(0.75, '#0b3a66');
+                waterGrad.addColorStop(1, '#072242');
+                ctx.fillStyle = waterGrad;
+                ctx.fillRect(0, SURFACE_Y, viewW, WORLD_H - SURFACE_Y);
+
+                // Rayos de sol diagonales danzando desde la superficie (paralaje 0.22)
+                ctx.save();
+                for (var r = 0; r < 9; r++) {
+                    var rayBase = ((r * 165) - (camX * 0.22)) % (viewW + 240);
+                    if (rayBase < -120) { rayBase += (viewW + 240); }
+                    var sway = Math.sin(worldClock * 0.9 + r * 1.4) * 18;
+                    var alpha = 0.06 + 0.045 * Math.sin(worldClock * 1.3 + r);
+                    ctx.fillStyle = 'rgba(186, 230, 253, ' + alpha.toFixed(3) + ')';
+                    ctx.beginPath();
+                    ctx.moveTo(rayBase + sway, SURFACE_Y);
+                    ctx.lineTo(rayBase + 38 + sway, SURFACE_Y);
+                    ctx.lineTo(rayBase - 54 + sway, FLOOR_Y);
+                    ctx.lineTo(rayBase - 102 + sway, FLOOR_Y);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            function drawMidParallaxReef() {
+                // Capa 2: Arcos de roca volcánica basáltica (paralaje 0.5)
+                var shift = camX * 0.5;
+                for (var i = 0; i < decor.arches.length; i++) {
+                    var a = decor.arches[i];
+                    var sx = Math.round(a.x - shift);
+                    if (sx + a.w < -40 || sx > viewW + 40) { continue; }
+                    var topY = FLOOR_Y - a.h;
+                    ctx.fillStyle = '#0d3154';
+                    ctx.fillRect(sx, topY + 14, a.w, a.h);
+                    ctx.fillRect(sx + 14, topY, a.w - 28, 18);
+                    // Relieve basáltico 16-bit
+                    ctx.fillStyle = '#154470';
+                    ctx.fillRect(sx + 8, topY + 18, 14, a.h - 24);
+                    ctx.fillRect(sx + 18, topY + 4, a.w - 36, 8);
+                    // Ojo del arco volcánico
+                    if (a.hasHole && a.w >= 115) {
+                        var hw = Math.round(a.w * 0.42);
+                        var hh = Math.round(a.h * 0.52);
+                        var hx = sx + Math.round((a.w - hw) / 2);
+                        var hy = FLOOR_Y - hh;
+                        ctx.fillStyle = '#094270';
+                        ctx.fillRect(hx, hy, hw, hh);
+                        ctx.fillRect(hx + 8, hy - 8, hw - 16, 10);
+                    }
+                }
+
+                // Bancos de pececillos decorativos (paralaje 0.58)
+                var fShift = camX * 0.58;
+                for (var f = 0; f < decor.bgFish.length; f++) {
+                    var bf = decor.bgFish[f];
+                    var fx = Math.round(bf.x - fShift);
+                    if (fx < -20 || fx > viewW + 20) { continue; }
+                    var fy = Math.round(bf.y + Math.sin(worldClock * 2.6 + bf.phase) * 5);
+                    ctx.fillStyle = bf.color;
+                    ctx.globalAlpha = 0.45;
+                    ctx.fillRect(fx, fy, bf.size + 2, bf.size - 1);
+                    if (bf.dir > 0) {
+                        ctx.fillRect(fx - 3, fy - 1, 3, bf.size + 1);
+                    } else {
+                        ctx.fillRect(fx + bf.size + 2, fy - 1, 3, bf.size + 1);
+                    }
+                }
+                ctx.globalAlpha = 1;
+            }
+
+            function drawSeabedAndCorals() {
+                // Algas ondulantes en el plano jugable (detrás del suelo)
+                for (var k = 0; k < decor.kelp.length; k++) {
+                    var kp = decor.kelp[k];
+                    var kx = Math.round(kp.x - camX);
+                    if (kx < -30 || kx > viewW + 30) { continue; }
+                    ctx.fillStyle = kp.tint;
+                    var segs = Math.floor(kp.h / 8);
+                    for (var s = 0; s < segs; s++) {
+                        var sway = Math.round(Math.sin(worldClock * 2.2 + kp.phase + s * 0.55) * (s * 0.9));
+                        ctx.fillRect(kx + sway, FLOOR_Y - (s + 1) * 8, 6, 8);
+                        if (s % 2 === 0) {
+                            ctx.fillStyle = '#34d399';
+                            ctx.fillRect(kx + sway + (s % 4 === 0 ? 5 : -4), FLOOR_Y - (s + 1) * 8 + 2, 4, 4);
+                            ctx.fillStyle = kp.tint;
+                        }
+                    }
+                }
+
+                // Calita arenosa de entrada a la izquierda (x < 180)
+                var coveX = Math.round(-camX);
+                if (coveX + 190 > 0) {
+                    ctx.fillStyle = '#eab308';
+                    ctx.fillRect(coveX, FLOOR_Y - 18, 120, 22);
+                    ctx.fillStyle = '#fde047';
+                    ctx.fillRect(coveX, FLOOR_Y - 22, 84, 8);
+                    // Cartelito pixelado "CALITA ADEJE"
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(coveX + 36, FLOOR_Y - 56, 6, 38);
+                    ctx.fillStyle = '#b45309';
+                    ctx.fillRect(coveX + 18, FLOOR_Y - 68, 44, 18);
+                    ctx.fillStyle = '#fef3c7';
+                    ctx.fillRect(coveX + 21, FLOOR_Y - 65, 38, 12);
+                    ctx.fillStyle = '#78350f';
+                    ctx.font = 'bold 8px "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ADEJE', coveX + 40, FLOOR_Y - 56);
+                }
+
+                // Suelo arenoso y lecho volcánico
+                ctx.fillStyle = '#d4a359';
+                ctx.fillRect(0, FLOOR_Y, viewW, WORLD_H - FLOOR_Y);
+                ctx.fillStyle = '#f3cc7c';
+                ctx.fillRect(0, FLOOR_Y, viewW, 7);
+                ctx.fillStyle = '#b07d38';
+                ctx.fillRect(0, FLOOR_Y + 24, viewW, WORLD_H - FLOOR_Y - 24);
+
+                // Ondulaciones pixeladas de arena
+                var sandStep = 44;
+                var startSand = -(Math.floor(camX) % sandStep);
+                ctx.fillStyle = '#e5b869';
+                for (var sx = startSand; sx < viewW + sandStep; sx += sandStep) {
+                    ctx.fillRect(sx, FLOOR_Y + 12, 18, 4);
+                    ctx.fillRect(sx + 22, FLOOR_Y + 20, 14, 3);
+                }
+
+                // Rocas volcánicas basálticas del suelo
+                for (var r = 0; r < decor.rocks.length; r++) {
+                    var rk = decor.rocks[r];
+                    var rx = Math.round(rk.x - camX);
+                    if (rx + rk.w < -20 || rx > viewW + 20) { continue; }
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(rx, FLOOR_Y - rk.h + 4, rk.w, rk.h);
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(rx + 4, FLOOR_Y - rk.h, rk.w - 8, 6);
+                    ctx.fillStyle = '#475569';
+                    ctx.fillRect(rx + 6, FLOOR_Y - rk.h + 2, Math.max(8, rk.w - 20), 3);
+                }
+
+                // Corales vibrantes
+                for (var c = 0; c < decor.corals.length; c++) {
+                    var cr = decor.corals[c];
+                    var cx = Math.round(cr.x - camX);
+                    if (cx < -30 || cx > viewW + 30) { continue; }
+                    ctx.fillStyle = cr.color;
+                    if (cr.kind === 0) {
+                        // Coral ramificado
+                        ctx.fillRect(cx - 3, FLOOR_Y - cr.size, 6, cr.size);
+                        ctx.fillRect(cx - 10, FLOOR_Y - cr.size + 4, 7, 5);
+                        ctx.fillRect(cx - 10, FLOOR_Y - cr.size - 4, 5, 9);
+                        ctx.fillRect(cx + 3, FLOOR_Y - cr.size + 6, 7, 5);
+                        ctx.fillRect(cx + 5, FLOOR_Y - cr.size - 2, 5, 10);
+                    } else if (cr.kind === 1) {
+                        // Coral abanico
+                        ctx.fillRect(cx - 8, FLOOR_Y - cr.size + 4, 16, cr.size - 4);
+                        ctx.fillRect(cx - 11, FLOOR_Y - cr.size + 8, 22, 6);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.globalAlpha = 0.28;
+                        ctx.fillRect(cx - 6, FLOOR_Y - cr.size + 6, 4, 4);
+                        ctx.fillRect(cx + 2, FLOOR_Y - cr.size + 8, 4, 4);
+                        ctx.globalAlpha = 1;
+                    } else {
+                        // Anémona colorida
+                        ctx.fillRect(cx - 8, FLOOR_Y - 7, 16, 7);
+                        for (var t = -6; t <= 6; t += 4) {
+                            var th = 8 + Math.round(Math.sin(worldClock * 3 + c + t) * 2);
+                            ctx.fillRect(cx + t - 1, FLOOR_Y - 7 - th, 3, th);
+                        }
+                    }
+                }
+            }
+
+            function drawBubbleVents() {
+                for (var i = 0; i < level.bubble_vents.length; i++) {
+                    var v = level.bubble_vents[i];
+                    var vx = Math.round(v.x - camX);
+                    if (vx + v.width < -40 || vx - v.width > viewW + 40) { continue; }
+
+                    // Columna translúcida de corriente ascendente
+                    var colGrad = ctx.createLinearGradient(0, FLOOR_Y, 0, SURFACE_Y);
+                    colGrad.addColorStop(0, 'rgba(103, 232, 249, 0.28)');
+                    colGrad.addColorStop(0.5, 'rgba(165, 243, 252, 0.14)');
+                    colGrad.addColorStop(1, 'rgba(207, 250, 254, 0.04)');
+                    ctx.fillStyle = colGrad;
+                    ctx.fillRect(vx - Math.round(v.width / 2), SURFACE_Y + 2, v.width, FLOOR_Y - SURFACE_Y - 2);
+
+                    // Respiradero volcánico en el fondo
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(vx - 18, FLOOR_Y - 12, 36, 14);
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(vx - 14, FLOOR_Y - 16, 28, 6);
+                    ctx.fillStyle = '#22d3ee';
+                    ctx.fillRect(vx - 8, FLOOR_Y - 15, 16, 4);
+
+                    // Burbujas ascendentes animadas
+                    var span = FLOOR_Y - SURFACE_Y - 16;
+                    for (var b = 0; b < 9; b++) {
+                        var prog = ((worldClock * 0.42 + v.phase * 0.2 + b / 9) % 1);
+                        var by = Math.round(FLOOR_Y - 16 - prog * span);
+                        var bx = vx + Math.round(Math.sin(worldClock * 3.5 + b * 1.3 + v.phase) * (v.width * 0.3));
+                        var br = (b % 3 === 0) ? 5 : 3;
+                        ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+                        ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(bx - br + 1, by - br + 1, 2, 2);
+                    }
+                }
+            }
+
+            function drawCheckpoints() {
+                for (var i = 0; i < level.checkpoints.length; i++) {
+                    var chk = level.checkpoints[i];
+                    var cx = Math.round(chk.x - camX);
+                    if (cx < -110 || cx > viewW + 110) { continue; }
+                    var cy = Math.round(chk.y);
+                    var isActive = (i === nextCheckpointIdx);
+                    var passed = chk.passed;
+
+                    // Cadena desde el fondo marino hasta la boya en la superficie
+                    ctx.fillStyle = '#475569';
+                    for (var ry = SURFACE_Y + 6; ry < FLOOR_Y; ry += 10) {
+                        ctx.fillRect(cx - 1, ry, 3, 6);
+                    }
+
+                    // Ancla en el fondo
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(cx - 10, FLOOR_Y - 8, 20, 8);
+
+                    // Boya flotante en la superficie
+                    var buoyBob = Math.round(Math.sin(worldClock * 3 + i) * 3);
+                    ctx.fillStyle = passed ? '#22c55e' : '#ef4444';
+                    ctx.fillRect(cx - 10, SURFACE_Y - 8 + buoyBob, 20, 14);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(cx - 10, SURFACE_Y - 3 + buoyBob, 20, 4);
+                    ctx.fillStyle = '#fde047';
+                    ctx.fillRect(cx - 2, SURFACE_Y - 14 + buoyBob, 4, 6);
+
+                    // Aro / portal submarino de control centrado en (chk.x, chk.y)
+                    var pulse = isActive ? (Math.sin(worldClock * 5) * 3) : 0;
+                    var r = chk.radius + pulse;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.fillStyle = passed
+                        ? 'rgba(34, 197, 94, 0.16)'
+                        : (isActive ? 'rgba(250, 204, 21, 0.16)' : 'rgba(56, 189, 248, 0.10)');
+                    ctx.fill();
+                    ctx.lineWidth = passed ? 5 : (isActive ? 5 : 3);
+                    ctx.setLineDash(passed ? [] : [10, 6]);
+                    ctx.strokeStyle = passed ? '#4ade80' : (isActive ? '#fde047' : '#7dd3fc');
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Placa numerada en la parte superior del aro
+                    var badgeY = cy - chk.radius - 12;
+                    ctx.fillStyle = '#091124';
+                    ctx.fillRect(cx - 24, badgeY - 10, 48, 18);
+                    ctx.fillStyle = passed ? '#16a34a' : (isActive ? '#eab308' : '#0284c7');
+                    ctx.fillRect(cx - 22, badgeY - 8, 44, 14);
+                    ctx.fillStyle = passed ? '#dcfce7' : (isActive ? '#11162b' : '#e0f2fe');
+                    ctx.font = 'bold 10px "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(passed ? ('✓ #' + chk.num) : ('BOYA ' + chk.num), cx, badgeY + 2);
+                }
+            }
+
+            function drawCollectibles() {
+                for (var i = 0; i < level.collectibles.length; i++) {
+                    var col = level.collectibles[i];
+                    if (col.collected) { continue; }
+                    var cx = Math.round(col.x - camX);
+                    if (cx < -40 || cx > viewW + 40) { continue; }
+                    var cy = Math.round(col.y + Math.sin(worldClock * 3.1 + col.bobPhase) * 5);
+
+                    // Aura luminosa sutil
+                    ctx.fillStyle = col.kind === 'shell'
+                        ? 'rgba(244, 114, 182, 0.22)'
+                        : 'rgba(253, 224, 71, 0.24)';
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 17 + Math.sin(worldClock * 4 + i) * 2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (col.kind === 'star') {
+                        // Estrella marina dorada 16-bit
+                        ctx.fillStyle = '#92400e';
+                        ctx.fillRect(cx - 4, cy - 12, 8, 24);
+                        ctx.fillRect(cx - 12, cy - 4, 24, 8);
+                        ctx.fillRect(cx - 8, cy - 8, 16, 16);
+                        ctx.fillStyle = '#facc15';
+                        ctx.fillRect(cx - 2, cy - 10, 4, 20);
+                        ctx.fillRect(cx - 10, cy - 2, 20, 4);
+                        ctx.fillRect(cx - 6, cy - 6, 12, 12);
+                        ctx.fillStyle = '#fef9c3';
+                        ctx.fillRect(cx - 3, cy - 5, 4, 4);
+                        // Ojitos simpáticos
+                        ctx.fillStyle = '#451a03';
+                        ctx.fillRect(cx - 3, cy - 1, 2, 3);
+                        ctx.fillRect(cx + 2, cy - 1, 2, 3);
+                    } else if (col.kind === 'shell') {
+                        // Concha nacarada con perla
+                        ctx.fillStyle = '#9d174d';
+                        ctx.fillRect(cx - 11, cy - 6, 22, 14);
+                        ctx.fillRect(cx - 8, cy - 10, 16, 6);
+                        ctx.fillStyle = '#f472b6';
+                        ctx.fillRect(cx - 9, cy - 5, 18, 11);
+                        ctx.fillRect(cx - 6, cy - 8, 12, 4);
+                        ctx.fillStyle = '#fbcfe8';
+                        ctx.fillRect(cx - 5, cy - 6, 3, 9);
+                        ctx.fillRect(cx + 2, cy - 6, 3, 9);
+                        // Perla brillante central
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(cx - 3, cy - 1, 6, 6);
+                        ctx.fillStyle = '#e0f2fe';
+                        ctx.fillRect(cx - 2, cy, 3, 3);
+                    } else {
+                        // Insignia de Merengue SMW
+                        ctx.fillStyle = '#78350f';
+                        ctx.fillRect(cx - 11, cy - 4, 22, 12);
+                        ctx.fillRect(cx - 8, cy - 9, 16, 6);
+                        ctx.fillRect(cx - 4, cy - 13, 8, 5);
+                        ctx.fillStyle = '#fffbeb';
+                        ctx.fillRect(cx - 9, cy - 2, 18, 8);
+                        ctx.fillRect(cx - 6, cy - 7, 12, 6);
+                        ctx.fillRect(cx - 2, cy - 11, 4, 5);
+                        ctx.fillStyle = '#f59e0b';
+                        ctx.fillRect(cx - 7, cy + 3, 14, 2);
+                        ctx.fillRect(cx - 5, cy - 2, 10, 2);
+                        ctx.fillStyle = '#ef4444';
+                        ctx.fillRect(cx - 2, cy - 12, 4, 3);
+                    }
+                }
+            }
+
+            function drawHazards() {
+                for (var i = 0; i < level.hazards.length; i++) {
+                    var h = level.hazards[i];
+                    var hx = Math.round(h.x - camX);
+                    if (hx < -50 || hx > viewW + 50) { continue; }
+                    var hy = Math.round(h.y);
+
+                    if (h.kind === 'jellyfish') {
+                        // Medusa luminosa original con brillo telegrafiado
+                        var glow = 0.5 + 0.5 * Math.sin(worldClock * 4.5 + h.phase);
+                        ctx.fillStyle = 'rgba(232, 121, 249, ' + (0.14 + glow * 0.22).toFixed(3) + ')';
+                        ctx.beginPath();
+                        ctx.arc(hx, hy, 22 + glow * 4, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        // Campana
+                        ctx.fillStyle = '#701a75';
+                        ctx.fillRect(hx - 14, hy - 10, 28, 14);
+                        ctx.fillRect(hx - 10, hy - 15, 20, 6);
+                        ctx.fillStyle = glow > 0.65 ? '#f5d0fe' : '#e879f9';
+                        ctx.fillRect(hx - 12, hy - 8, 24, 10);
+                        ctx.fillRect(hx - 8, hy - 13, 16, 6);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(hx - 6, hy - 11, 6, 3);
+                        // Ojitos
+                        ctx.fillStyle = '#1e1b4b';
+                        ctx.fillRect(hx - 6, hy - 4, 3, 4);
+                        ctx.fillRect(hx + 3, hy - 4, 3, 4);
+                        // Tentáculos ondulantes
+                        ctx.fillStyle = '#f0abfc';
+                        for (var t = -9; t <= 9; t += 6) {
+                            var sw = Math.round(Math.sin(worldClock * 6 + t + h.phase) * 3);
+                            ctx.fillRect(hx + t + sw, hy + 4, 3, 8);
+                            ctx.fillRect(hx + t - sw, hy + 12, 3, 7);
+                        }
+                    } else if (h.kind === 'puffer') {
+                        // Pez globo simpático patrullando
+                        var dir = h.facing || -1;
+                        ctx.save();
+                        ctx.translate(hx, hy);
+                        ctx.scale(dir, 1);
+                        // Espinas cortas alrededor
+                        ctx.fillStyle = '#b45309';
+                        ctx.fillRect(-17, -3, 34, 6);
+                        ctx.fillRect(-3, -17, 6, 34);
+                        ctx.fillRect(-13, -13, 26, 26);
+                        // Cuerpo redondeado dorado/naranja
+                        ctx.fillStyle = '#fb923c';
+                        ctx.fillRect(-14, -10, 28, 20);
+                        ctx.fillRect(-10, -14, 20, 28);
+                        // Barriguita clara
+                        ctx.fillStyle = '#fef3c7';
+                        ctx.fillRect(-8, 2, 18, 10);
+                        // Aleta trasera batiendo
+                        var tailW = Math.round(Math.sin(worldClock * 10 + h.phase) * 2);
+                        ctx.fillStyle = '#ea580c';
+                        ctx.fillRect(-20, -6 + tailW, 6, 12);
+                        // Ojo y boca
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(4, -7, 7, 7);
+                        ctx.fillStyle = '#0f172a';
+                        ctx.fillRect(7, -5, 3, 4);
+                        ctx.fillStyle = '#9a3412';
+                        ctx.fillRect(10, 2, 5, 3);
+                        ctx.restore();
+                    } else if (h.kind === 'ray') {
+                        // Raya atlántica simpática planeando en onda sinusoidal
+                        var rdir = h.facing || -1;
+                        var flap = Math.round(Math.sin(worldClock * 6.5 + h.phase) * 5);
+                        ctx.save();
+                        ctx.translate(hx, hy);
+                        ctx.scale(rdir, 1);
+                        // Cola fina detrás
+                        ctx.fillStyle = '#1e3a8a';
+                        ctx.fillRect(-24, -1, 14, 3);
+                        // Aletas ondulantes
+                        ctx.fillStyle = '#1d4ed8';
+                        ctx.fillRect(-12, -10 - flap, 18, 8);
+                        ctx.fillRect(-12, 2 + flap, 18, 8);
+                        // Cuerpo principal romboidal
+                        ctx.fillStyle = '#2563eb';
+                        ctx.fillRect(-14, -6, 28, 12);
+                        ctx.fillRect(-8, -10, 18, 20);
+                        // Lunares turquesa
+                        ctx.fillStyle = '#7dd3fc';
+                        ctx.fillRect(-6, -4, 4, 4);
+                        ctx.fillRect(-2, 2, 4, 3);
+                        // Ojitos
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(8, -5, 4, 4);
+                        ctx.fillStyle = '#090d1a';
+                        ctx.fillRect(10, -4, 2, 2);
+                        ctx.restore();
+                    } else {
+                        // Erizo volcánico de Tenerife en el fondo marino
+                        var sp = Math.round(Math.sin(worldClock * 3 + h.phase) * 1.2);
+                        ctx.fillStyle = '#3b0764';
+                        // Púas radiales
+                        ctx.fillRect(hx - 18 - sp, hy - 2, 36 + sp * 2, 4);
+                        ctx.fillRect(hx - 2, hy - 18 - sp, 4, 32 + sp);
+                        ctx.fillRect(hx - 14, hy - 14 - sp, 4, 24);
+                        ctx.fillRect(hx + 10, hy - 14 - sp, 4, 24);
+                        // Núcleo oscuro morado
+                        ctx.fillStyle = '#581c87';
+                        ctx.fillRect(hx - 11, hy - 11, 22, 20);
+                        ctx.fillStyle = '#7e22ce';
+                        ctx.fillRect(hx - 8, hy - 8, 16, 14);
+                        // Ojitos parpadeantes simpáticos
+                        ctx.fillStyle = '#fef08a';
+                        ctx.fillRect(hx - 5, hy - 4, 3, 4);
+                        ctx.fillRect(hx + 2, hy - 4, 3, 4);
+                        ctx.fillStyle = '#090d1a';
+                        ctx.fillRect(hx - 4, hy - 3, 2, 2);
+                        ctx.fillRect(hx + 3, hy - 3, 2, 2);
+                    }
+                }
+            }
+
+            function drawFinishGate() {
+                var fg = level.finish_gate;
+                var fx = Math.round(fg.x - camX);
+                if (fx < -160 || fx > viewW + 160) { return; }
+                var fy = Math.round(fg.y);
+                var ready = (checkpointsPassed.length >= level.checkpoints.length)
+                    && (collectiblesGrabbed.length >= level.min_collectibles);
+
+                // Cadena y gran boya de Costa Adeje en la superficie
+                ctx.fillStyle = '#b45309';
+                for (var ry = SURFACE_Y + 6; ry < FLOOR_Y; ry += 10) {
+                    ctx.fillRect(fx - 2, ry, 4, 6);
+                }
+                var bob = Math.round(Math.sin(worldClock * 2.8) * 3);
+                ctx.fillStyle = '#eab308';
+                ctx.fillRect(fx - 18, SURFACE_Y - 14 + bob, 36, 20);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(fx - 18, SURFACE_Y - 6 + bob, 36, 6);
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(fx - 3, SURFACE_Y - 26 + bob, 6, 12);
+                // Banderín SMW
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(fx + 3, SURFACE_Y - 26 + bob, 18, 9);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(fx + 8, SURFACE_Y - 24 + bob, 6, 5);
+
+                // Portal luminoso de meta centrado en (fg.x, fg.y)
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(fx, fy, fg.radius - 14 + Math.sin(worldClock * 4) * 3, 0, Math.PI * 2);
+                ctx.fillStyle = ready ? 'rgba(74, 222, 128, 0.2)' : 'rgba(250, 204, 21, 0.14)';
+                ctx.fill();
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = ready ? '#4ade80' : '#facc15';
+                ctx.stroke();
+                ctx.restore();
+
+                // Pedestal de roca coralina y Cofre del Tesoro de Costa Adeje
+                var chestY = FLOOR_Y - 36;
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(fx - 36, FLOOR_Y - 12, 72, 14);
+                // Base del cofre
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(fx - 28, chestY + 8, 56, 24);
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(fx - 24, chestY + 12, 48, 16);
+                // Herrajes dorados
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(fx - 28, chestY + 8, 56, 4);
+                ctx.fillRect(fx - 28, chestY + 28, 56, 4);
+                ctx.fillRect(fx - 5, chestY + 10, 10, 10);
+                // Tapa del cofre (se abre en la animación de victoria)
+                var lidLift = Math.round(chestOpenAmt * 14);
+                if (chestOpenAmt > 0.1) {
+                    // Resplandor dorado interior
+                    ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
+                    ctx.fillRect(fx - 22, chestY + 6 - lidLift, 44, lidLift + 4);
+                }
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(fx - 30, chestY - 6 - lidLift, 60, 14);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(fx - 30, chestY - 6 - lidLift, 60, 4);
+
+                // Cartel superior de estado de la meta
+                var lbl = '';
+                if (ready) {
+                    lbl = '★ ¡META ABIERTA! ★';
+                } else if (checkpointsPassed.length < level.checkpoints.length) {
+                    lbl = '🔒 FALTA BOYA #' + (nextCheckpointIdx + 1);
+                } else {
+                    var remCol = Math.max(0, level.min_collectibles - collectiblesGrabbed.length);
+                    lbl = '🔒 FALTAN ' + remCol + ' TESOROS';
+                }
+                ctx.fillStyle = '#091124';
+                ctx.fillRect(fx - 70, fy - fg.radius - 6, 140, 20);
+                ctx.fillStyle = ready ? '#16a34a' : '#b45309';
+                ctx.fillRect(fx - 68, fy - fg.radius - 4, 136, 16);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 10px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(lbl, fx, fy - fg.radius + 7);
+            }
+
+            function drawDiver() {
+                // Parpadeo de invulnerabilidad
+                if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 14) % 2 === 0) {
+                    return;
+                }
+
+                var px = Math.round(player.x - camX);
+                var py = Math.round(player.y);
+                var kick = Math.sin(player.finPhase);
+                var tilt = clamp(player.vy / 420, -0.32, 0.28) * player.facing;
+                var celebrating = (gameState === 'victory_anim');
+
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(celebrating ? 0 : tilt);
+                ctx.scale(player.facing, 1);
+
+                // Aletas amarillas/naranja pataleando detrás
+                var fin1Y = Math.round(kick * 5);
+                var fin2Y = Math.round(-kick * 5);
+                ctx.fillStyle = '#f97316';
+                ctx.fillRect(-26, 2 + fin1Y, 10, 5);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(-24, -4 + fin2Y, 10, 5);
+
+                // Piernas (traje de neopreno azul marino con banda roja)
+                ctx.fillStyle = '#1e3a8a';
+                ctx.fillRect(-17, 1 + Math.round(fin1Y * 0.4), 9, 5);
+                ctx.fillRect(-16, -4 + Math.round(fin2Y * 0.4), 9, 5);
+
+                // Cuerpo / torso traje de buceo
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-10, -8, 20, 16);
+                ctx.fillStyle = '#2563eb';
+                ctx.fillRect(-8, -6, 16, 12);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-6, -2, 12, 4);
+
+                // Brazo nadando (o brazos arriba celebrando)
+                if (celebrating) {
+                    ctx.fillStyle = '#f5cba7';
+                    ctx.fillRect(2, -19, 5, 11);
+                    ctx.fillRect(-6, -18, 5, 10);
+                } else {
+                    var armOff = player.strokeAnim > 0 ? 4 : Math.round(Math.sin(player.finPhase * 0.7) * 2);
+                    ctx.fillStyle = '#f5cba7';
+                    ctx.fillRect(4 + armOff, 2, 10, 5);
+                }
+
+                // Tubo de snorkel amarillo detrás de la cabeza
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(-3, -24, 4, 15);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-3, -26, 5, 4);
+
+                // Cabeza
+                ctx.fillStyle = '#f5cba7';
+                ctx.fillRect(3, -15, 13, 13);
+
+                // Gafas de buceo turquesa luminosas
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(8, -12, 9, 7);
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(10, -11, 6, 5);
+                ctx.fillStyle = '#e0f2fe';
+                ctx.fillRect(11, -10, 2, 2);
+
+                // Gorro rojo con merengue original de Super Marta World (adaptado al agua)
+                ctx.fillStyle = '#991b1b';
+                ctx.fillRect(1, -21, 16, 7);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(2, -20, 14, 5);
+                // Visera delantera
+                ctx.fillStyle = '#b91c1c';
+                ctx.fillRect(12, -16, 8, 3);
+                // Emblema blanco + cresta de merengue pixel art
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(6, -20, 7, 5);
+                ctx.fillStyle = '#fcd34d';
+                ctx.fillRect(7, -19, 5, 3);
+                ctx.fillStyle = '#fffbeb';
+                ctx.fillRect(8, -21, 3, 2);
+
+                ctx.restore();
+            }
+
+            function drawSurfaceWaves() {
+                // Capa 4: Olas turquesas translúcidas animadas + espuma pixelada
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
+                var step = 12;
+                for (var x = 0; x < viewW + step; x += step) {
+                    var waveH = Math.round(Math.sin((x + camX) * 0.045 + worldClock * 4.2) * 3.5);
+                    ctx.fillRect(x, SURFACE_Y - 3 + waveH, step, 8);
+                    ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+                    ctx.fillRect(x, SURFACE_Y - 4 + waveH, step - 2, 3);
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
+                }
+            }
+
+            function drawParticlesAndPopups() {
+                for (var i = 0; i < particles.length; i++) {
+                    var p = particles[i];
+                    var px = Math.round(p.x - camX);
+                    if (px < -20 || px > viewW + 20) { continue; }
+                    var py = Math.round(p.y);
+                    ctx.globalAlpha = clamp(p.life / p.maxLife, 0.15, 1);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(px - p.r, py - p.r, p.r * 2, p.r * 2);
+                    if (p.kind === 'bubble') {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(px - p.r + 1, py - p.r + 1, 2, 2);
+                    }
+                }
+                ctx.globalAlpha = 1;
+
+                for (var q = 0; q < popups.length; q++) {
+                    var pop = popups[q];
+                    var qx = Math.round(pop.x - camX);
+                    var qy = Math.round(pop.y);
+                    ctx.save();
+                    ctx.globalAlpha = clamp(pop.life / pop.maxLife, 0, 1);
+                    ctx.font = 'bold 12px "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#090d1a';
+                    ctx.fillText(pop.text, qx + 1.5, qy + 1.5);
+                    ctx.fillStyle = pop.color;
+                    ctx.fillText(pop.text, qx, qy);
+                    ctx.restore();
+                }
+            }
+
+            function drawNavHints() {
+                if (gameState !== 'playing') { return; }
+
+                // Aviso amable si el jugador pasó de largo la siguiente boya de control sin tocarla
+                if (nextCheckpointIdx < level.checkpoints.length) {
+                    var nextChk = level.checkpoints[nextCheckpointIdx];
+                    if (player.x > nextChk.x + 115) {
+                        var blink = Math.floor(worldClock * 4) % 2 === 0;
+                        ctx.fillStyle = blink ? 'rgba(234, 179, 8, 0.92)' : 'rgba(202, 138, 4, 0.85)';
+                        ctx.fillRect(10, SURFACE_Y + 14, 176, 22);
+                        ctx.fillStyle = '#11162b';
+                        ctx.font = 'bold 11px "Courier New", monospace';
+                        ctx.textAlign = 'left';
+                        ctx.fillText('◀ ¡Boya #' + nextChk.num + ' detrás!', 18, SURFACE_Y + 29);
+                    }
+                }
+
+                // Aviso sutil cuando el oxígeno está bajo
+                if (player.oxygen < 26) {
+                    var oBlink = Math.floor(worldClock * 6) % 2 === 0;
+                    if (oBlink) {
+                        ctx.fillStyle = 'rgba(239, 68, 68, 0.88)';
+                        ctx.fillRect(Math.round(viewW / 2) - 110, SURFACE_Y + 12, 220, 22);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 11px "Courier New", monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('🫧 ¡SUBE A RESPIRAR O BURBUJAS!', Math.round(viewW / 2), SURFACE_Y + 27);
+                    }
+                }
+
+                // Minimapa compacto del recorrido en la esquina inferior central
+                var mapW = Math.min(220, Math.max(130, Math.round(viewW * 0.34)));
+                var mapX = Math.round((viewW - mapW) / 2);
+                var mapY = WORLD_H - 18;
+                ctx.fillStyle = 'rgba(6, 18, 38, 0.72)';
+                ctx.fillRect(mapX - 4, mapY - 5, mapW + 8, 12);
+                ctx.fillStyle = '#1e3a5f';
+                ctx.fillRect(mapX, mapY, mapW, 4);
+
+                // Puntos de boyas en minimapa
+                for (var i = 0; i < level.checkpoints.length; i++) {
+                    var ch = level.checkpoints[i];
+                    var mx = mapX + Math.round((ch.x / level.course_length) * mapW);
+                    ctx.fillStyle = ch.passed ? '#4ade80' : '#facc15';
+                    ctx.fillRect(mx - 2, mapY - 2, 4, 8);
+                }
+                // Meta en minimapa
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(mapX + mapW - 4, mapY - 3, 5, 10);
+                // Posición del buceador en minimapa
+                var pxDot = mapX + clamp(Math.round((player.x / level.course_length) * mapW), 0, mapW - 4);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(pxDot - 2, mapY - 3, 5, 10);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(pxDot - 1, mapY - 2, 3, 3);
+            }
+
+            function render() {
+                ctx.imageSmoothingEnabled = false;
+                ctx.save();
+                ctx.scale(viewScale, viewScale);
+
+                if (screenShake > 0) {
+                    var mag = screenShake * 14;
+                    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+                }
+
+                drawSkyAndDistantCoast();
+                drawMidParallaxReef();
+                drawSeabedAndCorals();
+                drawBubbleVents();
+                drawCheckpoints();
+                drawFinishGate();
+                drawCollectibles();
+                drawHazards();
+                drawDiver();
+                drawSurfaceWaves();
+                drawParticlesAndPopups();
+                drawNavHints();
+
+                ctx.restore();
+            }
+
+            var lastFrameMs = performance.now();
+            function loop(now) {
+                var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
+                lastFrameMs = now;
+                update(dt);
+                render();
+                window.requestAnimationFrame(loop);
+            }
+
+            // =========================================================================
+            // GESTIÓN RESPONSIVE Y MODO PANTALLA COMPLETA INMERSIVO MÓVIL
+            // =========================================================================
+            function syncCanvasSize() {
+                if (!isMobileImmersive) {
+                    if (canvas.width !== BASE_W || canvas.height !== BASE_H) {
+                        canvas.width = BASE_W;
+                        canvas.height = BASE_H;
+                    }
+                    W = BASE_W;
+                    H = BASE_H;
+                    viewScale = H / WORLD_H;
+                    viewW = W / viewScale;
+                    document.documentElement.style.removeProperty('--snk-top-safe-y');
+                    return;
+                }
+
+                var rect = canvasWrap ? canvasWrap.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+                var cssW = Math.max(280, Math.round(rect.width || window.innerWidth || BASE_W));
+                var cssH = Math.max(220, Math.round(rect.height || window.innerHeight || BASE_H));
+
+                var shortSide = Math.min(cssW, cssH);
+                var longSide = Math.max(cssW, cssH);
+                var ratio = 1;
+                if (shortSide > 440) {
+                    ratio = 440 / shortSide;
+                } else if (shortSide < 340) {
+                    ratio = 340 / shortSide;
+                }
+                if (longSide * ratio > 920) {
+                    ratio = 920 / longSide;
+                }
+
+                var targetW = Math.max(320, Math.round(cssW * ratio));
+                var targetH = Math.max(300, Math.round(cssH * ratio));
+                if (canvas.width !== targetW || canvas.height !== targetH) {
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                }
+                W = targetW;
+                H = targetH;
+                viewScale = H / WORLD_H;
+                viewW = W / viewScale;
+
+                var topH = topBarEl ? Math.ceil(topBarEl.getBoundingClientRect().height) : 48;
+                document.documentElement.style.setProperty('--snk-top-safe-y', (topH + 8) + 'px');
+            }
+
+            function applyHostState(hostState) {
+                if (!hostState || typeof hostState !== 'object') { return; }
+                isMobileImmersive = !!hostState.mobile_immersive;
+                hostOrientation = hostState.orientation === 'portrait' ? 'portrait' : 'landscape';
+
+                document.body.classList.toggle('is-mobile-immersive', isMobileImmersive);
+                document.body.classList.toggle('is-portrait', hostOrientation === 'portrait');
+                document.body.classList.toggle('is-landscape', hostOrientation !== 'portrait');
+
+                if (btnRestart) { btnRestart.hidden = !isMobileImmersive; }
+                if (btnExitFs) { btnExitFs.hidden = !isMobileImmersive; }
+
+                syncCanvasSize();
+                window.requestAnimationFrame(syncCanvasSize);
+            }
+
+            // =========================================================================
+            // CONTROLES: TECLADO Y PANTALLA TÁCTIL
+            // =========================================================================
+            function bindHoldButton(btn, keyName) {
+                if (!btn) { return; }
+                function press(e) {
+                    e.preventDefault();
+                    ensureAudio();
+                    keys[keyName] = true;
+                    btn.classList.add('pressed');
+                }
+                function release(e) {
+                    if (e) { e.preventDefault(); }
+                    keys[keyName] = false;
+                    btn.classList.remove('pressed');
+                }
+                btn.addEventListener('pointerdown', press);
+                btn.addEventListener('pointerup', release);
+                btn.addEventListener('pointercancel', release);
+                btn.addEventListener('pointerleave', release);
+            }
+
+            bindHoldButton(keyLeftBtn, 'left');
+            bindHoldButton(keyDownBtn, 'down');
+            bindHoldButton(keyRightBtn, 'right');
+
+            if (btnSwim) {
+                btnSwim.addEventListener('pointerdown', function (e) {
+                    e.preventDefault();
+                    keys.swimHeld = true;
+                    keys.swimHoldTimer = 0;
+                    btnSwim.classList.add('pressed');
+                    performSwimStroke();
+                });
+                ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+                    btnSwim.addEventListener(ev, function () {
+                        keys.swimHeld = false;
+                        btnSwim.classList.remove('pressed');
+                    });
+                });
+            }
+
+            window.addEventListener('keydown', function (e) {
+                var code = e.code || e.key;
+                if (code === 'ArrowLeft' || code === 'KeyA' || e.key === 'a' || e.key === 'A') {
+                    e.preventDefault();
+                    keys.left = true;
+                    keyLeftBtn.classList.add('pressed');
+                } else if (code === 'ArrowRight' || code === 'KeyD' || e.key === 'd' || e.key === 'D') {
+                    e.preventDefault();
+                    keys.right = true;
+                    keyRightBtn.classList.add('pressed');
+                } else if (code === 'ArrowDown' || code === 'KeyS' || e.key === 's' || e.key === 'S') {
+                    e.preventDefault();
+                    keys.down = true;
+                    keyDownBtn.classList.add('pressed');
+                } else if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW' || code === 'KeyZ' || e.key === 'w' || e.key === 'W' || e.key === 'z' || e.key === 'Z') {
+                    if (gameState === 'playing') {
+                        e.preventDefault();
+                        btnSwim.classList.add('pressed');
+                        if (!e.repeat) {
+                            keys.swimHeld = true;
+                            keys.swimHoldTimer = 0;
+                            performSwimStroke();
+                        }
+                    } else if (gameState === 'intro' && challengeReady && !e.repeat) {
+                        e.preventDefault();
+                        startDive();
+                    }
+                } else if (code === 'KeyP' || e.key === 'p' || e.key === 'P') {
+                    if (gameState === 'playing' || gameState === 'paused') {
+                        e.preventDefault();
+                        togglePause();
+                    }
+                }
             });
 
-            window.SMWGame.onError(function (err) {
-                if (errEl) {
-                    errEl.textContent = (err && err.message) ? err.message : 'Error al iniciar la sesión de juego.';
-                    errEl.hidden = false;
+            window.addEventListener('keyup', function (e) {
+                var code = e.code || e.key;
+                if (code === 'ArrowLeft' || code === 'KeyA' || e.key === 'a' || e.key === 'A') {
+                    keys.left = false;
+                    keyLeftBtn.classList.remove('pressed');
+                } else if (code === 'ArrowRight' || code === 'KeyD' || e.key === 'd' || e.key === 'D') {
+                    keys.right = false;
+                    keyRightBtn.classList.remove('pressed');
+                } else if (code === 'ArrowDown' || code === 'KeyS' || e.key === 's' || e.key === 'S') {
+                    keys.down = false;
+                    keyDownBtn.classList.remove('pressed');
+                } else if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW' || code === 'KeyZ' || e.key === 'w' || e.key === 'W' || e.key === 'z' || e.key === 'Z') {
+                    keys.swimHeld = false;
+                    btnSwim.classList.remove('pressed');
                 }
             });
 
-            window.SMWGame.ready();
+            // Eventos UI
+            btnStartDive.addEventListener('click', startDive);
+            btnRetry.addEventListener('click', startDive);
+            btnPauseRetry.addEventListener('click', startDive);
+            btnResume.addEventListener('click', togglePause);
+            btnPause.addEventListener('click', togglePause);
+
+            btnMute.addEventListener('click', function () {
+                soundMuted = !soundMuted;
+                updateMuteLabel();
+                if (!soundMuted) {
+                    ensureAudio();
+                    playSfx('o2');
+                }
+            });
+
+            btnRestart.addEventListener('click', function () {
+                if (submitting) { return; }
+                btnRestart.disabled = true;
+                if (restartUnlockTimer) { window.clearTimeout(restartUnlockTimer); }
+                restartUnlockTimer = window.setTimeout(function () {
+                    btnRestart.disabled = false;
+                }, 1500);
+                if (window.SMWGame && typeof window.SMWGame.requestRestart === 'function') {
+                    window.SMWGame.requestRestart();
+                } else {
+                    startDive();
+                }
+            });
+
+            btnExitFs.addEventListener('click', function () {
+                if (window.SMWGame && typeof window.SMWGame.requestExitFullscreen === 'function') {
+                    window.SMWGame.requestExitFullscreen();
+                }
+            });
+
+            // =========================================================================
+            // INTEGRACIÓN CON SMW-GAME-PROTOCOL-1.0
+            // =========================================================================
+            updateMuteLabel();
+            loadChallenge(buildFallbackChallenge());
+            syncCanvasSize();
+
+            window.addEventListener('resize', syncCanvasSize);
+            window.addEventListener('orientationchange', syncCanvasSize);
+            if (typeof window.ResizeObserver === 'function' && canvasWrap) {
+                var ro = new window.ResizeObserver(function () { syncCanvasSize(); });
+                ro.observe(canvasWrap);
+            }
+
+            if (window.SMWGame) {
+                window.SMWGame.onHostState(applyHostState);
+
+                window.SMWGame.onInit(function (data) {
+                    phaseValidated = false;
+                    submitting = false;
+                    if (restartUnlockTimer) {
+                        window.clearTimeout(restartUnlockTimer);
+                        restartUnlockTimer = null;
+                    }
+                    if (btnRestart) { btnRestart.disabled = false; }
+
+                    var ch = (data && data.challenge && typeof data.challenge === 'object') ? data.challenge : buildFallbackChallenge();
+                    loadChallenge(ch);
+                    challengeReady = true;
+
+                    if (introTitle && ch.title) {
+                        introTitle.textContent = '🤿 ' + ch.title;
+                    }
+                    if (introSubtitle && ch.instructions) {
+                        introSubtitle.textContent = ch.instructions;
+                    }
+
+                    btnStartDive.textContent = '🤿 ¡SUMERGIRME AHORA!';
+                    btnStartDive.disabled = false;
+                    clearBanner();
+                    pauseOverlay.hidden = true;
+                    resultOverlay.hidden = true;
+                    introOverlay.hidden = false;
+                    gameState = 'intro';
+                    syncCanvasSize();
+
+                    window.SMWGame.sendStarted();
+                    window.SMWGame.sendProgress('Preparando inmersión en la Laguna Atlántica');
+                });
+
+                window.SMWGame.onValidationResult(function (res) {
+                    submitting = false;
+                    gameState = 'ended';
+                    statTreasures.textContent = collectiblesGrabbed.length + ' / ' + level.collectibles.length;
+                    statCheckpoints.textContent = checkpointsPassed.length + ' / ' + level.checkpoints.length;
+                    statTime.textContent = Math.round(diveTimeSec) + 's';
+
+                    if (res && res.validated) {
+                        phaseValidated = true;
+                        var fragText = res.fragment_code ? (' · Fragmento ' + res.fragment_code) : '';
+                        showBanner((res.feedback || '¡Inmersión completada!') + fragText, 'ok', 0);
+                        resultKicker.textContent = '¡FASE SUPERADA · ' + (res.fragment_code || 'HRK-8S5') + '!';
+                        resultTitle.textContent = '🏆 ¡Tesoro de Costa Adeje validado!';
+                        resultText.textContent = res.feedback || '¡Has completado el recorrido submarino de Snorkel!';
+                        btnRetry.hidden = true;
+                        resultOverlay.hidden = false;
+                    } else {
+                        var msg = (res && res.feedback) ? res.feedback : 'No se pudo validar la inmersión. Inténtalo de nuevo.';
+                        showBanner(msg, 'warn', 0);
+                        resultKicker.textContent = 'VALIDACIÓN PENDIENTE';
+                        resultTitle.textContent = '¡Buen intento de buceo!';
+                        resultText.textContent = msg;
+                        btnRetry.hidden = false;
+                        resultOverlay.hidden = false;
+                    }
+                });
+
+                window.SMWGame.onError(function (err) {
+                    submitting = false;
+                    if (btnRestart) { btnRestart.disabled = false; }
+                    showBanner((err && err.message) ? err.message : 'Error de comunicación con la plataforma.', 'warn', 0);
+                });
+
+                window.SMWGame.ready({
+                    capabilities: {
+                        integrated_fullscreen_ui: true
+                    }
+                });
+            } else {
+                standaloneMode = true;
+                challengeReady = true;
+                btnStartDive.textContent = '🤿 ¡BUCEAR EN PRÁCTICA!';
+                btnStartDive.disabled = false;
+                showBanner('Modo práctica local (sin SDK de plataforma). El progreso solo se guarda desde Super Marta World.', 'warn', 0);
+            }
+
+            window.requestAnimationFrame(loop);
         })();
     </script>
 </body>

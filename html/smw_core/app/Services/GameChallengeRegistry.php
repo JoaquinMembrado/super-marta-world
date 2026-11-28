@@ -512,8 +512,8 @@ final class GameChallengeRegistry
             for ($c = 0; $c < $collectibleCount; $c++) {
                 $baseX = (int) round($colStartX + ($c * $colStepX));
                 $cx = max(260, min($courseLength - 240, $baseX + random_int(-36, 36)));
-                $arcBand = ($c % 3 === 0) ? 135 : (($c % 3 === 1) ? 215 : 285);
-                $cy = max(105, min(320, $arcBand + random_int(-25, 25)));
+                $arcBand = ($c % 3 === 0) ? 132 : (($c % 3 === 1) ? 208 : 275);
+                $cy = max(105, min(305, $arcBand + random_int(-24, 24)));
 
                 $collectibles[] = [
                     'id' => 'col-' . ($c + 1),
@@ -537,26 +537,35 @@ final class GameChallengeRegistry
                 ];
             }
 
-            $hazardTypes = ['jellyfish', 'puffer', 'urchin'];
+            $hazardTypes = ['jellyfish', 'puffer', 'urchin', 'ray'];
             $hazards = [];
             $hazardSlots = 10;
             $hazStartX = 480;
-            $hazEndX = $courseLength - 300;
+            $hazEndX = $courseLength - 310;
             $hazStepX = ($hazEndX - $hazStartX) / max(1, $hazardSlots - 1);
             for ($h = 0; $h < $hazardSlots; $h++) {
                 $hx = (int) round($hazStartX + ($h * $hazStepX) + random_int(-28, 28));
+                $hType = $hazardTypes[$h % count($hazardTypes)];
                 // Evitar colocar obstáculos justo encima de una boya de control
                 foreach ($checkpoints as $chk) {
-                    if (abs($hx - (int) $chk['x']) < 110) {
-                        $hx += ($hx < (int) $chk['x']) ? -115 : 115;
+                    if (abs($hx - (int) $chk['x']) < 115) {
+                        $hx += ($hx < (int) $chk['x']) ? -120 : 120;
                     }
                 }
-                $hx = max(440, min($courseLength - 260, $hx));
-                $hType = $hazardTypes[$h % count($hazardTypes)];
+                // Evitar colocar erizos volcánicos bloqueando columnas de burbujas de oxígeno
+                if ($hType === 'urchin') {
+                    foreach ($bubbleVents as $vent) {
+                        if (abs($hx - (int) $vent['x']) < 80) {
+                            $hx += ($hx < (int) $vent['x']) ? -85 : 85;
+                        }
+                    }
+                }
+                $hx = max(440, min($courseLength - 270, $hx));
                 $hy = match ($hType) {
                     'urchin' => 352,
-                    'jellyfish' => random_int(145, 265),
-                    default => random_int(130, 290),
+                    'jellyfish' => random_int(145, 255),
+                    'ray' => random_int(135, 255),
+                    default => random_int(135, 280),
                 };
 
                 $hazards[] = [
@@ -564,9 +573,9 @@ final class GameChallengeRegistry
                     'kind' => $hType,
                     'x' => $hx,
                     'y' => $hy,
-                    'amp' => $hType === 'urchin' ? 0 : random_int(28, 54),
-                    'speed' => $hType === 'urchin' ? 0 : round(random_int(12, 22) / 10.0, 1),
-                    'radius' => $hType === 'urchin' ? 22 : 24,
+                    'amp' => $hType === 'urchin' ? 0 : random_int(26, 48),
+                    'speed' => $hType === 'urchin' ? 0 : round(random_int(12, 21) / 10.0, 1),
+                    'radius' => $hType === 'urchin' ? 21 : 23,
                 ];
             }
 
