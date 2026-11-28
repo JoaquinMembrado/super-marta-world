@@ -8,7 +8,12 @@ declare(strict_types=1);
 
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $worldSlug = (string) ($world['slug'] ?? 'tenerife');
+$worldName = (string) ($world['name'] ?? 'Isla de Tenerife');
 $percent = (int) ($stats['progress_percent'] ?? 0);
+$completedMissions = (int) ($stats['completed_missions'] ?? 0);
+$totalMissions = (int) ($stats['total_missions'] ?? 0);
+$rewardsEarned = (int) ($stats['rewards_earned'] ?? 0);
+$rewardsTotal = (int) ($stats['rewards_total'] ?? 0);
 
 $iconEmoji = static fn (string $iconKey): string => match ($iconKey) {
     'plane' => '🪂',
@@ -21,19 +26,6 @@ $iconEmoji = static fn (string $iconKey): string => match ($iconKey) {
     'buggy' => '🏎️',
     'volcano' => '🌋',
     default => '⭐',
-};
-
-$cardAccent = static fn (string $iconKey): string => match ($iconKey) {
-    'plane' => 'linear-gradient(135deg, #0ea5e9 0%, #1d4ed8 100%)',
-    'hotel' => 'linear-gradient(135deg, #9333ea 0%, #db2777 100%)',
-    'wave' => 'linear-gradient(135deg, #06b6d4 0%, #0284c7 100%)',
-    'parasail' => 'linear-gradient(135deg, #f59e0b 0%, #0ea5e9 100%)',
-    'dolphin' => 'linear-gradient(135deg, #2563eb 0%, #0f766e 100%)',
-    'forest' => 'linear-gradient(135deg, #16a34a 0%, #166534 100%)',
-    'pool' => 'linear-gradient(135deg, #0891b2 0%, #334155 100%)',
-    'buggy' => 'linear-gradient(135deg, #d97706 0%, #9a3412 100%)',
-    'volcano' => 'linear-gradient(135deg, #dc2626 0%, #f59e0b 100%)',
-    default => 'linear-gradient(135deg, #3b82f6 0%, #1e40af 100%)',
 };
 
 $stateLabel = static fn (string $state): string => match ($state) {
@@ -57,52 +49,73 @@ foreach ($missions as $mCandidate) {
     }
 }
 ?>
-<section class="smw-card smw-world-hero-card">
-    <div class="smw-world-header">
-        <div class="smw-world-title-row">
-            <img src="/assets/images/merengue-cap.svg" alt="" class="smw-world-cap-emblem" width="54" height="54">
-            <div>
-                <p class="smw-kicker">Mapa de Aventuras · <?= $e($world['subtitle'] ?? '16-bit') ?></p>
-                <h1 class="smw-title" style="margin-bottom:0.2rem;"><?= $e($world['name'] ?? 'Isla de Tenerife') ?></h1>
+<section id="smw-world-stage" class="smw-world-stage" aria-label="Mapa interactivo de <?= $e($worldName) ?>">
+    <div class="smw-world-hud" role="region" aria-label="Controles del mapa de <?= $e($worldName) ?>">
+        <div class="smw-hud-progress">
+            <div class="smw-hud-progress-meta">
+                <span><?= $completedMissions ?>/<?= $totalMissions ?></span>
+                <strong><?= $percent ?>%</strong>
+            </div>
+            <div class="smw-hud-progress-track"
+                 role="progressbar"
+                 aria-label="Progreso en <?= $e($worldName) ?>"
+                 aria-valuenow="<?= $percent ?>"
+                 aria-valuemin="0"
+                 aria-valuemax="100">
+                <div class="smw-hud-progress-fill" style="width: <?= $percent ?>%;"></div>
             </div>
         </div>
 
-        <div class="smw-world-cta-group">
+        <div class="smw-hud-actions">
             <?php if ($activePlayableMission !== null): ?>
                 <?php
                 $playNowUrl = '/worlds/' . rawurlencode($worldSlug) . '/missions/' . rawurlencode((string) $activePlayableMission['slug']) . '/play';
+                $playMissionName = (string) ($activePlayableMission['name'] ?? '');
                 ?>
-                <a href="<?= $e($playNowUrl) ?>" class="smw-btn smw-btn-primary smw-btn-play-hero">
-                    ▶ Jugar: <?= $e($activePlayableMission['name'] ?? '') ?>
+                <a href="<?= $e($playNowUrl) ?>"
+                   class="smw-btn smw-btn-primary smw-hud-btn smw-hud-btn--play"
+                   aria-label="Jugar: <?= $e($playMissionName) ?>"
+                   title="Jugar: <?= $e($playMissionName) ?>">
+                    ▶ Jugar
                 </a>
             <?php endif; ?>
 
-            <div class="smw-progress-bar-wrap">
-                <div class="smw-progress-meta">
-                    <span>Progreso</span>
-                    <strong><?= (int) ($stats['completed_missions'] ?? 0) ?>/<?= (int) ($stats['total_missions'] ?? 0) ?> · <?= $percent ?>%</strong>
-                </div>
-                <div class="smw-progress-track" role="progressbar" aria-valuenow="<?= $percent ?>" aria-valuemin="0" aria-valuemax="100">
-                    <div class="smw-progress-fill" style="width: <?= $percent ?>%;"></div>
-                </div>
-            </div>
+            <button type="button"
+                    id="smw-stamps-open-btn"
+                    class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-btn--stamps"
+                    aria-haspopup="dialog"
+                    aria-controls="smw-stamps-modal"
+                    aria-label="Ver sellos de <?= $e($worldName) ?> (<?= $rewardsEarned ?> de <?= $rewardsTotal ?>)"
+                    title="Sellos de <?= $e($worldName) ?>">
+                <span aria-hidden="true">🏅</span>
+                <span class="smw-hud-btn-label">Sellos</span>
+                <span class="smw-hud-count"><?= $rewardsEarned ?>/<?= $rewardsTotal ?></span>
+            </button>
+
+            <button type="button"
+                    id="smw-map-fullscreen-btn"
+                    class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-btn--fullscreen"
+                    aria-pressed="false"
+                    aria-label="Activar pantalla completa"
+                    title="Pantalla completa">
+                ⛶
+            </button>
+
+            <button type="button"
+                    id="smw-map-exit-rotate-btn"
+                    class="smw-btn smw-btn-secondary smw-hud-btn smw-hud-btn--exit-rotate"
+                    hidden
+                    aria-label="Desactivar vista rotada"
+                    title="Salir de vista rotada">
+                ↺ Normal
+            </button>
         </div>
     </div>
 
-    <div class="smw-map-frame" aria-label="Mapa interactivo de la Isla de Tenerife">
-        <svg class="smw-map-svg" viewBox="0 0 1000 700" role="img" aria-labelledby="tenerife-map-title">
+    <div class="smw-map-canvas">
+        <svg class="smw-map-svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="tenerife-map-title">
             <title id="tenerife-map-title">Mapa 16-bit interactivo de la Isla de Tenerife con sus 9 misiones</title>
             <defs>
-                <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#0d4278"/>
-                    <stop offset="50%" stop-color="#1562a0"/>
-                    <stop offset="100%" stop-color="#0c345e"/>
-                </linearGradient>
-                <pattern id="oceanGrid" width="28" height="28" patternUnits="userSpaceOnUse">
-                    <rect width="28" height="28" fill="none"/>
-                    <rect x="3" y="10" width="10" height="2.5" fill="#7dd3fc" opacity="0.18"/>
-                    <rect x="16" y="22" width="8" height="2.5" fill="#bae6fd" opacity="0.14"/>
-                </pattern>
                 <linearGradient id="islandBase" x1="0.2" y1="0" x2="0.7" y2="1">
                     <stop offset="0%" stop-color="#229947"/>
                     <stop offset="45%" stop-color="#4db848"/>
@@ -118,10 +131,6 @@ foreach ($missions as $mCandidate) {
                 </filter>
             </defs>
 
-            <!-- Océano Atlántico 16-bit -->
-            <rect width="1000" height="700" fill="url(#oceanGrad)"/>
-            <rect width="1000" height="700" fill="url(#oceanGrid)"/>
-
             <!-- Cartela visual -->
             <g transform="translate(24,22)">
                 <rect width="256" height="58" rx="10" fill="#11162b" fill-opacity="0.92" stroke="#f7c948" stroke-width="3"/>
@@ -130,7 +139,7 @@ foreach ($missions as $mCandidate) {
             </g>
 
             <!-- Brújula -->
-            <g transform="translate(932,62)" opacity="0.92">
+            <g transform="translate(936,636)" opacity="0.92">
                 <circle r="28" fill="#11162b" stroke="#f7c948" stroke-width="2.5"/>
                 <polygon points="0,-19 6,-3 0,-7 -6,-3" fill="#ef4444"/>
                 <polygon points="0,19 6,3 0,7 -6,3" fill="#cbd5e1"/>
@@ -280,81 +289,85 @@ foreach ($missions as $mCandidate) {
                 </a>
             <?php endforeach; ?>
         </svg>
+    </div>
 
-        <div class="smw-map-legend">
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--available"></span> Disponible</span>
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--progress"></span> En curso</span>
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--completed"></span> Completada</span>
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--locked"></span> Bloqueada</span>
+    <!-- Modal accesible de Sellos -->
+    <div id="smw-stamps-modal"
+         class="smw-modal-backdrop"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="smw-stamps-modal-title"
+         hidden>
+        <div class="smw-modal-dialog" role="document">
+            <div class="smw-modal-header">
+                <div class="smw-modal-heading">
+                    <h2 id="smw-stamps-modal-title" class="smw-h2 smw-modal-title">🏅 Sellos de <?= $e($worldName) ?></h2>
+                    <span class="smw-pill smw-pill-ok"><?= $rewardsEarned ?> / <?= $rewardsTotal ?> conseguidos</span>
+                </div>
+                <button type="button"
+                        id="smw-stamps-close-btn"
+                        class="smw-btn smw-btn-ghost smw-btn-sm smw-modal-close"
+                        aria-label="Cerrar sellos">
+                    ✕
+                </button>
+            </div>
+            <div class="smw-modal-body">
+                <div class="smw-stamp-grid">
+                    <?php foreach ($rewards as $rew): ?>
+                        <?php $obtained = !empty($rew['obtained']); ?>
+                        <div class="smw-stamp-card<?= $obtained ? ' smw-stamp-card--obtained' : '' ?>">
+                            <div class="smw-row-between">
+                                <span class="smw-stamp-emoji"><?= $e($iconEmoji((string) ($rew['icon_key'] ?? 'star'))) ?></span>
+                                <span class="smw-pill <?= $obtained ? 'smw-pill-ok' : 'smw-pill-locked' ?>">
+                                    <?= $obtained ? '✓ Tuyo' : 'Pendiente' ?>
+                                </span>
+                            </div>
+                            <span class="smw-stamp-title"><?= $e($rew['title'] ?? '') ?></span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
         </div>
     </div>
 
-    <h2 class="smw-h2">Misiones de Tenerife</h2>
-    <div class="smw-mission-grid">
-        <?php foreach ($missions as $m): ?>
-            <?php
-            $state = (string) ($m['state'] ?? 'locked');
-            $isFinal = !empty($m['is_final_stage']);
-            $isPlayable = !empty($m['playable']);
-            $missionHref = '/worlds/' . rawurlencode($worldSlug) . '/missions/' . rawurlencode((string) $m['slug']);
-            $playHref = $missionHref . '/play';
-            $pillClass = match ($state) {
-                'completed' => 'smw-pill-ok',
-                'in_progress' => 'smw-pill-progress',
-                'available' => 'smw-pill-available',
-                default => 'smw-pill-locked',
-            };
-            $iconKey = (string) ($m['icon_key'] ?? 'star');
-            ?>
-            <article class="smw-mission-card smw-mission-card--visual smw-mission-card--<?= $e($state) ?><?= $isFinal ? ' smw-mission-card--final' : '' ?>">
-                <div class="smw-mission-banner" style="background: <?= $e($cardAccent($iconKey)) ?>;">
-                    <span class="smw-mission-banner-icon" aria-hidden="true"><?= $e($iconEmoji($iconKey)) ?></span>
-                    <div class="smw-mission-banner-meta">
-                        <span class="smw-mission-banner-zone"><?= $e($m['zone_label'] ?? '') ?></span>
-                        <span class="smw-pill <?= $pillClass ?>"><?= $e($stateLabel($state)) ?></span>
-                    </div>
+    <!-- Overlay bloqueante de orientación horizontal para móvil/tablet en vertical -->
+    <div id="smw-orientation-overlay"
+         class="smw-orientation-overlay"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="smw-orientation-title"
+         hidden>
+        <div class="smw-orientation-card">
+            <div class="smw-rotate-device-anim" aria-hidden="true">
+                <div class="smw-rotate-phone">
+                    <span class="smw-rotate-phone-screen"></span>
+                    <span class="smw-rotate-phone-dot"></span>
                 </div>
-
-                <div class="smw-mission-card-body">
-                    <h3 class="smw-mission-title"><?= $e($m['name'] ?? '') ?></h3>
-                    <p class="smw-mission-desc"><?= $e($m['short_description'] ?? '') ?></p>
-
-                    <div class="smw-actions smw-mt-sm">
-                        <?php if ($isPlayable && $state !== 'locked'): ?>
-                            <a href="<?= $e($playHref) ?>" class="smw-btn smw-btn-primary smw-btn-sm">
-                                ▶ <?= $state === 'completed' ? 'Volver a jugar' : 'Jugar ahora' ?>
-                            </a>
-                            <a href="<?= $e($missionHref) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">Ficha</a>
-                        <?php else: ?>
-                            <a href="<?= $e($missionHref) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">
-                                <?= $state === 'locked' ? '🔒 Ver requisitos' : '🛠️ Próximamente' ?>
-                            </a>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </article>
-        <?php endforeach; ?>
-    </div>
-</section>
-
-<section class="smw-card">
-    <div class="smw-row-between" style="margin-bottom:0.85rem;">
-        <h2 class="smw-h2" style="margin:0;">🏅 Sellos de Tenerife</h2>
-        <span class="smw-pill smw-pill-ok"><?= (int) ($stats['rewards_earned'] ?? 0) ?> / <?= (int) ($stats['rewards_total'] ?? 0) ?> conseguidos</span>
-    </div>
-
-    <div class="smw-stamp-grid">
-        <?php foreach ($rewards as $rew): ?>
-            <?php $obtained = !empty($rew['obtained']); ?>
-            <div class="smw-stamp-card<?= $obtained ? ' smw-stamp-card--obtained' : '' ?>">
-                <div class="smw-row-between">
-                    <span class="smw-stamp-emoji"><?= $e($iconEmoji((string) ($rew['icon_key'] ?? 'star'))) ?></span>
-                    <span class="smw-pill <?= $obtained ? 'smw-pill-ok' : 'smw-pill-locked' ?>">
-                        <?= $obtained ? '✓ Tuyo' : 'Pendiente' ?>
-                    </span>
-                </div>
-                <span class="smw-stamp-title"><?= $e($rew['title'] ?? '') ?></span>
+                <span class="smw-rotate-arrow">↻</span>
             </div>
-        <?php endforeach; ?>
+
+            <p class="smw-kicker smw-orientation-kicker">Super Marta World · Modo Mapa</p>
+            <h2 id="smw-orientation-title" class="smw-h2 smw-orientation-title">Gira tu dispositivo en horizontal</h2>
+            <p class="smw-text smw-orientation-desc">
+                Coloca tu móvil o tablet en formato apaisado para explorar el mapa de <?= $e($worldName) ?> en grande y tocar cada misión con comodidad.
+            </p>
+
+            <div class="smw-orientation-actions">
+                <button type="button"
+                        id="smw-orientation-fullscreen-btn"
+                        class="smw-btn smw-btn-primary smw-btn-block">
+                    ⛶ Pantalla completa horizontal
+                </button>
+                <p id="smw-orientation-hint" class="smw-orientation-hint" hidden>
+                    Tu navegador mantiene el giro vertical. Gira el dispositivo o usa la opción rotada de abajo.
+                </p>
+                <button type="button"
+                        id="smw-orientation-rotate-btn"
+                        class="smw-orientation-fallback-btn">
+                    Tengo el giro bloqueado: ver mapa rotado
+                </button>
+            </div>
+        </div>
     </div>
 </section>
+<script src="/assets/js/smw-world-map.js" defer></script>

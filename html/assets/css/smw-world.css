@@ -447,3 +447,536 @@ body:has(.smw-game-shell.is-fullscreen) .smw-main {
         height: 72vh;
     }
 }
+
+/* ==========================================================================
+   Mapa de mundo inmersivo full-bleed (acotado a body.smw-page-world-map)
+   ========================================================================== */
+
+body.smw-page-world-map {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    background: linear-gradient(180deg, #0d4278 0%, #1562a0 50%, #0c345e 100%);
+}
+
+body.smw-page-world-map .smw-sky-layer,
+body.smw-page-world-map .smw-footer {
+    display: none;
+}
+
+body.smw-page-world-map .smw-header {
+    flex-shrink: 0;
+}
+
+body.smw-page-world-map .smw-main.smw-container {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+body.smw-page-world-map.smw-fullscreen-active .smw-header,
+body.smw-page-world-map.smw-map-rotated-active .smw-header {
+    display: none;
+}
+
+body.smw-page-world-map.smw-fullscreen-active .smw-main,
+body.smw-page-world-map.smw-map-rotated-active .smw-main,
+body.smw-page-world-map.smw-modal-open .smw-main,
+body.smw-page-world-map.smw-portrait-lock .smw-main {
+    z-index: 9999;
+}
+
+/* Escenario oceánico continuo full-bleed */
+body.smw-page-world-map .smw-world-stage {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #0d4278;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Crect x='3' y='10' width='10' height='2.5' fill='%237dd3fc' fill-opacity='0.18'/%3E%3Crect x='16' y='22' width='8' height='2.5' fill='%23bae6fd' fill-opacity='0.14'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #0d4278 0%, #1562a0 50%, #0c345e 100%);
+    background-size: 28px 28px, 100% 100%;
+    background-repeat: repeat, no-repeat;
+}
+
+body.smw-page-world-map .smw-map-canvas {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+body.smw-page-world-map .smw-map-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    user-select: none;
+}
+
+/* Modo pantalla completa (Fullscreen API + respaldo CSS viewport fijo) */
+body.smw-page-world-map .smw-world-stage.is-fullscreen,
+body.smw-page-world-map .smw-world-stage:fullscreen,
+body.smw-page-world-map .smw-world-stage:-webkit-full-screen {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    z-index: 9999;
+}
+
+/* Respaldo CSS de rotación 90° para dispositivos con giro bloqueado en vertical */
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    max-width: none;
+    max-height: none;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    z-index: 9999;
+}
+
+/* HUD compacto flotante estética 16-bit */
+body.smw-page-world-map .smw-world-hud {
+    position: absolute;
+    top: max(0.6rem, env(safe-area-inset-top));
+    right: max(0.75rem, env(safe-area-inset-right));
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.55rem;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.42rem 0.65rem;
+    background: rgba(17, 22, 43, 0.82);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 2px solid rgba(59, 75, 128, 0.92);
+    border-radius: 10px;
+    box-shadow: 0 4px 0 rgba(9, 13, 26, 0.82);
+}
+
+body.smw-page-world-map .smw-hud-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+    min-width: 108px;
+    padding-right: 0.35rem;
+    border-right: 2px solid rgba(59, 75, 128, 0.55);
+}
+
+body.smw-page-world-map .smw-hud-progress-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    font-family: var(--smw-font-pixel);
+    font-size: 0.76rem;
+    line-height: 1;
+    color: #cbd5e1;
+}
+
+body.smw-page-world-map .smw-hud-progress-meta strong {
+    color: #f7c948;
+}
+
+body.smw-page-world-map .smw-hud-progress-track {
+    height: 8px;
+    background: #0b0f1f;
+    border: 1px solid #3b4b80;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+body.smw-page-world-map .smw-hud-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2ea84f 0%, #4ade80 60%, #f7c948 100%);
+    transition: width 0.35s ease;
+}
+
+body.smw-page-world-map .smw-hud-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+body.smw-page-world-map .smw-hud-btn {
+    padding: 0.34rem 0.62rem;
+    font-size: 0.82rem;
+    line-height: 1.15;
+    border-radius: 7px;
+    white-space: nowrap;
+}
+
+body.smw-page-world-map .smw-hud-btn--play {
+    box-shadow: 0 2px 0 #854d0e;
+}
+
+body.smw-page-world-map .smw-hud-btn--stamps,
+body.smw-page-world-map .smw-hud-btn--fullscreen {
+    background: rgba(11, 15, 31, 0.78);
+    border-color: rgba(100, 116, 139, 0.85);
+    color: #f8fafc;
+}
+
+body.smw-page-world-map .smw-hud-btn--stamps:hover,
+body.smw-page-world-map .smw-hud-btn--fullscreen:hover {
+    border-color: #f7c948;
+    color: #f7c948;
+}
+
+body.smw-page-world-map .smw-hud-btn--fullscreen {
+    min-width: 2.05rem;
+    padding: 0.34rem 0.5rem;
+    font-size: 0.96rem;
+}
+
+body.smw-page-world-map .smw-hud-count {
+    font-family: var(--smw-font-pixel);
+    font-size: 0.76rem;
+    color: #f7c948;
+}
+
+body.smw-page-world-map .smw-hud-btn[hidden] {
+    display: none;
+}
+
+/* Modal accesible de Sellos */
+body.smw-page-world-map .smw-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10010;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(5, 8, 20, 0.76);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-modal-backdrop {
+    position: absolute;
+    inset: 0;
+}
+
+body.smw-page-world-map .smw-modal-backdrop[hidden] {
+    display: none;
+}
+
+body.smw-page-world-map .smw-modal-dialog {
+    width: 100%;
+    max-width: 780px;
+    max-height: 86%;
+    display: flex;
+    flex-direction: column;
+    background: #171e38;
+    border: 3px solid #f7c948;
+    border-radius: 12px;
+    box-shadow: 0 8px 0 #090d1a, 0 20px 44px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+}
+
+body.smw-page-world-map .smw-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1.05rem;
+    background: #11162b;
+    border-bottom: 2px solid #2b3863;
+    flex-shrink: 0;
+}
+
+body.smw-page-world-map .smw-modal-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+body.smw-page-world-map .smw-modal-title {
+    margin: 0;
+}
+
+body.smw-page-world-map .smw-modal-close {
+    min-width: 2.1rem;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+body.smw-page-world-map .smw-modal-body {
+    padding: 1rem 1.05rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Overlay bloqueante de orientación horizontal en móvil/tablet */
+body.smw-page-world-map .smw-orientation-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    background:
+        radial-gradient(circle at 50% 30%, rgba(21, 98, 160, 0.88) 0%, rgba(9, 13, 26, 0.96) 72%);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+body.smw-page-world-map .smw-orientation-overlay[hidden] {
+    display: none;
+}
+
+body.smw-page-world-map .smw-orientation-card {
+    width: 100%;
+    max-width: 390px;
+    padding: 1.5rem 1.35rem;
+    text-align: center;
+    background: #171e38;
+    border: 3px solid #f7c948;
+    border-radius: 14px;
+    box-shadow: 0 8px 0 #090d1a, 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+
+body.smw-page-world-map .smw-rotate-device-anim {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    margin: 0 auto 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+body.smw-page-world-map .smw-rotate-phone {
+    width: 38px;
+    height: 62px;
+    padding: 5px 4px 8px;
+    border-radius: 8px;
+    border: 3px solid #f7c948;
+    background: #0b0f1f;
+    box-shadow: 0 4px 0 #090d1a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    animation: smwRotateDevice 2.4s ease-in-out infinite;
+}
+
+body.smw-page-world-map .smw-rotate-phone-screen {
+    width: 100%;
+    flex: 1;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #1562a0 0%, #229947 65%, #e5bc67 100%);
+}
+
+body.smw-page-world-map .smw-rotate-phone-dot {
+    width: 6px;
+    height: 3px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background: #cbd5e1;
+}
+
+body.smw-page-world-map .smw-rotate-arrow {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    font-family: var(--smw-font-pixel);
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #38bdf8;
+    text-shadow: 0 2px 0 #090d1a;
+}
+
+@keyframes smwRotateDevice {
+    0%, 20% {
+        transform: rotate(0deg);
+    }
+    55%, 80% {
+        transform: rotate(90deg);
+    }
+    100% {
+        transform: rotate(0deg);
+    }
+}
+
+body.smw-page-world-map .smw-orientation-kicker {
+    margin-bottom: 0.35rem;
+}
+
+body.smw-page-world-map .smw-orientation-title {
+    font-size: 1.15rem;
+    margin-bottom: 0.55rem;
+}
+
+body.smw-page-world-map .smw-orientation-desc {
+    margin-bottom: 1.15rem;
+    font-size: 0.92rem;
+}
+
+body.smw-page-world-map .smw-orientation-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+body.smw-page-world-map .smw-orientation-hint {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: #fde047;
+}
+
+body.smw-page-world-map .smw-orientation-hint[hidden] {
+    display: none;
+}
+
+body.smw-page-world-map .smw-orientation-fallback-btn {
+    background: transparent;
+    border: 0;
+    padding: 0.3rem 0.5rem;
+    color: #94a3b8;
+    font-size: 0.82rem;
+    font-family: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+body.smw-page-world-map .smw-orientation-fallback-btn:hover,
+body.smw-page-world-map .smw-orientation-fallback-btn:focus-visible {
+    color: #f8fafc;
+}
+
+/* Compactación en viewports de poca altura (móvil horizontal) y en modo rotado */
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-world-hud {
+    top: 0.35rem;
+    right: 0.45rem;
+    padding: 0.28rem 0.45rem;
+    gap: 0.35rem;
+}
+
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-progress {
+    min-width: 78px;
+    padding-right: 0.25rem;
+}
+
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-btn {
+    padding: 0.24rem 0.46rem;
+    font-size: 0.75rem;
+}
+
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-btn-label {
+    display: none;
+}
+
+@media (max-height: 540px) {
+    body.smw-page-world-map .smw-header {
+        padding: 0.25rem 0;
+        border-bottom-width: 2px;
+        box-shadow: 0 3px 0 #090d1a;
+    }
+
+    body.smw-page-world-map .smw-header-inner {
+        gap: 0.4rem;
+    }
+
+    body.smw-page-world-map .smw-brand {
+        font-size: 0.88rem;
+        gap: 0.4rem;
+    }
+
+    body.smw-page-world-map .smw-brand-icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    body.smw-page-world-map .smw-nav-link,
+    body.smw-page-world-map .smw-nav-toggle {
+        padding: 0.24rem 0.5rem;
+        font-size: 0.8rem;
+    }
+
+    body.smw-page-world-map .smw-world-hud {
+        top: max(0.35rem, env(safe-area-inset-top));
+        right: max(0.45rem, env(safe-area-inset-right));
+        padding: 0.28rem 0.48rem;
+        gap: 0.38rem;
+    }
+
+    body.smw-page-world-map .smw-hud-progress {
+        min-width: 80px;
+        padding-right: 0.28rem;
+    }
+
+    body.smw-page-world-map .smw-hud-progress-meta {
+        font-size: 0.7rem;
+    }
+
+    body.smw-page-world-map .smw-hud-progress-track {
+        height: 6px;
+    }
+
+    body.smw-page-world-map .smw-hud-btn {
+        padding: 0.24rem 0.48rem;
+        font-size: 0.76rem;
+    }
+
+    body.smw-page-world-map .smw-hud-btn--fullscreen {
+        min-width: 1.75rem;
+        padding: 0.24rem 0.38rem;
+        font-size: 0.86rem;
+    }
+
+    body.smw-page-world-map .smw-hud-btn-label {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    body.smw-page-world-map .smw-hud-btn-label {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.smw-page-world-map .smw-rotate-phone {
+        animation: none;
+        transform: rotate(90deg);
+    }
+}

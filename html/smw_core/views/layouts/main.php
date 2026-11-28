@@ -2,7 +2,10 @@
 declare(strict_types=1);
 /** @var string $pageTitle */
 /** @var string $content */
+/** @var string|null $bodyClass */
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$extraBodyClass = trim((string) ($bodyClass ?? ''));
+$bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : '');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -15,7 +18,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | 
     <link rel="stylesheet" href="/assets/css/smw-phase2.css">
     <link rel="stylesheet" href="/assets/css/smw-world.css">
 </head>
-<body class="smw-body">
+<body class="<?= $e($bodyClassAttr) ?>">
     <div class="smw-sky-layer" aria-hidden="true"></div>
     <?php require dirname(__DIR__) . '/components/header.php'; ?>
     <main class="smw-main smw-container">

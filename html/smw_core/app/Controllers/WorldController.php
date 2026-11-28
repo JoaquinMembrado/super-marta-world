@@ -72,6 +72,7 @@ final class WorldController
         }
 
         return $this->renderPage($user, 'world/map', (string) $mapData['world']['name'], [
+            'bodyClass' => 'smw-page-world-map',
             'world' => $mapData['world'],
             'missions' => $mapData['missions'],
             'edges' => $mapData['edges'],
