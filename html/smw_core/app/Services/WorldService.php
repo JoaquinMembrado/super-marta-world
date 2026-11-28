@@ -16,12 +16,19 @@ final class WorldService
     ) {
     }
 
-    public function isModuleInstalled(?string $gameModule): bool
+    /**
+     * Comprueba si un módulo de minijuego está instalado:
+     * - Retrocompatible: existe missions/{module}/index.html
+     * - Por fases separadas: existen missions/{module}/{phase_code}.html para todas las fases activas
+     *
+     * @param array<int, string> $phaseCodes
+     */
+    public function isModuleInstalled(?string $gameModule, array $phaseCodes = []): bool
     {
         if (!is_string($gameModule)) {
             return false;
         }
-        $clean = trim($gameModule);
+        $clean = strtolower(trim($gameModule));
         if ($clean === '' || preg_match('/^[a-z0-9-]+$/', $clean) !== 1) {
             return false;
         }
@@ -29,7 +36,27 @@ final class WorldService
         if ($gamesRoot === '') {
             return false;
         }
-        return is_file($gamesRoot . '/missions/' . $clean . '/index.html');
+
+        $moduleDir = $gamesRoot . '/missions/' . $clean;
+        if (is_file($moduleDir . '/index.html')) {
+            return true;
+        }
+
+        if ($phaseCodes === []) {
+            return false;
+        }
+
+        foreach ($phaseCodes as $phaseCode) {
+            $cleanPhase = strtolower(trim($phaseCode));
+            if ($cleanPhase === '' || preg_match('/^[a-z0-9-]+$/', $cleanPhase) !== 1) {
+                return false;
+            }
+            if (!is_file($moduleDir . '/' . $cleanPhase . '.html')) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -274,7 +301,6 @@ final class WorldService
             $mTotalPhases = count($missionPhases);
             $mCompPhases = 0;
             $enrichedPhases = [];
-            $prevCompleted = true;
 
             foreach ($missionPhases as $ph) {
                 $pid = (int) $ph['id'];
@@ -283,7 +309,7 @@ final class WorldService
                 if ($pCompleted) {
                     $mCompPhases++;
                     $pState = 'completed';
-                } elseif (!$unlocked || !$prevCompleted) {
+                } elseif (!$unlocked) {
                     $pState = 'locked';
                 } elseif ($pProg !== null) {
                     $pState = 'in_progress';
@@ -297,13 +323,19 @@ final class WorldService
                     'fragment_obtained' => $pProg['fragment_obtained'] ?? null,
                     'completed_at' => $pProg['completed_at'] ?? null,
                 ]);
-                $prevCompleted = $pCompleted;
             }
 
             $totalPhases += $mTotalPhases;
             $completedPhases += $mCompPhases;
 
-            $playable = $this->isModuleInstalled(is_string($m['game_module']) ? $m['game_module'] : null);
+            $phaseCodes = array_map(
+                static fn (array $ph): string => (string) ($ph['phase_code'] ?? ''),
+                $missionPhases
+            );
+            $playable = $this->isModuleInstalled(
+                is_string($m['game_module']) ? $m['game_module'] : null,
+                $phaseCodes
+            );
 
             $missionEntry = array_merge($m, [
                 'id' => $mid,

@@ -138,35 +138,37 @@ final class WorldController
             return Response::redirect('/worlds/' . $worldSlug . '/missions/' . $missionSlug);
         }
 
-        // Elegir fase activa solicitada o la primera fase disponible/en curso (o fase 1 si repite)
-        $selectedPhase = null;
-        if ($requestedPhase !== '') {
-            foreach ($mission['phases'] as $ph) {
-                if ((string) $ph['phase_code'] === $requestedPhase && (string) $ph['state'] !== 'locked') {
-                    $selectedPhase = $ph;
-                    break;
-                }
-            }
-        }
-
-        if ($selectedPhase === null) {
-            foreach ($mission['phases'] as $ph) {
-                if (in_array((string) $ph['state'], ['available', 'in_progress'], true)) {
-                    $selectedPhase = $ph;
-                    break;
-                }
-            }
-        }
-
-        if ($selectedPhase === null && $mission['phases'] !== []) {
-            $selectedPhase = $mission['phases'][0];
-        }
-
-        if ($selectedPhase === null) {
+        $phases = is_array($mission['phases'] ?? null) ? $mission['phases'] : [];
+        if ($phases === []) {
             return Response::redirect('/worlds/' . $worldSlug . '/missions/' . $missionSlug);
         }
 
-        return $this->renderPage($user, 'missions/play', 'Jugar: ' . (string) $mission['name'], [
+        $requestedPhaseClean = strtolower($requestedPhase);
+        $selectedPhase = null;
+
+        if ($requestedPhaseClean !== '') {
+            foreach ($phases as $ph) {
+                if (strtolower((string) $ph['phase_code']) === $requestedPhaseClean && (string) $ph['state'] !== 'locked') {
+                    $selectedPhase = $ph;
+                    break;
+                }
+            }
+        }
+
+        // Si la misión solo tiene 1 fase activa, entrar directamente a jugar sin paso intermedio.
+        // Si tiene 2 o más fases activas y no llega un ?phase= válido, mostrar el selector integrado ($selectedPhase = null).
+        if ($selectedPhase === null && count($phases) === 1) {
+            if ((string) $phases[0]['state'] === 'locked') {
+                return Response::redirect('/worlds/' . $worldSlug . '/missions/' . $missionSlug);
+            }
+            $selectedPhase = $phases[0];
+        }
+
+        $pageTitle = $selectedPhase !== null
+            ? 'Jugar: ' . (string) $mission['name']
+            : 'Elegir fase: ' . (string) $mission['name'];
+
+        return $this->renderPage($user, 'missions/play', $pageTitle, [
             'world' => $detail['world'],
             'mission' => $mission,
             'selectedPhase' => $selectedPhase,

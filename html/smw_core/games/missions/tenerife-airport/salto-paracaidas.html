@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Aeropuerto de Tenerife — Salto en paracaídas</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #0a1b36;
+            color: #f8fafc;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .game-shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100dvh;
+            max-width: 920px;
+            margin: 0 auto;
+            padding: 0.45rem;
+            gap: 0.42rem;
+        }
+        .pw-top-bar {
+            display: block;
+            flex-shrink: 0;
+        }
+        .pw-top-tools {
+            display: none;
+            align-items: center;
+            gap: 0.3rem;
+            flex-shrink: 0;
+        }
+        .pw-top-tools[hidden] {
+            display: none;
+        }
+        .pw-hud {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.35rem;
+            flex-shrink: 0;
+        }
+        .pw-hud-box {
+            background: #090d1a;
+            border: 2px solid #3b4b80;
+            border-radius: 7px;
+            padding: 0.26rem 0.38rem;
+            text-align: center;
+            font-family: "Courier New", Courier, monospace;
+        }
+        .pw-hud-box small {
+            display: block;
+            font-size: 0.64rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+        .pw-hud-box strong {
+            font-size: 0.9rem;
+            color: #f7c948;
+        }
+        .banner {
+            padding: 0.42rem 0.7rem;
+            border-radius: 7px;
+            border: 2px solid #38bdf8;
+            background: rgba(56, 189, 248, 0.16);
+            color: #e0f2fe;
+            font-size: 0.84rem;
+            display: none;
+            flex-shrink: 0;
+            text-align: center;
+            font-weight: 600;
+        }
+        .banner.show { display: block; }
+        .banner.ok { border-color: #4ade80; background: rgba(74, 222, 128, 0.18); color: #dcfce7; }
+        .banner.warn { border-color: #facc15; background: rgba(250, 204, 21, 0.16); color: #fef08a; }
+
+        .pw-canvas-wrap {
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 200px;
+            background: #0e4c85;
+            border: 3px solid #3b4b80;
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pw-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            image-rendering: pixelated;
+            touch-action: none;
+        }
+        .pw-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.62rem;
+            padding: 1rem;
+            background: rgba(9, 13, 26, 0.82);
+            text-align: center;
+        }
+        .pw-overlay[hidden] { display: none; }
+        .pw-overlay h2 {
+            margin: 0;
+            font-family: "Courier New", Courier, monospace;
+            color: #f7c948;
+            font-size: clamp(1.05rem, 3.2vw, 1.35rem);
+        }
+        .pw-overlay p {
+            margin: 0;
+            max-width: 470px;
+            color: #e2e8f0;
+            font-size: 0.87rem;
+            line-height: 1.45;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            padding: 0.65rem 1.2rem;
+            border-radius: 8px;
+            border: 2px solid #b48312;
+            background: #f7c948;
+            color: #11162b;
+            font-weight: 800;
+            font-size: 0.95rem;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .btn:disabled { opacity: 0.52; cursor: not-allowed; }
+
+        /* Controles táctiles ergonómicos para móvil y tablet */
+        .pw-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.6rem;
+            background: #0b0f1f;
+            border: 2px solid #2b3863;
+            border-radius: 10px;
+            padding: 0.48rem 0.68rem;
+            flex-shrink: 0;
+        }
+        .pw-dpad {
+            display: inline-grid;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(2, 46px);
+            gap: 0.3rem;
+            align-items: center;
+            justify-items: center;
+        }
+        .pw-key {
+            width: 52px;
+            height: 46px;
+            border-radius: 9px;
+            border: 2px solid #475569;
+            background: #1e293b;
+            color: #f8fafc;
+            font-weight: 800;
+            font-size: 1.15rem;
+            cursor: pointer;
+            touch-action: none;
+            box-shadow: 0 3px 0 #090d1a;
+        }
+        .pw-key:active,
+        .pw-key.pressed {
+            background: #f7c948;
+            color: #11162b;
+            border-color: #b48312;
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #090d1a;
+        }
+        .pw-action-col {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 0.32rem;
+            flex: 1;
+        }
+        .btn-action {
+            width: 100%;
+            max-width: 248px;
+            min-height: 54px;
+            background: linear-gradient(180deg, #4ade80 0%, #22c55e 100%);
+            border-color: #15803d;
+            color: #052e16;
+            font-size: 0.96rem;
+            box-shadow: 0 4px 0 #14532d;
+            touch-action: none;
+        }
+        .btn-action.urgent {
+            animation: pulseUrgent 0.7s ease-in-out infinite;
+        }
+        @keyframes pulseUrgent {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.75); }
+            50% { box-shadow: 0 0 0 12px rgba(74, 222, 128, 0); }
+        }
+        .pw-mini-tools {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+        }
+        .pw-pill {
+            padding: 0.25rem 0.52rem;
+            border-radius: 6px;
+            border: 1.5px solid #3b4b80;
+            background: #131c36;
+            color: #cbd5e1;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .pw-pill:hover {
+            border-color: #f7c948;
+            color: #fef08a;
+        }
+        .pw-pill[hidden] { display: none; }
+        .pw-tip {
+            font-size: 0.71rem;
+            color: #94a3b8;
+            text-align: right;
+        }
+        @media (max-width: 540px) {
+            .pw-dpad {
+                grid-template-columns: repeat(3, 45px);
+                grid-template-rows: repeat(2, 41px);
+            }
+            .pw-key { width: 45px; height: 41px; font-size: 1.02rem; }
+            .btn-action { min-height: 48px; font-size: 0.86rem; padding: 0.45rem 0.65rem; }
+            .pw-tip { display: none; }
+        }
+
+        /* =====================================================================
+           MODO PANTALLA COMPLETA INMERSIVO EN MÓVIL (100% VIEWPORT + OVERLAYS)
+           ===================================================================== */
+        body.is-mobile-immersive .game-shell {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            gap: 0;
+            overflow: hidden;
+        }
+        body.is-mobile-immersive .pw-canvas-wrap {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            border: 0;
+            border-radius: 0;
+        }
+        body.is-mobile-immersive .pw-canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: fill;
+        }
+        body.is-mobile-immersive .pw-top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 30;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.4rem;
+            padding: max(0.35rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right)) 0 max(0.5rem, env(safe-area-inset-left));
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .pw-hud {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 0.28rem;
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .pw-hud-box {
+            background: rgba(9, 13, 26, 0.56);
+            border: 1.5px solid rgba(59, 75, 128, 0.78);
+            border-radius: 7px;
+            padding: 0.18rem 0.42rem;
+            min-width: 58px;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            box-shadow: 0 2px 6px rgba(5, 8, 20, 0.35);
+        }
+        body.is-mobile-immersive .pw-hud-box small {
+            font-size: 0.54rem;
+            line-height: 1.05;
+            color: #cbd5e1;
+        }
+        body.is-mobile-immersive .pw-hud-box strong {
+            font-size: 0.78rem;
+            line-height: 1.15;
+            white-space: nowrap;
+        }
+        body.is-mobile-immersive .pw-top-tools {
+            display: flex;
+            align-items: center;
+            gap: 0.28rem;
+            pointer-events: auto;
+        }
+        body.is-mobile-immersive .pw-top-tools[hidden] {
+            display: none;
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.22rem;
+            min-height: 34px;
+            padding: 0.22rem 0.5rem;
+            border-radius: 7px;
+            border: 1.5px solid rgba(100, 116, 139, 0.78);
+            background: rgba(9, 13, 26, 0.62);
+            color: #f8fafc;
+            font-size: 0.7rem;
+            line-height: 1;
+            white-space: nowrap;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            box-shadow: 0 2px 6px rgba(5, 8, 20, 0.38);
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-pill:active {
+            transform: translateY(1px);
+            border-color: #f7c948;
+            color: #fef08a;
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-sys-btn--exit {
+            border-color: rgba(248, 113, 113, 0.78);
+            background: rgba(127, 29, 29, 0.68);
+            color: #fee2e2;
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-sys-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        /* En móvil vertical: barra de sistema arriba + fila HUD compacta debajo */
+        body.is-mobile-immersive.is-portrait .pw-top-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.3rem;
+            padding: max(0.4rem, env(safe-area-inset-top)) max(0.45rem, env(safe-area-inset-right)) 0 max(0.45rem, env(safe-area-inset-left));
+        }
+        body.is-mobile-immersive.is-portrait .pw-top-tools {
+            order: -1;
+            width: 100%;
+            justify-content: flex-end;
+        }
+        body.is-mobile-immersive.is-portrait #btn-restart {
+            margin-left: auto;
+        }
+        body.is-mobile-immersive.is-portrait .pw-hud {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.24rem;
+            width: 100%;
+        }
+        body.is-mobile-immersive.is-portrait .pw-hud-box {
+            min-width: 0;
+            padding: 0.18rem 0.2rem;
+        }
+        body.is-mobile-immersive.is-portrait .pw-hud-box strong {
+            font-size: 0.74rem;
+        }
+
+        body.is-mobile-immersive .banner {
+            position: absolute;
+            top: var(--pw-top-safe-y, 52px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 28;
+            max-width: calc(100% - 1.2rem);
+            padding: 0.34rem 0.72rem;
+            font-size: 0.78rem;
+            background: rgba(9, 13, 26, 0.84);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .banner.ok {
+            background: rgba(5, 46, 22, 0.86);
+        }
+        body.is-mobile-immersive .banner.warn {
+            background: rgba(66, 32, 6, 0.88);
+        }
+
+        body.is-mobile-immersive .pw-overlay {
+            z-index: 25;
+            padding: max(3.6rem, calc(env(safe-area-inset-top) + 3rem)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+        }
+        body.is-mobile-immersive.is-portrait .pw-overlay {
+            padding-top: max(5.6rem, calc(env(safe-area-inset-top) + 5rem));
+        }
+
+        /* Controles táctiles translúcidos integrados sobre el lienzo */
+        body.is-mobile-immersive .pw-controls {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 15;
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            padding: 0 max(0.65rem, env(safe-area-inset-right)) max(0.65rem, env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-left));
+            align-items: flex-end;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .pw-dpad {
+            pointer-events: none;
+            grid-template-columns: repeat(3, 48px);
+            grid-template-rows: repeat(2, 44px);
+            gap: 0.28rem;
+        }
+        body.is-mobile-immersive .pw-key {
+            pointer-events: auto;
+            width: 48px;
+            height: 44px;
+            font-size: 1.05rem;
+            border-radius: 10px;
+            border: 1.5px solid rgba(203, 213, 225, 0.52);
+            background: rgba(15, 23, 42, 0.48);
+            color: rgba(248, 250, 252, 0.94);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            box-shadow: 0 3px 0 rgba(9, 13, 26, 0.58);
+        }
+        body.is-mobile-immersive .pw-key:active,
+        body.is-mobile-immersive .pw-key.pressed {
+            background: rgba(247, 201, 72, 0.88);
+            color: #11162b;
+            border-color: #b48312;
+        }
+        body.is-mobile-immersive .pw-action-col {
+            flex: 0 0 auto;
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .btn-action {
+            pointer-events: auto;
+            width: auto;
+            min-width: 130px;
+            max-width: 196px;
+            min-height: 54px;
+            padding: 0.5rem 0.9rem;
+            font-size: 0.88rem;
+            border-radius: 12px;
+            background: linear-gradient(180deg, rgba(74, 222, 128, 0.82) 0%, rgba(34, 197, 94, 0.86) 100%);
+            border-color: rgba(21, 128, 61, 0.92);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            box-shadow: 0 4px 0 rgba(20, 83, 45, 0.72);
+        }
+        body.is-mobile-immersive .btn-action:active {
+            opacity: 1;
+        }
+        body.is-mobile-immersive .pw-mini-tools,
+        body.is-mobile-immersive .pw-tip {
+            display: none;
+        }
+
+        @media (max-width: 680px) {
+            body.is-mobile-immersive #btn-mute .pw-btn-lbl,
+            body.is-mobile-immersive #btn-restart .pw-btn-lbl {
+                display: none;
+            }
+        }
+        @media (max-width: 350px) {
+            body.is-mobile-immersive #btn-exit-fs .pw-btn-lbl {
+                display: none;
+            }
+        }
+        @media (max-height: 410px) {
+            body.is-mobile-immersive .pw-overlay {
+                gap: 0.42rem;
+            }
+            body.is-mobile-immersive .pw-overlay p {
+                font-size: 0.8rem;
+                line-height: 1.32;
+            }
+            body.is-mobile-immersive .pw-dpad {
+                grid-template-columns: repeat(3, 44px);
+                grid-template-rows: repeat(2, 40px);
+                gap: 0.24rem;
+            }
+            body.is-mobile-immersive .pw-key {
+                width: 44px;
+                height: 40px;
+                font-size: 0.96rem;
+            }
+            body.is-mobile-immersive .btn-action {
+                min-width: 118px;
+                min-height: 48px;
+                font-size: 0.82rem;
+                padding: 0.42rem 0.72rem;
+            }
+        }
+        @media (max-width: 400px) {
+            body.is-mobile-immersive.is-portrait .pw-dpad {
+                grid-template-columns: repeat(3, 44px);
+                grid-template-rows: repeat(2, 42px);
+            }
+            body.is-mobile-immersive.is-portrait .pw-key {
+                width: 44px;
+                height: 42px;
+            }
+            body.is-mobile-immersive.is-portrait .btn-action {
+                min-width: 116px;
+                max-width: 158px;
+                min-height: 50px;
+                font-size: 0.8rem;
+                padding: 0.42rem 0.6rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="game-shell">
+        <header class="pw-top-bar" id="pw-top-bar">
+            <div class="pw-hud">
+                <div class="pw-hud-box"><small>Altitud</small><strong id="hud-val-1">800 m</strong></div>
+                <div class="pw-hud-box"><small>Aros</small><strong id="hud-val-2">0 / 4</strong></div>
+                <div class="pw-hud-box"><small>Paracaídas</small><strong id="hud-val-3">Cerrado</strong></div>
+                <div class="pw-hud-box"><small>Brisa</small><strong id="hud-val-4">→0 ↓0</strong></div>
+            </div>
+            <div class="pw-top-tools" id="pw-top-tools" hidden>
+                <button type="button" id="btn-restart" class="pw-pill pw-sys-btn" aria-label="Reiniciar fase" title="Reiniciar fase">↻<span class="pw-btn-lbl"> Reiniciar</span></button>
+                <button type="button" id="btn-exit-fs" class="pw-pill pw-sys-btn pw-sys-btn--exit" aria-label="Salir de pantalla completa" title="Salir de pantalla completa">✕<span class="pw-btn-lbl"> Salir</span></button>
+            </div>
+        </header>
+
+        <div class="banner" id="feedback-banner" role="status" aria-live="polite"></div>
+
+        <div class="pw-canvas-wrap" id="pw-canvas-wrap">
+            <canvas id="sky-canvas" class="pw-canvas" width="740" height="420"></canvas>
+            <div id="sky-overlay" class="pw-overlay">
+                <h2 id="ov-title">🪂 Salto sobre Tenerife</h2>
+                <p id="ov-text">Conectando con Super Marta World...</p>
+                <button type="button" id="ov-btn" class="btn" disabled>Cargando...</button>
+            </div>
+        </div>
+
+        <div class="pw-controls">
+            <div class="pw-dpad" aria-label="Cruceta táctil de dirección">
+                <span></span>
+                <button type="button" class="pw-key" id="key-up" aria-label="Arriba">▲</button>
+                <span></span>
+                <button type="button" class="pw-key" id="key-left" aria-label="Izquierda">◀</button>
+                <button type="button" class="pw-key" id="key-down" aria-label="Abajo">▼</button>
+                <button type="button" class="pw-key" id="key-right" aria-label="Derecha">▶</button>
+            </div>
+
+            <div class="pw-action-col">
+                <button type="button" id="btn-action" class="btn btn-action">🪂 ABRIR PARACAÍDAS</button>
+                <div class="pw-mini-tools" id="pw-mini-tools">
+                    <button type="button" id="btn-mute" class="pw-pill" aria-label="Silenciar o activar audio" title="Audio">🔊<span class="pw-btn-lbl"> Audio</span></button>
+                </div>
+                <span class="pw-tip" id="pw-tip">Móvil: cruceta o arrastra el dedo en la pantalla · PC: Flechas/WASD + Espacio</span>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var hudVal1 = document.getElementById('hud-val-1');
+            var hudVal2 = document.getElementById('hud-val-2');
+            var hudVal3 = document.getElementById('hud-val-3');
+            var hudVal4 = document.getElementById('hud-val-4');
+
+            var bannerEl = document.getElementById('feedback-banner');
+            var topBarEl = document.getElementById('pw-top-bar');
+            var topToolsEl = document.getElementById('pw-top-tools');
+            var miniToolsEl = document.getElementById('pw-mini-tools');
+            var canvasWrap = document.getElementById('pw-canvas-wrap');
+            var canvas = document.getElementById('sky-canvas');
+            var ctx = canvas.getContext('2d');
+            var overlay = document.getElementById('sky-overlay');
+            var ovTitle = document.getElementById('ov-title');
+            var ovText = document.getElementById('ov-text');
+            var ovBtn = document.getElementById('ov-btn');
+            var actionBtn = document.getElementById('btn-action');
+            var muteBtn = document.getElementById('btn-mute');
+            var restartBtn = document.getElementById('btn-restart');
+            var exitFsBtn = document.getElementById('btn-exit-fs');
+
+            var BASE_W = 740;
+            var BASE_H = 420;
+            var W = canvas.width;
+            var H = canvas.height;
+            var isMobileImmersive = false;
+            var hostOrientation = 'landscape';
+            var hudInsetTop = 10;
+            var restartUnlockTimer = null;
+
+            var keys = { left: false, right: false, up: false, down: false };
+            var dragVec = { active: false, pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0 };
+            var soundMuted = false;
+
+            var challengeCfg = null;
+            var state = 'waiting'; // waiting | ready | playing | finished
+            var completed = false;
+            var busy = false;
+            var startTimeMs = 0;
+            var lastFrameMs = performance.now();
+
+            var particles = [];
+            var popups = [];
+
+            // =========================================================================
+            // MOTOR DE SONIDO RETRO CHIPTUNE (Web Audio API puro, sin red ni archivos)
+            // =========================================================================
+            var audioCtx = null;
+
+            function ensureAudio() {
+                if (soundMuted) { return null; }
+                try {
+                    if (!audioCtx) {
+                        var AC = window.AudioContext || window.webkitAudioContext;
+                        if (!AC) { return null; }
+                        audioCtx = new AC();
+                    }
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(function () {});
+                    }
+                    return audioCtx;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function playTone(freq, duration, type, volume, delaySec) {
+                var ac = ensureAudio();
+                if (!ac) { return; }
+                try {
+                    var t0 = ac.currentTime + (delaySec || 0);
+                    var osc = ac.createOscillator();
+                    var g = ac.createGain();
+                    osc.type = type || 'square';
+                    osc.frequency.setValueAtTime(freq, t0);
+                    g.gain.setValueAtTime(volume || 0.06, t0);
+                    g.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                    osc.connect(g);
+                    g.connect(ac.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + duration + 0.02);
+                } catch (e) {}
+            }
+
+            function playSfx(kind, combo) {
+                if (soundMuted) { return; }
+                if (kind === 'ring') {
+                    var shift = Math.min(4, Math.max(0, (combo || 1) - 1)) * 45;
+                    playTone(523 + shift, 0.09, 'square', 0.055, 0);
+                    playTone(659 + shift, 0.09, 'square', 0.055, 0.06);
+                    playTone(784 + shift, 0.14, 'square', 0.06, 0.12);
+                } else if (kind === 'chute') {
+                    playTone(330, 0.12, 'triangle', 0.07, 0);
+                    playTone(440, 0.16, 'triangle', 0.06, 0.08);
+                } else if (kind === 'splash') {
+                    playTone(190, 0.12, 'sawtooth', 0.04, 0);
+                    playTone(140, 0.16, 'triangle', 0.045, 0.07);
+                } else if (kind === 'win') {
+                    playTone(523, 0.11, 'square', 0.055, 0);
+                    playTone(659, 0.11, 'square', 0.055, 0.09);
+                    playTone(784, 0.11, 'square', 0.055, 0.18);
+                    playTone(1046, 0.28, 'square', 0.065, 0.27);
+                }
+            }
+
+            // =========================================================================
+            // UTILIDADES UI Y CONTROLES
+            // =========================================================================
+            function showBanner(msg, type) {
+                bannerEl.textContent = msg;
+                bannerEl.className = 'banner show' + (type ? ' ' + type : '');
+            }
+            function clearBanner() {
+                bannerEl.className = 'banner';
+                bannerEl.textContent = '';
+            }
+            function showOverlay(title, text, btnLabel, onClick) {
+                ovTitle.textContent = title;
+                ovText.textContent = text;
+                ovBtn.textContent = btnLabel;
+                ovBtn.disabled = false;
+                ovBtn.onclick = onClick;
+                overlay.hidden = false;
+            }
+            function spawnBurst(sx, sy, color, count) {
+                var n = count || 16;
+                for (var i = 0; i < n; i++) {
+                    var ang = (Math.PI * 2 * i) / n + Math.random() * 0.25;
+                    var spd = 45 + Math.random() * 95;
+                    particles.push({
+                        x: sx, y: sy,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        life: 0.5 + Math.random() * 0.28,
+                        color: color
+                    });
+                }
+            }
+
+            function clearAllInputs() {
+                keys.left = false;
+                keys.right = false;
+                keys.up = false;
+                keys.down = false;
+                dragVec.active = false;
+                dragVec.pointerId = null;
+                dragVec.dx = 0;
+                dragVec.dy = 0;
+                ['key-up', 'key-down', 'key-left', 'key-right'].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) { el.classList.remove('pressed'); }
+                });
+            }
+
+            function updateMuteButtonLabel() {
+                var icon = soundMuted ? '🔇' : '🔊';
+                var label = soundMuted ? ' Mute' : ' Audio';
+                muteBtn.textContent = '';
+                muteBtn.appendChild(document.createTextNode(icon));
+                var span = document.createElement('span');
+                span.className = 'pw-btn-lbl';
+                span.textContent = label;
+                muteBtn.appendChild(span);
+                var aria = soundMuted ? 'Activar audio' : 'Silenciar audio';
+                muteBtn.setAttribute('aria-label', aria);
+                muteBtn.setAttribute('title', aria);
+            }
+
+            function placeUtilityButtons() {
+                if (isMobileImmersive && topToolsEl && restartBtn) {
+                    if (muteBtn.parentNode !== topToolsEl) {
+                        topToolsEl.insertBefore(muteBtn, restartBtn);
+                    }
+                } else if (miniToolsEl) {
+                    if (muteBtn.parentNode !== miniToolsEl) {
+                        miniToolsEl.appendChild(muteBtn);
+                    }
+                }
+            }
+
+            function syncCanvasSize() {
+                if (!isMobileImmersive) {
+                    if (canvas.width !== BASE_W || canvas.height !== BASE_H) {
+                        canvas.width = BASE_W;
+                        canvas.height = BASE_H;
+                    }
+                    W = BASE_W;
+                    H = BASE_H;
+                    hudInsetTop = 10;
+                    document.documentElement.style.removeProperty('--pw-top-safe-y');
+                    return;
+                }
+
+                var rect = canvasWrap ? canvasWrap.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+                var cssW = Math.max(280, Math.round(rect.width || window.innerWidth || BASE_W));
+                var cssH = Math.max(220, Math.round(rect.height || window.innerHeight || BASE_H));
+
+                var shortSide = Math.min(cssW, cssH);
+                var longSide = Math.max(cssW, cssH);
+                var ratio = 1;
+                if (shortSide > 460) {
+                    ratio = 460 / shortSide;
+                } else if (shortSide < 340) {
+                    ratio = 340 / shortSide;
+                }
+                if (longSide * ratio > 940) {
+                    ratio = 940 / longSide;
+                }
+
+                var targetW = Math.max(320, Math.round(cssW * ratio));
+                var targetH = Math.max(300, Math.round(cssH * ratio));
+                if (canvas.width !== targetW || canvas.height !== targetH) {
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                }
+                W = targetW;
+                H = targetH;
+
+                var topBarCssH = topBarEl ? Math.ceil(topBarEl.getBoundingClientRect().height) : 44;
+                document.documentElement.style.setProperty('--pw-top-safe-y', (topBarCssH + 8) + 'px');
+                hudInsetTop = Math.max(12, Math.ceil((topBarCssH + 8) * (H / cssH)));
+            }
+
+            function applyHostState(hostState) {
+                if (!hostState || typeof hostState !== 'object') {
+                    return;
+                }
+                isMobileImmersive = !!hostState.mobile_immersive;
+                hostOrientation = hostState.orientation === 'portrait' ? 'portrait' : 'landscape';
+
+                document.body.classList.toggle('is-mobile-immersive', isMobileImmersive);
+                document.body.classList.toggle('is-portrait', hostOrientation === 'portrait');
+                document.body.classList.toggle('is-landscape', hostOrientation !== 'portrait');
+
+                if (topToolsEl) {
+                    topToolsEl.hidden = !isMobileImmersive;
+                }
+                placeUtilityButtons();
+                updateMuteButtonLabel();
+                syncCanvasSize();
+                window.requestAnimationFrame(syncCanvasSize);
+            }
+
+            muteBtn.addEventListener('click', function () {
+                soundMuted = !soundMuted;
+                updateMuteButtonLabel();
+            });
+
+            if (exitFsBtn) {
+                exitFsBtn.addEventListener('click', function () {
+                    if (window.SMWGame && typeof window.SMWGame.requestExitFullscreen === 'function') {
+                        window.SMWGame.requestExitFullscreen();
+                    }
+                });
+            }
+
+            if (restartBtn) {
+                restartBtn.addEventListener('click', function () {
+                    if (busy || restartBtn.disabled) { return; }
+                    clearAllInputs();
+                    restartBtn.disabled = true;
+                    if (restartUnlockTimer) {
+                        window.clearTimeout(restartUnlockTimer);
+                    }
+                    restartUnlockTimer = window.setTimeout(function () {
+                        restartBtn.disabled = false;
+                    }, 3000);
+                    if (window.SMWGame && typeof window.SMWGame.requestRestart === 'function') {
+                        window.SMWGame.requestRestart();
+                    }
+                });
+            }
+
+            window.addEventListener('blur', clearAllInputs);
+
+            function bindHoldButton(id, keyName) {
+                var btn = document.getElementById(id);
+                if (!btn) { return; }
+                function down(ev) {
+                    ev.preventDefault();
+                    keys[keyName] = true;
+                    btn.classList.add('pressed');
+                }
+                function up(ev) {
+                    if (ev) { ev.preventDefault(); }
+                    keys[keyName] = false;
+                    btn.classList.remove('pressed');
+                }
+                btn.addEventListener('pointerdown', down);
+                btn.addEventListener('pointerup', up);
+                btn.addEventListener('pointerleave', up);
+                btn.addEventListener('pointercancel', up);
+            }
+            bindHoldButton('key-up', 'up');
+            bindHoldButton('key-down', 'down');
+            bindHoldButton('key-left', 'left');
+            bindHoldButton('key-right', 'right');
+
+            // Botón principal: ABRIR PARACAÍDAS
+            actionBtn.addEventListener('pointerdown', function (ev) {
+                ev.preventDefault();
+                openParachute();
+            });
+
+            // Control táctil arrastrando sobre el canvas
+            canvas.addEventListener('pointerdown', function (ev) {
+                if (state !== 'playing') { return; }
+                ev.preventDefault();
+                dragVec.active = true;
+                dragVec.pointerId = ev.pointerId;
+                dragVec.originX = ev.clientX;
+                dragVec.originY = ev.clientY;
+                dragVec.dx = 0;
+                dragVec.dy = 0;
+                if (canvas.setPointerCapture) {
+                    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+                }
+            });
+            canvas.addEventListener('pointermove', function (ev) {
+                if (!dragVec.active || ev.pointerId !== dragVec.pointerId) { return; }
+                ev.preventDefault();
+                var rawX = (ev.clientX - dragVec.originX) / 42;
+                var rawY = (ev.clientY - dragVec.originY) / 42;
+                var mag = Math.hypot(rawX, rawY);
+                if (mag > 1) {
+                    rawX /= mag;
+                    rawY /= mag;
+                }
+                dragVec.dx = rawX;
+                dragVec.dy = rawY;
+            });
+            function endDrag(ev) {
+                if (!dragVec.active || (ev && ev.pointerId !== dragVec.pointerId)) { return; }
+                dragVec.active = false;
+                dragVec.pointerId = null;
+                dragVec.dx = 0;
+                dragVec.dy = 0;
+            }
+            canvas.addEventListener('pointerup', endDrag);
+            canvas.addEventListener('pointercancel', endDrag);
+
+            window.addEventListener('keydown', function (e) {
+                var k = e.key;
+                if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; e.preventDefault(); }
+                else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; e.preventDefault(); }
+                else if (k === 'ArrowUp' || k === 'w' || k === 'W') { keys.up = true; e.preventDefault(); }
+                else if (k === 'ArrowDown' || k === 's' || k === 'S') { keys.down = true; e.preventDefault(); }
+                else if (k === ' ' || k === 'Shift' || k === 'Enter') {
+                    if (state === 'playing') {
+                        e.preventDefault();
+                        openParachute();
+                    }
+                }
+            });
+            window.addEventListener('keyup', function (e) {
+                var k = e.key;
+                if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = false; }
+                else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = false; }
+                else if (k === 'ArrowUp' || k === 'w' || k === 'W') { keys.up = false; }
+                else if (k === 'ArrowDown' || k === 's' || k === 'S') { keys.down = false; }
+            });
+
+            // =========================================================================
+            // SPRITE PIXEL ART (INSIGNIA DE MERENGUE)
+            // =========================================================================
+            function drawMerengueSwirl(cx, cy, scale) {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.scale(scale, scale);
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(-5, 3, 10, 2);
+                ctx.fillStyle = '#fde68a';
+                ctx.fillRect(-6, 0, 12, 3);
+                ctx.fillStyle = '#fffbeb';
+                ctx.fillRect(-5, 1, 10, 1.5);
+                ctx.fillStyle = '#fef3c7';
+                ctx.fillRect(-4, -3, 8, 3);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(-2, -5, 4, 2);
+                ctx.fillStyle = '#fffbeb';
+                ctx.fillRect(-1, -7, 2, 2);
+                ctx.restore();
+            }
+
+            // =========================================================================
+            // PILOTWINGS · SALTO EN PARACAÍDAS SOBRE TENERIFE
+            // =========================================================================
+            var jumpRings = [];
+            var jumpRingsPassed = [];
+            var jumper = null;
+            var chuteOpenAnim = 0;
+
+            function resetJump() {
+                if (!challengeCfg) { return; }
+                clearBanner();
+
+                var startAlt = Number(challengeCfg.start_altitude || 800);
+                var wind = challengeCfg.wind || { x: 4, y: 3 };
+                var ringsSource = Array.isArray(challengeCfg.rings) ? challengeCfg.rings : [];
+
+                jumper = {
+                    x: 0,
+                    y: 0,
+                    alt: startAlt,
+                    vx: 0,
+                    vy: 0,
+                    chuteOpened: false,
+                    chuteOpenAlt: 0
+                };
+                jumpRings = ringsSource.map(function (r) {
+                    return { id: r.id, alt: Number(r.alt), x: Number(r.x), y: Number(r.y), radius: Number(r.radius || 44), hit: false };
+                });
+                jumpRingsPassed = [];
+                particles = [];
+                popups = [];
+                chuteOpenAnim = 0;
+                startTimeMs = performance.now();
+                lastFrameMs = startTimeMs;
+
+                actionBtn.disabled = false;
+                actionBtn.classList.remove('urgent');
+                actionBtn.textContent = '🪂 ABRIR PARACAÍDAS';
+
+                hudVal1.textContent = startAlt + ' m';
+                hudVal2.textContent = '0 / ' + jumpRings.length;
+                hudVal3.textContent = 'Cerrado';
+                hudVal3.style.color = '#f7c948';
+                hudVal4.textContent = (wind.x >= 0 ? '→' : '←') + Math.abs(wind.x) + ' ' + (wind.y >= 0 ? '↓' : '↑') + Math.abs(wind.y);
+                hudVal4.style.color = '#f7c948';
+            }
+
+            function startJump() {
+                if (completed || busy || !challengeCfg) { return; }
+                resetJump();
+                overlay.hidden = true;
+                state = 'playing';
+                window.SMWGame.sendProgress('¡En caída libre sobre Tenerife!');
+            }
+
+            function openParachute() {
+                if (state !== 'playing' || !jumper || jumper.chuteOpened) { return; }
+                jumper.chuteOpened = true;
+                jumper.chuteOpenAlt = Math.round(jumper.alt);
+                chuteOpenAnim = 0.01;
+                actionBtn.disabled = true;
+                actionBtn.classList.remove('urgent');
+                actionBtn.textContent = '🪂 Paracaídas abierto';
+                hudVal3.textContent = 'Abierto (' + jumper.chuteOpenAlt + 'm)';
+                hudVal3.style.color = '#4ade80';
+                playSfx('chute');
+                popups.push({ x: W / 2, y: H / 2 - 52, text: '¡PARACAÍDAS ABIERTO!', life: 1.1, color: '#4ade80' });
+                window.SMWGame.sendProgress('Planeando hacia la diana...');
+            }
+
+            function drawAdventurerWithMerengueCap(cx, cy, chuteOpen, openProgress) {
+                ctx.save();
+                ctx.translate(cx, cy);
+
+                // Cuerpo exploradora 16-bit (mono azul aventurero + brazos extendidos)
+                ctx.fillStyle = '#090d1a';
+                ctx.fillRect(-14, -4, 28, 22);
+                ctx.fillStyle = '#2563eb';
+                ctx.fillRect(-11, -1, 22, 16);
+                ctx.fillStyle = '#f7c948';
+                ctx.fillRect(-21, -2, 8, 7);
+                ctx.fillRect(13, -2, 8, 7);
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(-10, 14, 7, 5);
+                ctx.fillRect(3, 14, 7, 5);
+
+                // Cabeza
+                ctx.fillStyle = '#090d1a';
+                ctx.fillRect(-11, -18, 22, 16);
+                ctx.fillStyle = '#fde68a';
+                ctx.fillRect(-9, -14, 18, 11);
+
+                // Gorro rojo estilo retro con emblema de merengue
+                ctx.fillStyle = '#090d1a';
+                ctx.fillRect(-15, -28, 30, 14);
+                ctx.fillRect(-16, -18, 34, 5);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-13, -26, 26, 11);
+                ctx.fillStyle = '#b91c1c';
+                ctx.fillRect(-13, -17, 29, 3);
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(0, -21, 6, 0, Math.PI * 2);
+                ctx.fill();
+                drawMerengueSwirl(0, -20.5, 0.72);
+
+                // Paracaídas abierto colorido con insignia de merengue
+                if (chuteOpen) {
+                    var sc = 0.25 + openProgress * 0.75;
+                    ctx.save();
+                    ctx.scale(sc, sc);
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-10, -10); ctx.lineTo(-48, -56);
+                    ctx.moveTo(10, -10); ctx.lineTo(48, -56);
+                    ctx.moveTo(0, -12); ctx.lineTo(0, -62);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#090d1a';
+                    ctx.fillRect(-60, -88, 120, 34);
+                    var colors = ['#ef4444', '#f7c948', '#38bdf8', '#4ade80', '#f7c948', '#ef4444'];
+                    var stripW = 114 / colors.length;
+                    colors.forEach(function (col, idx) {
+                        ctx.fillStyle = col;
+                        ctx.fillRect(-57 + idx * stripW, -85, stripW + 0.5, 28);
+                    });
+
+                    ctx.fillStyle = '#090d1a';
+                    ctx.beginPath();
+                    ctx.arc(0, -71, 14, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(0, -71, 11.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    drawMerengueSwirl(0, -70, 1.35);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            function updateJump(dt) {
+                if (state !== 'playing' || !jumper || !challengeCfg) { return; }
+
+                var wind = challengeCfg.wind || { x: 4, y: 3 };
+                var minChuteAlt = Number(challengeCfg.min_chute_alt || 65);
+                var pad = challengeCfg.target_pad || { x: 0, y: 0, outer_radius: 105 };
+
+                var keyX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+                var keyY = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+                var moveX = dragVec.active ? dragVec.dx : keyX;
+                var moveY = dragVec.active ? dragVec.dy : keyY;
+
+                var speedXY = jumper.chuteOpened ? 96 : 142;
+                var windPushX = jumper.chuteOpened ? wind.x * 1.15 : wind.x * 0.35;
+                var windPushY = jumper.chuteOpened ? wind.y * 1.15 : wind.y * 0.35;
+
+                jumper.vx += (moveX * speedXY + windPushX - jumper.vx) * Math.min(1, dt * 6.5);
+                jumper.vy += (moveY * speedXY + windPushY - jumper.vy) * Math.min(1, dt * 6.5);
+
+                var prevAlt = jumper.alt;
+                var fallSpeed = jumper.chuteOpened ? 28 : 60;
+                jumper.x = Math.max(-240, Math.min(240, jumper.x + jumper.vx * dt));
+                jumper.y = Math.max(-240, Math.min(240, jumper.y + jumper.vy * dt));
+                jumper.alt = Math.max(0, jumper.alt - fallSpeed * dt);
+
+                if (jumper.chuteOpened && chuteOpenAnim < 1) {
+                    chuteOpenAnim = Math.min(1, chuteOpenAnim + dt * 3.5);
+                }
+
+                if (!jumper.chuteOpened && jumper.alt <= 280) {
+                    actionBtn.classList.add('urgent');
+                }
+
+                for (var i = 0; i < jumpRings.length; i++) {
+                    var r = jumpRings[i];
+                    if (!r.hit && prevAlt >= r.alt && jumper.alt <= r.alt) {
+                        var dist = Math.hypot(jumper.x - r.x, jumper.y - r.y);
+                        if (dist <= r.radius + 14) {
+                            r.hit = true;
+                            jumpRingsPassed.push({
+                                id: r.id,
+                                x: Math.round(jumper.x * 10) / 10,
+                                y: Math.round(jumper.y * 10) / 10,
+                                alt: r.alt
+                            });
+                            playSfx('ring', jumpRingsPassed.length);
+                            spawnBurst(W / 2, H / 2, '#f7c948');
+                            popups.push({ x: W / 2, y: H / 2 - 30, text: '¡ARO AÉREO! ★', life: 1.0, color: '#f7c948' });
+                            hudVal2.textContent = jumpRingsPassed.length + ' / ' + jumpRings.length;
+                            window.SMWGame.sendProgress('Aros aéreos: ' + jumpRingsPassed.length + '/' + jumpRings.length);
+                        }
+                    }
+                }
+
+                hudVal1.textContent = Math.round(jumper.alt) + ' m';
+
+                if (jumper.alt <= 0) {
+                    state = 'finished';
+                    if (!jumper.chuteOpened || jumper.chuteOpenAlt < minChuteAlt) {
+                        playSfx('splash');
+                        spawnBurst(W / 2, H / 2, '#38bdf8');
+                        showOverlay(
+                            '¡Faltó abrir el paracaídas a tiempo!',
+                            'Pulsa «ABRIR PARACAÍDAS» antes de bajar de ' + minChuteAlt + ' m para aterrizar suavemente en la diana.',
+                            'Repetir salto',
+                            startJump
+                        );
+                    } else {
+                        var padDist = Math.hypot(jumper.x - pad.x, jumper.y - pad.y);
+                        if (padDist <= pad.outer_radius) { playSfx('win'); }
+                        spawnBurst(W / 2, H / 2, padDist <= pad.outer_radius ? '#4ade80' : '#facc15');
+                        busy = true;
+                        window.SMWGame.submitPhase({
+                            rings_passed: jumpRingsPassed,
+                            chute_opened: true,
+                            chute_open_alt: jumper.chuteOpenAlt,
+                            landing: {
+                                x: Math.round(jumper.x * 10) / 10,
+                                y: Math.round(jumper.y * 10) / 10
+                            },
+                            duration_ms: Math.round(performance.now() - startTimeMs)
+                        });
+                    }
+                }
+            }
+
+            function drawJumpScene() {
+                var alt = jumper ? jumper.alt : 800;
+                var px = jumper ? jumper.x : 0;
+                var py = jumper ? jumper.y : 0;
+                var pad = (challengeCfg && challengeCfg.target_pad) || { x: 0, y: 0, outer_radius: 105, mid_radius: 62, bullseye_radius: 28 };
+                var jumpScale = isMobileImmersive ? Math.max(0.76, Math.min(1.18, Math.min(W, H) / 420)) : 1;
+                var zoom = (205 * jumpScale) / (alt + 105);
+
+                // Océano Atlántico
+                ctx.fillStyle = '#0e4c85';
+                ctx.fillRect(0, 0, W, H);
+
+                ctx.save();
+                ctx.translate(W / 2 - px * zoom, H / 2 - py * zoom);
+                ctx.scale(zoom, zoom);
+
+                ctx.fillStyle = '#1f8ac0';
+                ctx.beginPath(); ctx.ellipse(0, 10, 325, 250, -0.1, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = '#e5be67';
+                ctx.beginPath(); ctx.ellipse(0, 10, 255, 195, -0.08, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = '#2f8a47';
+                ctx.beginPath(); ctx.ellipse(-8, 6, 200, 150, -0.06, 0, Math.PI * 2); ctx.fill();
+
+                var palms = [[-150, -78], [152, -70], [-140, 96], [144, 92], [0, -130]];
+                palms.forEach(function (pt) {
+                    ctx.fillStyle = '#14532d';
+                    ctx.beginPath(); ctx.arc(pt[0], pt[1], 14, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(pt[0] - 8, pt[1] - 3, 16, 6);
+                    ctx.fillRect(pt[0] - 3, pt[1] - 8, 6, 16);
+                });
+
+                ctx.beginPath(); ctx.arc(pad.x, pad.y, pad.outer_radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#f8fafc'; ctx.fill();
+                ctx.lineWidth = 4; ctx.strokeStyle = '#090d1a'; ctx.stroke();
+
+                ctx.beginPath(); ctx.arc(pad.x, pad.y, pad.mid_radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ef4444'; ctx.fill();
+
+                ctx.beginPath(); ctx.arc(pad.x, pad.y, pad.bullseye_radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#f7c948'; ctx.fill();
+                ctx.lineWidth = 3; ctx.strokeStyle = '#b48312'; ctx.stroke();
+
+                ctx.fillStyle = '#11162b';
+                ctx.font = 'bold 14px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('100', pad.x, pad.y + 5);
+                ctx.restore();
+
+                var nextRing = null;
+                for (var i = jumpRings.length - 1; i >= 0; i--) {
+                    var r = jumpRings[i];
+                    if (!r.hit && r.alt < alt) {
+                        nextRing = r;
+                    }
+                    var dAlt = alt - r.alt;
+                    if (r.hit || dAlt < -8 || dAlt > 380) {
+                        continue;
+                    }
+                    var rZoom = (220 * jumpScale) / (Math.max(12, dAlt) + 65);
+                    var sx = W / 2 + (r.x - px) * rZoom;
+                    var sy = H / 2 + (r.y - py) * rZoom;
+                    var sr = Math.max(8, r.radius * rZoom);
+
+                    ctx.save();
+                    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                    ctx.lineWidth = Math.max(4, sr * 0.16); ctx.strokeStyle = '#090d1a'; ctx.stroke();
+                    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                    ctx.lineWidth = Math.max(2.5, sr * 0.1); ctx.strokeStyle = '#f7c948'; ctx.stroke();
+                    ctx.restore();
+                }
+
+                if (state === 'playing' && jumper) {
+                    var tx = (!jumper.chuteOpened && nextRing) ? nextRing.x : pad.x;
+                    var ty = (!jumper.chuteOpened && nextRing) ? nextRing.y : pad.y;
+                    var ddx = tx - px;
+                    var ddy = ty - py;
+                    var distT = Math.hypot(ddx, ddy);
+                    var urgentOpen = !jumper.chuteOpened && alt <= 250;
+                    var guideMsg = urgentOpen
+                        ? '¡PULSA ABRIR PARACAÍDAS AHORA!'
+                        : (distT < 22
+                            ? ((!jumper.chuteOpened && nextRing) ? '¡CENTRADO EN EL ARO!' : '¡CENTRADO EN LA DIANA!')
+                            : (((!jumper.chuteOpened && nextRing) ? 'ARO: ' : 'DIANA: ')
+                                + (ddy < -15 ? '▲ ' : (ddy > 15 ? '▼ ' : ''))
+                                + (ddx < -15 ? '◀' : (ddx > 15 ? '▶' : ''))));
+
+                    var jGuideY = isMobileImmersive ? hudInsetTop : 10;
+                    var jGuideH = (isMobileImmersive && W < 440) ? 22 : 26;
+                    var jGuideW = Math.min(W - 24, 380);
+                    ctx.fillStyle = urgentOpen ? 'rgba(220, 38, 38, 0.92)' : 'rgba(9, 13, 26, 0.8)';
+                    ctx.fillRect(W / 2 - jGuideW / 2, jGuideY, jGuideW, jGuideH);
+                    ctx.strokeStyle = '#f7c948';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(W / 2 - jGuideW / 2, jGuideY, jGuideW, jGuideH);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = (W < 440 ? 'bold 11px' : 'bold 13px') + ' "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(guideMsg, W / 2, jGuideY + Math.round(jGuideH * 0.66), jGuideW - 12);
+                }
+
+                var shOff = Math.min(30, alt * 0.05);
+                ctx.fillStyle = 'rgba(5, 8, 20, 0.36)';
+                ctx.beginPath();
+                ctx.ellipse(W / 2 + shOff, H / 2 + shOff + 16, 15, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                drawAdventurerWithMerengueCap(W / 2, H / 2, !!(jumper && jumper.chuteOpened), chuteOpenAnim);
+            }
+
+            function drawParticlesAndPopups() {
+                particles.forEach(function (p) {
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+                });
+                popups.forEach(function (pp) {
+                    ctx.fillStyle = '#090d1a';
+                    ctx.font = 'bold 16px "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(pp.text, pp.x + 2, pp.y + 2);
+                    ctx.fillStyle = pp.color;
+                    ctx.fillText(pp.text, pp.x, pp.y);
+                });
+            }
+
+            function loop(now) {
+                var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
+                lastFrameMs = now;
+
+                updateJump(dt);
+                drawJumpScene();
+
+                particles = particles.filter(function (p) {
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
+                    return p.life > 0;
+                });
+                popups = popups.filter(function (pp) {
+                    pp.y -= 28 * dt;
+                    pp.life -= dt;
+                    return pp.life > 0;
+                });
+
+                drawParticlesAndPopups();
+                window.requestAnimationFrame(loop);
+            }
+
+            window.SMWGame.onInit(function (data) {
+                completed = false;
+                busy = false;
+                if (restartUnlockTimer) {
+                    window.clearTimeout(restartUnlockTimer);
+                    restartUnlockTimer = null;
+                }
+                if (restartBtn) {
+                    restartBtn.disabled = false;
+                }
+                clearAllInputs();
+                clearBanner();
+                challengeCfg = data.challenge || {};
+                state = 'ready';
+
+                syncCanvasSize();
+                resetJump();
+                window.SMWGame.sendStarted();
+
+                var minRings = Number(challengeCfg.min_rings || 2);
+                var totalRings = Array.isArray(challengeCfg.rings) ? challengeCfg.rings.length : 4;
+                showOverlay(
+                    '🪂 Salto sobre Tenerife',
+                    'Atraviesa al menos ' + minRings + ' de los ' + totalRings + ' aros dorados, abre tu paracaídas antes de 65 m y aterriza en la diana.',
+                    '¡Saltar ahora!',
+                    startJump
+                );
+            });
+
+            window.SMWGame.onValidationResult(function (res) {
+                busy = false;
+                if (res && res.validated) {
+                    completed = true;
+                    showBanner(
+                        (res.feedback || '¡Fase superada!') + (res.fragment_code ? ' · Fragmento ' + res.fragment_code : ''),
+                        'ok'
+                    );
+                } else {
+                    showBanner((res && res.feedback) ? res.feedback : 'Inténtalo de nuevo con calma.', 'warn');
+                    showOverlay(
+                        '¡Vuelve a intentarlo!',
+                        (res && res.feedback) ? res.feedback : 'Atraviesa los aros y aterriza dentro de la diana.',
+                        'Repetir salto',
+                        startJump
+                    );
+                }
+            });
+
+            window.SMWGame.onError(function (err) {
+                busy = false;
+                if (restartUnlockTimer) {
+                    window.clearTimeout(restartUnlockTimer);
+                    restartUnlockTimer = null;
+                }
+                if (restartBtn) {
+                    restartBtn.disabled = false;
+                }
+                showBanner((err && err.message) ? err.message : 'Error de comunicación con la plataforma.', 'warn');
+            });
+
+            window.SMWGame.onHostState(applyHostState);
+            window.addEventListener('resize', syncCanvasSize);
+            window.addEventListener('orientationchange', syncCanvasSize);
+            if (typeof window.ResizeObserver === 'function' && canvasWrap) {
+                var ro = new window.ResizeObserver(function () {
+                    syncCanvasSize();
+                });
+                ro.observe(canvasWrap);
+            }
+
+            updateMuteButtonLabel();
+            window.requestAnimationFrame(loop);
+            window.SMWGame.ready({
+                capabilities: {
+                    integrated_fullscreen_ui: true
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -162,11 +162,14 @@
     updateFullscreenUi(false);
 
     var worldSlug = hostEl.getAttribute('data-world-slug') || '';
+    var worldName = hostEl.getAttribute('data-world-name') || 'Tenerife';
     var missionSlug = hostEl.getAttribute('data-mission-slug') || '';
     var phaseCode = hostEl.getAttribute('data-phase-code') || '';
     var csrfToken = hostEl.getAttribute('data-csrf-token') || '';
     var missionUrl = hostEl.getAttribute('data-mission-url') || '/worlds';
     var worldUrl = hostEl.getAttribute('data-world-url') || '/worlds';
+    var playUrl = hostEl.getAttribute('data-play-url') || (missionUrl + '/play');
+    var hasMultiplePhases = hostEl.getAttribute('data-has-multiple-phases') === '1';
 
     var activeSession = null;
     var processedEvents = Object.create(null);
@@ -336,7 +339,7 @@
 
         celebrationBox.hidden = false;
         celebrationTitle.textContent = data.mission_completed
-            ? '¡Misión completada en Tenerife!'
+            ? ('¡Misión completada en ' + worldName + '!')
             : '¡Fase superada con éxito!';
 
         var lines = [];
@@ -368,15 +371,23 @@
         if (data.next_phase && data.next_phase.phase_code) {
             var nextLink = document.createElement('a');
             nextLink.className = 'smw-btn smw-btn-primary';
-            nextLink.href = missionUrl + '/play?phase=' + encodeURIComponent(data.next_phase.phase_code);
+            nextLink.href = playUrl + '?phase=' + encodeURIComponent(data.next_phase.phase_code);
             nextLink.textContent = 'Siguiente fase: ' + data.next_phase.name;
             celebrationActions.appendChild(nextLink);
+        }
+
+        if (hasMultiplePhases) {
+            var selectorLink = document.createElement('a');
+            selectorLink.className = 'smw-btn smw-btn-secondary';
+            selectorLink.href = playUrl;
+            selectorLink.textContent = '← Elegir fase';
+            celebrationActions.appendChild(selectorLink);
         }
 
         var mapLink = document.createElement('a');
         mapLink.className = data.mission_completed ? 'smw-btn smw-btn-primary' : 'smw-btn smw-btn-secondary';
         mapLink.href = data.world_url || worldUrl;
-        mapLink.textContent = 'Volver al mapa de Tenerife';
+        mapLink.textContent = 'Volver al mapa de ' + worldName;
         celebrationActions.appendChild(mapLink);
 
         var detailLink = document.createElement('a');

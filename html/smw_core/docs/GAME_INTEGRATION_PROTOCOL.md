@@ -6,19 +6,27 @@ Documento técnico de referencia para diseñar, desarrollar e integrar nuevos mi
 
 ## 1. Principios de aislamiento y seguridad
 
-1. **Independencia total:** Un minijuego es un módulo HTML5 autocontenido ubicado en:
-   `html/smw_core/games/missions/<module-slug>/index.html`
+1. **Independencia total:** Un minijuego puede organizarse como un único archivo HTML5 autocontenido o como **archivos independientes por fase** dentro de su carpeta de módulo:
+   - Por fase (recomendado para misiones multi-fase): `html/smw_core/games/missions/<module-slug>/<phase-code>.html`
+   - Archivo único retrocompatible: `html/smw_core/games/missions/<module-slug>/index.html`
    - No tiene acceso a MySQL, PDO, sesiones PHP, contraseñas, SMTP ni secretos.
    - No puede acceder directamente a HTTP bajo `smw_core/` (protegido por `.htaccess`).
-2. **Iframe Sandbox estricto:** La plataforma carga el minijuego mediante `GET /games/sandbox/<module-slug>` dentro de:
+2. **Iframe Sandbox estricto:** La plataforma carga el minijuego mediante `GET /games/sandbox/<module-slug>/<phase-code>` (con fallback automático a `missions/<module-slug>/index.html` si no existe `<phase-code>.html`, y manteniendo también `GET /games/sandbox/<module-slug>` por retrocompatibilidad) dentro de:
    ```html
-   <iframe sandbox="allow-scripts" referrerpolicy="no-referrer" src="/games/sandbox/<module-slug>"></iframe>
+   <iframe sandbox="allow-scripts" referrerpolicy="no-referrer" src="/games/sandbox/<module-slug>/<phase-code>"></iframe>
    ```
+   - Tanto `<module-slug>` como `<phase-code>` se validan estrictamente con `/^[a-z0-9-]+$/` para impedir path traversal.
    - **Sin `allow-same-origin`**, **sin `allow-top-navigation`**, **sin `allow-forms`**, **sin `allow-popups`**.
    - El iframe se ejecuta con origen opaco (`null`), sin acceso a cookies ni al DOM principal.
    - La respuesta del sandbox aplica una CSP restrictiva con `connect-src 'none'` (el minijuego no hace peticiones de red directas).
-3. **Inyección automática del SDK:** `GameSandboxController` inyecta `html/smw_core/games/sdk/smw-game-sdk.js` dentro del `<head>` del minijuego, exponiendo únicamente `window.SMWGame`.
-4. **Validación en servidor:** El navegador **nunca** decide si una fase está aprobada. Toda sesión se inicia con `POST /api/v1/game-sessions/start` (el servidor genera el reto y guarda las respuestas esperadas en `game_sessions.challenge_json`) y se valida en `POST /api/v1/game-sessions/submit`.
+3. **Selector automático en `/play` para misiones multi-fase:**
+   - Al entrar a `/worlds/<world-slug>/missions/<mission-slug>/play` **sin** `?phase=` (o con un `phase` no válido):
+     - Si la misión tiene **2 o más fases activas**, la vista `missions/play.php` muestra automáticamente un **selector de fases integrado** (tarjetas seleccionables, progreso global hacia el sello, mejor puntuación y estado de cada fragmento) sin cargar el `<iframe>` ni iniciar todavía sesión en `/api/v1/game-sessions/start`.
+     - Si la misión tiene **1 sola fase activa**, entra directamente a jugar sin paso intermedio.
+   - Todas las fases activas de una misión desbloqueada son jugables en **cualquier orden**; el sello de la misión y el desbloqueo de misiones dependientes se otorgan únicamente al completar **todas** sus fases activas.
+   - Al acceder con `?phase=<phase-code>` válido, la vista carga directamente el iframe apuntando a `/games/sandbox/<module-slug>/<phase-code>`.
+4. **Inyección automática del SDK:** `GameSandboxController` inyecta `html/smw_core/games/sdk/smw-game-sdk.js` dentro del `<head>` del minijuego, exponiendo únicamente `window.SMWGame`.
+5. **Validación en servidor:** El navegador **nunca** decide si una fase está aprobada. Toda sesión se inicia con `POST /api/v1/game-sessions/start` (el servidor genera el reto y guarda las respuestas esperadas en `game_sessions.challenge_json`) y se valida en `POST /api/v1/game-sessions/submit`.
 
 ---
 
@@ -27,18 +35,22 @@ Documento técnico de referencia para diseñar, desarrollar e integrar nuevos mi
 ```text
 html/smw_core/games/
 ├── sdk/
-│   └── smw-game-sdk.js            # Puente postMessage (inyectado automáticamente)
+│   └── smw-game-sdk.js                # Puente postMessage (inyectado automáticamente)
 ├── templates/
 │   └── starter-minigame/
-│       └── index.html             # Plantilla base lista para copiar
+│       └── index.html                 # Plantilla base lista para copiar
 └── missions/
-    ├── tenerife-airport/
-    │   └── index.html             # 1º minijuego integrado (3 fases jugables)
+    ├── tenerife-airport/              # 1º minijuego integrado (2 fases HTML5 independientes)
+    │   ├── vuelo-avioneta.html        # Fase 1: Vuelo en avioneta Mode 7
+    │   └── salto-paracaidas.html      # Fase 2: Salto en paracaídas hacia la diana
     └── <tu-nuevo-modulo>/
-        └── index.html             # Autocontenido (HTML + CSS inline + JS inline + SVG/Canvas)
+        ├── index.html                 # Opción A: módulo único (retrocompatible)
+        └── <phase-code>.html          # Opción B: un archivo autocontenido por fase activa
 ```
 
-> **Requisito de compatibilidad con la CSP del sandbox:** Todos los estilos (`<style>`), scripts (`<script>`) e ilustraciones (SVG inline, Canvas 2D o `data:image/...`) deben ir autocontenidos en `index.html`. No usar CDNs externos ni `fetch()`.
+> **Disponibilidad del módulo (`WorldService::isModuleInstalled`):** Una misión se considera jugable (`playable = true`) si existe `missions/<module-slug>/index.html` **o** si existen los archivos `missions/<module-slug>/<phase-code>.html` de todas sus fases activas.
+>
+> **Requisito de compatibilidad con la CSP del sandbox:** Todos los estilos (`<style>`), scripts (`<script>`) e ilustraciones (SVG inline, Canvas 2D o `data:image/...`) deben ir autocontenidos en el HTML de la fase o en `index.html`. No usar CDNs externos ni `fetch()`.
 
 ---
 
@@ -124,7 +136,7 @@ La página anfitriona (`html/assets/js/smw-game-host.js`) se encarga de la auten
 
 ## 6. Procedimiento paso a paso para añadir un nuevo minijuego (ej. Hotel Hard Rock o Siam Park)
 
-1. **Copia la plantilla:** duplica `html/smw_core/games/templates/starter-minigame/index.html` a `html/smw_core/games/missions/<nuevo-modulo>/index.html` (ej. `tenerife-hard-rock`).
+1. **Copia la plantilla:** duplica `html/smw_core/games/templates/starter-minigame/index.html` a `html/smw_core/games/missions/<nuevo-modulo>/index.html` (módulo único) **o** crea un archivo independiente `html/smw_core/games/missions/<nuevo-modulo>/<phase-code>.html` para cada fase activa (ej. `tenerife-hard-rock/check-in-ritmo.html` y `tenerife-hard-rock/llave-suite.html`).
 2. **Registra sus retos en servidor:** añade el generador y validador de cada `phase_code` en `html/smw_core/app/Services/GameChallengeRegistry.php`.
 3. **Activa el módulo en MySQL:** actualiza únicamente la columna `game_module` de la misión correspondiente:
    ```sql
@@ -132,4 +144,4 @@ La página anfitriona (`html/assets/js/smw-game-host.js`) se encarga de la auten
    SET game_module = 'tenerife-hard-rock', updated_at = UTC_TIMESTAMP()
    WHERE slug = 'tenerife-hard-rock-adeje';
    ```
-4. **Sube los archivos por SFTP:** el mapa de Tenerife y la ficha de la misión habilitarán automáticamente el botón **"Entrar y jugar"** sin tocar rutas, vistas ni el mapa SVG.
+4. **Sube los archivos por SFTP:** el mapa de Tenerife y la ficha de la misión habilitarán automáticamente el botón **"Entrar y jugar"** sin tocar rutas, vistas ni el mapa SVG. Si la misión tiene 2 o más fases activas, `/play` mostrará automáticamente el selector integrado de fases.

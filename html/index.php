@@ -173,6 +173,7 @@ $router->get('/worlds', static fn (): Response => $worldController->index());
 $router->get('/worlds/{worldSlug}', static fn (Request $req, array $params): Response => $worldController->showWorld($params));
 $router->get('/worlds/{worldSlug}/missions/{missionSlug}', static fn (Request $req, array $params): Response => $worldController->showMission($params));
 $router->get('/worlds/{worldSlug}/missions/{missionSlug}/play', static fn (Request $req, array $params): Response => $worldController->playMission($req, $params));
+$router->get('/games/sandbox/{moduleSlug}/{phaseCode}', static fn (Request $req, array $params): Response => $gameSandboxController->serveModule($params));
 $router->get('/games/sandbox/{moduleSlug}', static fn (Request $req, array $params): Response => $gameSandboxController->serveModule($params));
 
 // API interna v1 (Sesión, Mundos y Sesiones de Minijuego)

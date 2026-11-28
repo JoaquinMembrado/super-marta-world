@@ -34,9 +34,33 @@ final class GameSandboxController
             return Response::html('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Módulo no válido</title></head><body><p>Módulo de minijuego no válido.</p></body></html>', 400);
         }
 
+        $phaseCode = '';
+        if (array_key_exists('phaseCode', $params)) {
+            $phaseCode = strtolower(trim((string) $params['phaseCode']));
+            if ($phaseCode === '' || preg_match('/^[a-z0-9-]+$/', $phaseCode) !== 1) {
+                return Response::html('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Fase no válida</title></head><body><p>Fase de minijuego no válida.</p></body></html>', 400);
+            }
+        }
+
         $gamesRoot = rtrim((string) $this->config->get('paths.games', ''), '/');
-        $moduleFile = $gamesRoot . '/missions/' . $module . '/index.html';
-        if (!is_file($moduleFile)) {
+        $moduleDir = $gamesRoot . '/missions/' . $module;
+        $moduleFile = null;
+
+        if ($phaseCode !== '') {
+            $phaseFile = $moduleDir . '/' . $phaseCode . '.html';
+            if (is_file($phaseFile)) {
+                $moduleFile = $phaseFile;
+            }
+        }
+
+        if ($moduleFile === null) {
+            $fallbackFile = $moduleDir . '/index.html';
+            if (is_file($fallbackFile)) {
+                $moduleFile = $fallbackFile;
+            }
+        }
+
+        if ($moduleFile === null) {
             return Response::html('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Minijuego no encontrado</title></head><body><p>Este minijuego aún no está disponible.</p></body></html>', 404);
         }
 
