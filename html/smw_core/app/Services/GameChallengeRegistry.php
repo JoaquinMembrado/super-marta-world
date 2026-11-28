@@ -439,7 +439,9 @@ final class GameChallengeRegistry
     {
         if ($phaseCode === 'ping-pong') {
             $validDifficulties = ['easy', 'normal', 'pro'];
-            $cfgDiffs = is_array($phaseConfig['difficulties'] ?? null) ? $phaseConfig['difficulties'] : $validDifficulties;
+            $cfgDiffs = is_array($phaseConfig['difficulties'] ?? null)
+                ? $phaseConfig['difficulties']
+                : (is_array($phaseConfig['allowed_difficulties'] ?? null) ? $phaseConfig['allowed_difficulties'] : $validDifficulties);
             $allowedDifficulties = array_values(array_intersect(
                 $validDifficulties,
                 array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $cfgDiffs)
@@ -449,7 +451,9 @@ final class GameChallengeRegistry
             }
 
             $validTargetScores = [5, 7, 11];
-            $cfgTargets = is_array($phaseConfig['target_scores'] ?? null) ? $phaseConfig['target_scores'] : $validTargetScores;
+            $cfgTargets = is_array($phaseConfig['target_scores'] ?? null)
+                ? $phaseConfig['target_scores']
+                : (is_array($phaseConfig['allowed_target_scores'] ?? null) ? $phaseConfig['allowed_target_scores'] : $validTargetScores);
             $allowedTargetScores = array_values(array_intersect(
                 $validTargetScores,
                 array_map(static fn (mixed $v): int => (int) $v, $cfgTargets)
@@ -607,6 +611,12 @@ final class GameChallengeRegistry
     /**
      * Validación en servidor de los resultados enviados por las fases de Hotel Hard Rock (Adeje).
      *
+     * Nota de transparencia (SMW-GAME-PROTOCOL-1.0): al tratarse de juegos arcade en tiempo real
+     * ejecutados en navegador (Pin-Pon en la Terraza y Snorkel en la Laguna Atlántica), esta
+     * validación comprueba la coherencia del reto emitido por el servidor, reglas de marcador/deuce,
+     * historial cronológico de puntos o checkpoints, recuento de golpes/tesoros, token único de sesión
+     * y tiempo mínimo, sin constituir un sistema antifraude infalible frente a manipulación manual del tráfico.
+     *
      * @param array<string, mixed> $serverSecret
      * @param array<string, mixed> $submission
      * @return array{ok: bool, score: int, feedback: string}
@@ -666,7 +676,7 @@ final class GameChallengeRegistry
             $maxAllowedScore = $targetScore + $deuceMaxExtra;
             if ($cpuScore >= ($targetScore - 1)) {
                 $wonByTwo = (($playerScore - $cpuScore) === 2) && ($playerScore <= $maxAllowedScore);
-                $wonAtCap = ($playerScore === $maxAllowedScore) && ($playerScore > $cpuScore);
+                $wonAtCap = ($playerScore === $maxAllowedScore) && ($cpuScore === ($maxAllowedScore - 1));
                 if (!$wonByTwo && !$wonAtCap) {
                     return [
                         'ok' => false,
