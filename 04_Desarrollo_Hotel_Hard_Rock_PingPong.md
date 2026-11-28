@@ -47,7 +47,7 @@ Antes de iniciar el partido (y accesible de nuevo al reiniciar), el jugador debe
      - Velocidad de desplazamiento moderada, menor precisión en devoluciones, devuelve pelotas cómodas al centro y comete pequeños errores naturales. Ideal para niños pequeños o primeras partidas.
    - **Normal (`normal`) — *Lola la DJ del Resort*:**
      - Velocidad equilibrada, busca ángulos moderados, devuelve con ritmo constante y aporta un partido entretenido y justo.
-   - **Difícil / Pro (`pro`) — *Rocco el Campeón del Resort*:**
+   - **Difícil / Pro (`pro`) — *Rocío la Campeona del Resort*:**
      - Reacción rápida, aplica efecto lateral (*spin*) y cambios de ritmo, exige buena colocación y anticipación.
 2. **Duración del partido — selector obligatorio de puntos objetivo:**
    - **5 puntos** (partido rápido).
@@ -65,7 +65,7 @@ Antes de iniciar el partido (y accesible de nuevo al reiniciar), el jugador debe
   - Entorno del resort alrededor de la mesa: tarima de madera soleada, destellos de la piscina turquesa, palmeras meciéndose suavemente con la brisa, sombrillas de colores, silueta de una de las torres del hotel al fondo y cielo atlántico luminoso.
   - **Personajes originales:**
     - Jugador en primer plano/raqueta con detalle del **gorro rojo con merengue** o distintivo de Super Marta World.
-    - Contrincante de la IA visible al otro lado de la mesa con sprite pixel art original diferente según el nivel elegido (*Toby*, *Lola* o *Rocco*), con animaciones de golpeo y reacción alegre/sorprendida al anotar puntos.
+    - Contrincante de la IA visible al otro lado de la mesa con sprite pixel art original diferente según el nivel elegido (*Toby*, *Lola* o *Rocío*), con animaciones de golpeo y reacción alegre/sorprendida al anotar puntos.
 - **Claridad visual de la física:**
   - **Sombra proyectada de la pelota sobre la mesa** en todo momento (fundamental para percibir altura y punto de bote en perspectiva pseudo-3D).
   - Estela luminosa sutil en golpes fuertes o con efecto (*smash* / *spin*), destello en el punto de bote sobre la mesa y ligera vibración de la red si la pelota roza.

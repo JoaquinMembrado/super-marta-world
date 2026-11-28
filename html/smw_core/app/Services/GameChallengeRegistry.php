@@ -806,7 +806,7 @@ final class GameChallengeRegistry
             $score = min(100, 60 + $diffBonus + $lengthBonus + $extraBonus);
 
             $rivalLabel = match ($difficulty) {
-                'pro' => 'Rocco el Campeón (Pro)',
+                'pro' => 'Rocío la Campeona (Pro)',
                 'normal' => 'Lola la DJ (Normal)',
                 default => 'Toby el Socorrista (Fácil)',
             };

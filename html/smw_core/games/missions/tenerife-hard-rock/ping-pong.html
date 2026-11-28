@@ -803,8 +803,8 @@
                         <button type="button" class="pp-diff-btn" data-diff="pro" role="radio" aria-checked="false">
                             <canvas class="pp-diff-avatar" width="36" height="36" data-portrait="pro"></canvas>
                             <span class="pp-diff-tier pp-diff-tier--pro">Difícil · Pro</span>
-                            <span class="pp-diff-name">Rocco el Campeón</span>
-                            <span class="pp-diff-desc">Rápido, con efecto lateral y cambios de ritmo.</span>
+                            <span class="pp-diff-name">Rocío la Campeona</span>
+                            <span class="pp-diff-desc">Rápida, con efecto lateral y cambios de ritmo.</span>
                         </button>
                     </div>
 
@@ -991,8 +991,8 @@
                 },
                 pro: {
                     id: 'pro',
-                    name: 'Rocco el Campeón',
-                    shortName: 'ROCCO · PRO',
+                    name: 'Rocío la Campeona',
+                    shortName: 'ROCÍO · PRO',
                     tierLabel: 'Pro',
                     maxSpeed: 2.18,
                     reactionDelay: 0.065,
@@ -1408,9 +1408,14 @@
                         pctx.fillStyle = '#f472b6';
                         pctx.fillRect(10, 4, 16, 2);
                     } else if (key === 'pro') {
-                        // Rocco: cinta dorada y gafas deportivas
+                        // Rocío: melena deportiva, cinta dorada y gafas deportivas
+                        pctx.fillStyle = opp.hairColor;
+                        pctx.fillRect(9, 11, 2, 11);
+                        pctx.fillRect(25, 11, 2, 11);
+                        pctx.fillRect(27, 8, 3, 8);
                         pctx.fillStyle = '#facc15';
                         pctx.fillRect(10, 9, 16, 2);
+                        pctx.fillRect(26, 9, 2, 2);
                         pctx.fillStyle = '#090d1a';
                         pctx.fillRect(12, 12, 5, 3);
                         pctx.fillRect(19, 12, 5, 3);
@@ -1748,7 +1753,7 @@
                     targetX = awaySign * (0.28 + Math.random() * 0.44) + (Math.random() - 0.5) * 0.28;
                     targetX = Math.max(-0.84, Math.min(0.84, targetX));
                 } else {
-                    // Rocco busca esquinas y cambia de ritmo
+                    // Rocío busca esquinas y cambia de ritmo
                     var cornerSign = Math.random() < 0.74 ? (player.x >= 0 ? -1 : 1) : (player.x >= 0 ? 1 : -1);
                     targetX = cornerSign * (0.48 + Math.random() * 0.40);
                     targetX = Math.max(-0.90, Math.min(0.90, targetX));
@@ -2743,7 +2748,11 @@
                     ctx.fillStyle = '#f472b6';
                     ctx.fillRect(Math.round(cx - 11 * s), Math.round(baseY - 56 * s + bob), Math.round(22 * s), Math.round(3 * s));
                 } else {
-                    // Rocco: cinta dorada y gafas de campeón
+                    // Rocío: melena deportiva, cinta dorada y gafas de campeona
+                    ctx.fillStyle = opp.hairColor;
+                    ctx.fillRect(Math.round(cx - 12 * s), Math.round(baseY - 48 * s + bob), Math.round(3 * s), Math.round(18 * s));
+                    ctx.fillRect(Math.round(cx + 9 * s), Math.round(baseY - 48 * s + bob), Math.round(3 * s), Math.round(18 * s));
+                    ctx.fillRect(Math.round(cx + 12 * s), Math.round(baseY - 49 * s + bob), Math.round(4 * s), Math.round(11 * s));
                     ctx.fillStyle = '#facc15';
                     ctx.fillRect(Math.round(cx - 11 * s), Math.round(baseY - 48 * s + bob), Math.round(22 * s), Math.round(3 * s));
                     ctx.fillStyle = '#090d1a';
