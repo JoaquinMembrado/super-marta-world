@@ -24,7 +24,7 @@ $sandboxUrl = '/games/sandbox/' . rawurlencode($moduleSlug);
     </div>
 
     <div id="smw-game-host"
-         class="smw-game-shell"
+         class="smw-game-shell is-fullscreen"
          data-world-slug="<?= $e($worldSlug) ?>"
          data-mission-slug="<?= $e($missionSlug) ?>"
          data-phase-code="<?= $e($phaseCode) ?>"
@@ -38,7 +38,7 @@ $sandboxUrl = '/games/sandbox/' . rawurlencode($moduleSlug);
             </span>
             <div class="smw-actions">
                 <button type="button" id="smw-game-fullscreen-btn" class="smw-btn smw-btn-secondary smw-btn-sm">
-                    ⛶ Pantalla completa
+                    ✕ Salir pantalla completa
                 </button>
                 <button type="button" id="smw-game-restart-btn" class="smw-btn smw-btn-ghost smw-btn-sm">
                     ↻ Reiniciar

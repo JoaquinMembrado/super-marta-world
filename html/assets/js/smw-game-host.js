@@ -14,7 +14,7 @@
     var celebrationActions = document.getElementById('smw-celebration-actions');
     var restartBtn = document.getElementById('smw-game-restart-btn');
     var fullscreenBtn = document.getElementById('smw-game-fullscreen-btn');
-    var isCssFullscreen = false;
+    var isCssFullscreen = true;
 
     function isInFullscreen() {
         return !!(document.fullscreenElement || document.webkitFullscreenElement || isCssFullscreen);
@@ -55,7 +55,9 @@
         } else if (hostEl.webkitRequestFullscreen) {
             try {
                 hostEl.webkitRequestFullscreen();
-                isCssFullscreen = true;
+                if (!document.webkitFullscreenElement) {
+                    isCssFullscreen = true;
+                }
             } catch (e) {
                 isCssFullscreen = true;
             }
@@ -76,6 +78,7 @@
             exitFullscreenMode();
         }
     });
+    updateFullscreenUi();
 
     var worldSlug = hostEl.getAttribute('data-world-slug') || '';
     var missionSlug = hostEl.getAttribute('data-mission-slug') || '';

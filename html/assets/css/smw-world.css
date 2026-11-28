@@ -344,8 +344,14 @@
 }
 
 /* Consola del minijuego aislado (iframe sandbox) + Pantalla completa móvil/tablet */
-body.smw-fullscreen-active {
+body.smw-fullscreen-active,
+body:has(.smw-game-shell.is-fullscreen) {
     overflow: hidden;
+}
+
+body.smw-fullscreen-active .smw-main,
+body:has(.smw-game-shell.is-fullscreen) .smw-main {
+    z-index: 9999;
 }
 
 .smw-game-shell {
@@ -359,10 +365,12 @@ body.smw-fullscreen-active {
 }
 
 .smw-game-shell.is-fullscreen,
-.smw-game-shell:fullscreen {
+.smw-game-shell:fullscreen,
+.smw-game-shell:-webkit-full-screen {
     position: fixed;
     inset: 0;
     width: 100vw;
+    height: 100vh;
     height: 100dvh;
     max-width: none;
     max-height: none;
