@@ -37,8 +37,8 @@ INSERT INTO `missions` (
 (
     @world_tenerife_id, 'tenerife-aeropuerto', 'TFN-01',
     'Aeropuerto de Tenerife', 'Sur · Llegada',
-    'Salta en paracaídas estilo Pilotwings sobre Tenerife, atraviesa los aros y aterriza en la diana.',
-    '¡Bienvenida a Tenerife! Lánzate en paracaídas sobre la costa sur, atraviesa los aros dorados en el aire, despliega tu paracaídas a tiempo y aterriza sobre la diana para conseguir tu primer sello y abrir el camino hacia el Hotel Hard Rock de Adeje.',
+    'Pilota tu avioneta estilo Pilotwings sobre Tenerife y salta en paracaídas hacia la diana.',
+    '¡Bienvenida a Tenerife! Primero despega y pilota tu avioneta entre aros dorados, nubes y merengues hasta alcanzar la zona de salto; después lánzate en paracaídas sobre la costa sur y aterriza en la diana para conseguir tu primer sello y abrir el camino hacia el Hotel Hard Rock de Adeje.',
     'plane', 'tenerife-airport', 59.50, 81.50, 0, 1, 1, 1, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
 ),
 (
@@ -121,18 +121,19 @@ SET @m_bajamar   := (SELECT `id` FROM `missions` WHERE `slug` = 'tenerife-piscin
 SET @m_buggy     := (SELECT `id` FROM `missions` WHERE `slug` = 'tenerife-buggy-teide' LIMIT 1);
 SET @m_teide     := (SELECT `id` FROM `missions` WHERE `slug` = 'tenerife-pico-teide' LIMIT 1);
 
--- Eliminar las antiguas fases 1 a 4 del Aeropuerto para dejar únicamente la fase de paracaídas Pilotwings
+-- Eliminar las antiguas fases descartadas del Aeropuerto para dejar únicamente las 2 fases Pilotwings (Avioneta + Paracaídas)
 DELETE FROM `mission_phases`
 WHERE `mission_id` = @m_airport
-  AND `phase_code` IN ('checkin-maleta', 'puerta-embarque', 'pista-aterrizaje', 'vuelo-avioneta');
+  AND `phase_code` IN ('checkin-maleta', 'puerta-embarque', 'pista-aterrizaje');
 
--- 3. Fases de cada misión (Misión 1: fase única jugable Pilotwings SNES Mode 7)
+-- 3. Fases de cada misión (Misión 1: 2 fases jugables Pilotwings SNES Mode 7)
 INSERT INTO `mission_phases` (
     `mission_id`, `phase_code`, `name`, `description`, `display_order`,
     `phase_type`, `validation_type`, `config_json`, `fragment_code`, `min_duration_seconds`, `status`
 ) VALUES
--- Misión 1: Aeropuerto de Tenerife (fase única jugable)
-(@m_airport, 'salto-paracaidas', 'Pilotwings · Salto en paracaídas hacia la diana', 'Salta sobre la bahía de Tenerife, atraviesa al menos 2 aros en caída libre, abre el paracaídas a tiempo y aterriza sobre la diana.', 1, 'skill', 'server_challenge', JSON_OBJECT('ring_count', 4, 'min_rings', 2), 'AER-6P9', 6, 'active'),
+-- Misión 1: Aeropuerto de Tenerife (Fase 1: Avioneta · Fase 2: Paracaídas)
+(@m_airport, 'vuelo-avioneta', 'Pilotwings · Vuelo en avioneta sobre Tenerife', 'Despega desde la pista de Tenerife Sur, atraviesa al menos 4 aros dorados entre nubes, recoge insignias de merengue y alcanza la Zona de Salto a 800 m.', 1, 'skill', 'server_challenge', JSON_OBJECT('ring_count', 6, 'min_rings', 4, 'collectible_count', 5, 'time_limit_sec', 65), 'AER-1V4', 8, 'active'),
+(@m_airport, 'salto-paracaidas', 'Pilotwings · Salto en paracaídas hacia la diana', 'Salta desde los 800 m sobre la bahía de Tenerife, atraviesa al menos 2 aros en caída libre, abre el paracaídas a tiempo y aterriza sobre la diana.', 2, 'skill', 'server_challenge', JSON_OBJECT('ring_count', 4, 'min_rings', 2), 'AER-6P9', 6, 'active'),
 
 -- Misiones 2 a 9: Fases planificadas (minijuegos en preparación)
 (@m_hardrock, 'check-in-ritmo', 'Check-in musical en Adeje', 'Completa el registro en recepción siguiendo el compás de bienvenida.', 1, 'sequence', 'server_challenge', NULL, 'HRK-3B1', 3, 'active'),
