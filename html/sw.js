@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'smw-static-v1';
+const CACHE_NAME = 'smw-static-v2';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
@@ -26,6 +26,8 @@ const STATIC_ASSET_REGEX = /\.(?:css|js|svg|png|webp|ico|woff2?)$/i;
 
 function isExcludedPath(pathname) {
     return (
+        pathname === '/merengue' ||
+        pathname.startsWith('/merengue/') ||
         pathname.startsWith('/api/') ||
         pathname === '/api' ||
         pathname.startsWith('/games/sandbox/') ||

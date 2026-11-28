@@ -388,6 +388,8 @@ final class AuthService
             'logged_in_at' => time(),
         ];
 
+        $this->touchLastSeen($userId, true);
+
         $this->userResolved = false;
         $this->resolvedUser = null;
 
@@ -723,6 +725,7 @@ final class AuthService
 
             $_SESSION['_smw_user']['nickname'] = (string) $user['nickname'];
             $_SESSION['_smw_user']['avatar_key'] = (string) $user['avatar_key'];
+            $this->touchLastSeen((int) $user['id']);
             $this->resolvedUser = $user;
             $this->userResolved = true;
             return $user;
@@ -745,10 +748,48 @@ final class AuthService
         $user = $authResult['user'];
         $familyId = (string) $authResult['family_id'];
         $this->hydratePhpSession($user, $familyId);
+        $this->touchLastSeen((int) $user['id']);
 
         $this->resolvedUser = $user;
         $this->userResolved = true;
         return $user;
+    }
+
+    /**
+     * Actualiza `users.last_seen_at` en UTC con throttling en sesión (máx. 1 escritura cada 120 s por usuario).
+     * Degradación controlada si la migración 007 aún no se ha aplicado en BD.
+     */
+    public function touchLastSeen(int $userId, bool $force = false): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+
+        $now = time();
+        $throttleSeconds = 120;
+
+        if (!$force && session_status() === PHP_SESSION_ACTIVE) {
+            $lastTouch = (int) ($_SESSION['_smw_last_seen_touch'][$userId] ?? 0);
+            if ($lastTouch > 0 && ($now - $lastTouch) < $throttleSeconds) {
+                return;
+            }
+        }
+
+        try {
+            $stmt = $this->database->getConnection()->prepare(
+                'UPDATE users SET last_seen_at = UTC_TIMESTAMP() WHERE id = :id'
+            );
+            $stmt->execute(['id' => $userId]);
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                if (!isset($_SESSION['_smw_last_seen_touch']) || !is_array($_SESSION['_smw_last_seen_touch'])) {
+                    $_SESSION['_smw_last_seen_touch'] = [];
+                }
+                $_SESSION['_smw_last_seen_touch'][$userId] = $now;
+            }
+        } catch (\PDOException) {
+            // Si aún no se ha ejecutado la migración 007, no interrumpir la sesión del jugador.
+        }
     }
 
     /**
@@ -779,6 +820,7 @@ final class AuthService
 
         $user = $result['user'];
         $this->hydratePhpSession($user, (string) $result['family_id']);
+        $this->touchLastSeen((int) $user['id'], true);
         $this->resolvedUser = $user;
         $this->userResolved = true;
 

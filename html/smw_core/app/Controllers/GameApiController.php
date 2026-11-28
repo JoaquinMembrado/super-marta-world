@@ -37,6 +37,7 @@ final class GameApiController
                     'POST /api/v1/auth/refresh',
                     'GET /api/v1/worlds/{worldSlug}',
                     'POST /api/v1/game-sessions/start',
+                    'POST /api/v1/game-sessions/heartbeat',
                     'POST /api/v1/game-sessions/submit',
                 ],
             ],
@@ -99,6 +100,44 @@ final class GameApiController
                 (int) ($res['status'] ?? 400),
                 (string) ($res['code'] ?? 'START_FAILED'),
                 (string) ($res['message'] ?? 'No se ha podido iniciar la sesión de juego.')
+            );
+        }
+
+        return Response::json([
+            'success' => true,
+            'data' => $res['data'],
+            'error' => null,
+        ], 200);
+    }
+
+    public function heartbeatSession(Request $request): Response
+    {
+        $user = $this->auth->currentUser();
+        if ($user === null) {
+            return $this->jsonError(401, 'UNAUTHENTICATED', 'Tu sesión ha caducado. Inicia sesión de nuevo.');
+        }
+
+        $payload = $request->json();
+        if (!$this->verifyCsrf($request, $payload)) {
+            return $this->jsonError(419, 'CSRF_INVALID', 'Token de seguridad CSRF caducado. Recarga la página.');
+        }
+
+        $userId = (int) $user['id'];
+        $rl = $this->rateLimiter->checkAndHit('game_session_heartbeat', 'user:' . $userId);
+        if (!$rl['allowed']) {
+            return $this->jsonError(429, 'RATE_LIMITED', "Demasiados latidos consecutivos. Espera {$rl['retry_after']} segundos.");
+        }
+
+        $sessionToken = is_string($payload['session_token'] ?? null) ? (string) $payload['session_token'] : '';
+        $rawDelta = $payload['delta_seconds'] ?? 0;
+        $deltaSeconds = is_numeric($rawDelta) ? (int) round((float) $rawDelta) : 0;
+
+        $res = $this->gameSessions->recordHeartbeat($userId, $sessionToken, $deltaSeconds, $request->ip());
+        if (!$res['ok']) {
+            return $this->jsonError(
+                (int) ($res['status'] ?? 400),
+                (string) ($res['code'] ?? 'HEARTBEAT_FAILED'),
+                (string) ($res['message'] ?? 'No se ha podido registrar la actividad de la sesión.')
             );
         }
 

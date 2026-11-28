@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+use SMW\Controllers\AdminAuthController;
+use SMW\Controllers\AdminUsersController;
 use SMW\Controllers\AuthController;
 use SMW\Controllers\FriendshipController;
 use SMW\Controllers\GameApiController;
@@ -9,7 +11,6 @@ use SMW\Controllers\HealthController;
 use SMW\Controllers\HomeController;
 use SMW\Controllers\InvitationController;
 use SMW\Controllers\NotificationController;
-use SMW\Controllers\PlaceholderController;
 use SMW\Controllers\ProfileController;
 use SMW\Controllers\WorldController;
 use SMW\Core\Config;
@@ -25,6 +26,8 @@ use SMW\Security\Csrf;
 use SMW\Security\PasswordHasher;
 use SMW\Security\SecurityHeaders;
 use SMW\Security\SessionManager;
+use SMW\Services\AdminAnalyticsService;
+use SMW\Services\AdminAuthService;
 use SMW\Services\AuditLogger;
 use SMW\Services\AuthService;
 use SMW\Services\GameChallengeRegistry;
@@ -91,7 +94,6 @@ $database = new Database($config, $logger);
 $view = new View((string) $config->get('paths.views', $projectRoot . '/views'), $config);
 
 $healthController = new HealthController($config, $database);
-$placeholderController = new PlaceholderController();
 
 $passwordHasher = new PasswordHasher();
 $playerIdGenerator = new PlayerIdGenerator();
@@ -108,6 +110,8 @@ $socialService = new SocialService($database, $profileService, $notificationServ
 $worldService = new WorldService($database, $config);
 $challengeRegistry = new GameChallengeRegistry();
 $gameSessionService = new GameSessionService($database, $worldService, $challengeRegistry, $notificationService, $auditLogger);
+$adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $sessionManager, $auditLogger);
+$adminAnalyticsService = new AdminAnalyticsService($database, $config, $profileService, $worldService);
 
 $homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
 $authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter);
@@ -118,6 +122,8 @@ $notificationController = new NotificationController($config, $view, $csrf, $aut
 $worldController = new WorldController($config, $view, $csrf, $authService, $worldService, $notificationService);
 $gameSandboxController = new GameSandboxController($config, $authService);
 $gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
+$adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager);
+$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger);
 
 $router = new Router();
 
@@ -181,15 +187,71 @@ $router->get('/api/v1/estado', static fn (): Response => $gameApiController->sta
 $router->post('/api/v1/auth/refresh', static fn (Request $req): Response => $authController->refreshToken($req));
 $router->get('/api/v1/worlds/{worldSlug}', static fn (Request $req, array $params): Response => $gameApiController->worldProgress($params));
 $router->post('/api/v1/game-sessions/start', static fn (Request $req): Response => $gameApiController->startSession($req));
+$router->post('/api/v1/game-sessions/heartbeat', static fn (Request $req): Response => $gameApiController->heartbeatSession($req));
 $router->post('/api/v1/game-sessions/submit', static fn (Request $req): Response => $gameApiController->submitSession($req));
 
-// Rutas reservadas para fases posteriores
-$router->get('/merengue', static fn (Request $req, array $params): Response => $placeholderController->adminNotReady($req, $params));
+// Panel de Administración (/merengue): autenticación aislada, analítica de usuarios y grafos
+$router->get('/merengue', static fn (Request $req): Response => $adminUsersController->index($req));
+$router->get('/merengue/setup', static fn (Request $req): Response => $adminAuthController->showSetup($req));
+$router->post('/merengue/setup', static fn (Request $req): Response => $adminAuthController->setup($req));
+$router->get('/merengue/login', static fn (Request $req): Response => $adminAuthController->showLogin($req));
+$router->post('/merengue/login', static fn (Request $req): Response => $adminAuthController->login($req));
+$router->post('/merengue/logout', static fn (Request $req): Response => $adminAuthController->logout($req));
+$router->get('/merengue/users', static fn (Request $req): Response => $adminUsersController->index($req));
+$router->get('/merengue/users/{id}', static fn (Request $req, array $params): Response => $adminUsersController->show($req, $params));
+$router->get('/merengue/api/users/{id}/invitation-graph', static fn (Request $req, array $params): Response => $adminUsersController->invitationGraph($req, $params));
+$router->get('/merengue/api/users/{id}/friendship-graph', static fn (Request $req, array $params): Response => $adminUsersController->friendshipGraph($req, $params));
 
-$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $csrf, $notificationService): Response {
+$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $adminAuthService, $csrf, $notificationService): Response {
     $headers = $statusCode === 405 && $allowedMethods !== []
         ? ['Allow' => implode(', ', $allowedMethods)]
         : [];
+
+    if ($path === '/merengue' || str_starts_with($path, '/merengue/')) {
+        $adminHeaders = array_merge($headers, [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+            'Pragma' => 'no-cache',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
+
+        if (str_starts_with($path, '/merengue/api/')) {
+            if ($adminAuthService->currentAdmin() === null) {
+                return Response::json([
+                    'success' => false,
+                    'data' => null,
+                    'error' => [
+                        'code' => 'UNAUTHENTICATED',
+                        'message' => 'Acceso administrativo requerido.',
+                    ],
+                ], 401, $adminHeaders);
+            }
+            return Response::json([
+                'success' => false,
+                'data' => null,
+                'error' => [
+                    'code' => $statusCode === 405 ? 'METHOD_NOT_ALLOWED' : 'NOT_FOUND',
+                    'message' => $statusCode === 405 ? 'Método HTTP no permitido.' : 'Endpoint administrativo no encontrado.',
+                ],
+            ], $statusCode, $adminHeaders);
+        }
+
+        $adminTitle = $statusCode === 405 ? 'Método no permitido' : 'Página no encontrada (404)';
+        $adminHtml = $view->render('admin/error', [
+            'pageTitle' => $adminTitle . ' — Merengue Admin',
+            'statusCode' => $statusCode,
+            'title' => $adminTitle,
+            'message' => $statusCode === 405
+                ? 'Este método HTTP no está habilitado para la ruta solicitada.'
+                : 'La ruta administrativa solicitada no existe.',
+            'showLoginLink' => $adminAuthService->currentAdmin() === null,
+            'currentAdmin' => $adminAuthService->currentAdmin(),
+            'csrfField' => $csrf->field(),
+            'activeNav' => '',
+            'loadGraphs' => false,
+        ], 'layouts/admin');
+
+        return Response::html($adminHtml, $statusCode, $adminHeaders);
+    }
 
     $title = $statusCode === 405 ? 'Método no permitido' : 'Mapa sin explorar (404)';
     $message = $statusCode === 405

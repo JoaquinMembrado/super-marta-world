@@ -1,0 +1,475 @@
+<?php
+declare(strict_types=1);
+/** @var array<string, mixed> $detail */
+
+$e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+$u = $detail['user'];
+$pt = $detail['playtime'];
+$prog = $detail['progress'];
+$soc = $detail['social'];
+$breadcrumb = is_array($detail['invitation_breadcrumb'] ?? null) ? $detail['invitation_breadcrumb'] : [];
+$uid = (int) $u['id'];
+
+$statusBadge = match ((string) $u['account_status']) {
+    'active' => ['label' => 'Activo', 'class' => 'adm-badge-success'],
+    'pending_verification' => ['label' => 'Pendiente verificación', 'class' => 'adm-badge-warning'],
+    'suspended' => ['label' => 'Suspendido', 'class' => 'adm-badge-danger'],
+    default => ['label' => (string) $u['account_status'], 'class' => 'adm-badge-neutral'],
+};
+
+$missionStateMeta = static fn (string $st): array => match ($st) {
+    'completed' => ['label' => 'Completada', 'class' => 'adm-badge-success'],
+    'in_progress' => ['label' => 'En curso', 'class' => 'adm-badge-info'],
+    'available' => ['label' => 'Disponible', 'class' => 'adm-badge-warning'],
+    default => ['label' => 'Bloqueada', 'class' => 'adm-badge-neutral'],
+};
+?>
+<div class="adm-back-row">
+    <a href="/merengue/users" class="adm-btn adm-btn-ghost adm-btn-sm">← Volver al listado de usuarios</a>
+    <span class="adm-muted">ID interno #<?= $uid ?> · Zona horaria: Europe/Madrid</span>
+</div>
+
+<section class="adm-card adm-hero-card">
+    <div class="adm-hero-main">
+        <img src="<?= $e($u['avatar_url']) ?>" alt="" width="64" height="64" class="adm-avatar adm-avatar--lg">
+        <div>
+            <div class="adm-hero-title-row">
+                <h1 class="adm-h1"><?= $e($u['nickname']) ?></h1>
+                <span class="adm-badge <?= $e($statusBadge['class']) ?>"><?= $e($statusBadge['label']) ?></span>
+                <?php if ($u['inviter'] === null): ?>
+                    <span class="adm-badge adm-badge-gold">★ Cuenta fundadora / Raíz</span>
+                <?php endif; ?>
+            </div>
+            <div class="adm-hero-meta">
+                <code><?= $e($u['player_id']) ?></code>
+                <span>·</span>
+                <span><?= $e($u['email']) ?></span>
+                <?php if ($u['age'] !== null): ?>
+                    <span>·</span>
+                    <span><?= (int) $u['age'] ?> años (dato privado)</span>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="adm-hero-stats">
+        <div class="adm-mini-stat">
+            <span>Última conexión</span>
+            <strong><?= $e($u['last_seen_relative']) ?></strong>
+            <small><?= $e($u['last_seen_at_formatted']) ?></small>
+        </div>
+        <div class="adm-mini-stat">
+            <span>Horas de juego</span>
+            <strong><?= $e($pt['total_formatted']) ?></strong>
+            <small>7 días: <?= $e($pt['last_7d_formatted']) ?></small>
+        </div>
+        <div class="adm-mini-stat">
+            <span>Progreso global</span>
+            <strong><?= number_format((float) $prog['percent'], 1, ',', '.') ?>%</strong>
+            <small><?= (int) $prog['completed_missions'] ?>/<?= (int) $prog['total_missions'] ?> misiones · <?= (int) $prog['completed_phases'] ?>/<?= (int) $prog['total_phases'] ?> fases</small>
+        </div>
+        <div class="adm-mini-stat">
+            <span>Red social</span>
+            <strong><?= (int) $soc['friends_count'] ?> amigos</strong>
+            <small><?= (int) $soc['invited_count'] ?> invitados · <?= (int) $soc['blocks_count'] ?> bloqueos</small>
+        </div>
+    </div>
+</section>
+
+<nav class="adm-tabs" role="tablist" aria-label="Secciones de la ficha del jugador" data-admin-tabs>
+    <button type="button" class="adm-tab is-active" role="tab" aria-selected="true" aria-controls="tab-overview" data-tab-target="tab-overview">
+        Resumen y actividad
+    </button>
+    <button type="button" class="adm-tab" role="tab" aria-selected="false" aria-controls="tab-progress" data-tab-target="tab-progress">
+        Nivel de avance (<?= (int) $prog['completed_phases'] ?>/<?= (int) $prog['total_phases'] ?>)
+    </button>
+    <button type="button" class="adm-tab" role="tab" aria-selected="false" aria-controls="tab-invitations" data-tab-target="tab-invitations">
+        🌳 Grafo de invitaciones
+    </button>
+    <button type="button" class="adm-tab" role="tab" aria-selected="false" aria-controls="tab-friendships" data-tab-target="tab-friendships">
+        🕸 Grafo de amistades (<?= (int) $soc['friends_count'] ?>)
+    </button>
+</nav>
+
+<!-- TAB 1: RESUMEN Y ACTIVIDAD -->
+<section id="tab-overview" class="adm-tab-panel is-active" role="tabpanel" data-tab-panel="tab-overview">
+    <div class="adm-detail-grid">
+        <article class="adm-card">
+            <h2 class="adm-h2">Datos de la cuenta y acceso</h2>
+            <dl class="adm-dl">
+                <dt>Fecha de registro</dt>
+                <dd><?= $e($u['created_at_formatted']) ?></dd>
+
+                <dt>Verificación de correo</dt>
+                <dd><?= $e($u['email_verified_at_formatted']) ?></dd>
+
+                <dt>Última conexión real (<code>last_seen_at</code>)</dt>
+                <dd>
+                    <strong><?= $e($u['last_seen_at_formatted']) ?></strong>
+                    <span class="adm-muted"> (<?= $e($u['last_seen_relative']) ?>)</span>
+                </dd>
+
+                <dt>Último login con contraseña (<code>last_login_at</code>)</dt>
+                <dd>
+                    <?= $e($u['last_login_at_formatted']) ?>
+                    <?php if ($u['last_login_at_formatted'] !== '—'): ?>
+                        <span class="adm-muted"> (<?= $e($u['last_login_relative']) ?>)</span>
+                    <?php endif; ?>
+                </dd>
+
+                <dt>Invitador directo</dt>
+                <dd>
+                    <?php if (is_array($u['inviter'] ?? null)): ?>
+                        <a href="/merengue/users/<?= (int) $u['inviter']['id'] ?>" class="adm-inline-link">
+                            <?= $e($u['inviter']['nickname']) ?>
+                        </a>
+                        <code><?= $e($u['inviter']['player_id']) ?></code>
+                    <?php else: ?>
+                        <span class="adm-badge adm-badge-gold">★ Cuenta fundadora / Raíz</span>
+                    <?php endif; ?>
+                </dd>
+
+                <dt>Código de invitación utilizado</dt>
+                <dd>
+                    <?php if (is_array($u['invitation_used'] ?? null)): ?>
+                        <code><?= $e($u['invitation_used']['code_display']) ?></code>
+                        <span class="adm-muted">· usado el <?= $e($u['invitation_used']['used_at_formatted']) ?></span>
+                    <?php else: ?>
+                        <span class="adm-muted">Sin código (alta fundadora)</span>
+                    <?php endif; ?>
+                </dd>
+            </dl>
+        </article>
+
+        <article class="adm-card">
+            <h2 class="adm-h2">Resumen de tiempo de juego</h2>
+            <div class="adm-playtime-kpis">
+                <div class="adm-play-box">
+                    <span>Total histórico</span>
+                    <strong><?= $e($pt['total_formatted']) ?></strong>
+                </div>
+                <div class="adm-play-box">
+                    <span>Últimos 7 días</span>
+                    <strong><?= $e($pt['last_7d_formatted']) ?></strong>
+                </div>
+                <div class="adm-play-box">
+                    <span>Últimos 30 días</span>
+                    <strong><?= $e($pt['last_30d_formatted']) ?></strong>
+                </div>
+                <div class="adm-play-box">
+                    <span>Partidas</span>
+                    <strong><?= (int) $pt['sessions_completed'] ?> / <?= (int) $pt['sessions_total'] ?></strong>
+                    <small>Media: <?= $e($pt['avg_session_formatted']) ?></small>
+                </div>
+            </div>
+
+            <h3 class="adm-h3 adm-mt-md">Actividad diaria (últimos 14 días)</h3>
+            <?php
+            $daily = is_array($pt['daily_14d'] ?? null) ? $pt['daily_14d'] : [];
+            $maxSec = max(60, (int) ($pt['daily_14d_max_seconds'] ?? 0));
+            $svgW = 560;
+            $svgH = 156;
+            $chartTop = 16;
+            $chartBottom = 118;
+            $chartHeight = $chartBottom - $chartTop;
+            $barGap = 6;
+            $colCount = max(1, count($daily));
+            $barW = (int) floor(($svgW - 24 - ($barGap * ($colCount - 1))) / $colCount);
+            ?>
+            <div class="adm-chart-wrap">
+                <svg class="adm-daily-svg" viewBox="0 0 <?= $svgW ?> <?= $svgH ?>" role="img" aria-label="Gráfico de actividad diaria de los últimos 14 días">
+                    <line x1="12" y1="<?= $chartBottom ?>" x2="<?= $svgW - 12 ?>" y2="<?= $chartBottom ?>" stroke="#cbd5e1" stroke-width="1"></line>
+                    <line x1="12" y1="<?= $chartTop + (int) ($chartHeight / 2) ?>" x2="<?= $svgW - 12 ?>" y2="<?= $chartTop + (int) ($chartHeight / 2) ?>" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 3"></line>
+                    <?php foreach ($daily as $idx => $day): ?>
+                        <?php
+                        $sec = (int) $day['active_seconds'];
+                        $h = $sec > 0 ? max(4, (int) round(($sec / $maxSec) * $chartHeight)) : 2;
+                        $x = 12 + ($idx * ($barW + $barGap));
+                        $y = $chartBottom - $h;
+                        $fill = $sec > 0 ? '#4f46e5' : '#e2e8f0';
+                        ?>
+                        <g>
+                            <rect x="<?= $x ?>" y="<?= $y ?>" width="<?= $barW ?>" height="<?= $h ?>" rx="4" fill="<?= $fill ?>">
+                                <title><?= $e($day['weekday'] . ' ' . $day['label'] . ': ' . $day['formatted'] . ' (' . $day['sessions_count'] . ' sesiones)') ?></title>
+                            </rect>
+                            <text x="<?= $x + (int) ($barW / 2) ?>" y="<?= $chartBottom + 15 ?>" text-anchor="middle" class="adm-svg-axis-label">
+                                <?= $e($day['label']) ?>
+                            </text>
+                            <text x="<?= $x + (int) ($barW / 2) ?>" y="<?= $chartBottom + 29 ?>" text-anchor="middle" class="adm-svg-axis-sub">
+                                <?= $e($day['weekday']) ?>
+                            </text>
+                        </g>
+                    <?php endforeach; ?>
+                </svg>
+            </div>
+        </article>
+    </div>
+
+    <article class="adm-card adm-mt-md">
+        <h2 class="adm-h2">Desglose de tiempo por misión y minijuego</h2>
+        <?php if (empty($pt['by_mission_phase'])): ?>
+            <p class="adm-muted">Este jugador todavía no ha iniciado sesiones de minijuego.</p>
+        <?php else: ?>
+            <div class="adm-table-wrap">
+                <table class="adm-table adm-table--compact">
+                    <thead>
+                        <tr>
+                            <th>Misión</th>
+                            <th>Fase / Minijuego</th>
+                            <th>Tiempo activo</th>
+                            <th>Sesiones iniciadas</th>
+                            <th>Completadas</th>
+                            <th>Última partida</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($pt['by_mission_phase'] as $row): ?>
+                            <tr>
+                                <td data-label="Misión">
+                                    <strong><?= $e($row['mission_name']) ?></strong>
+                                    <span class="adm-muted"> (<?= $e($row['mission_code']) ?>)</span>
+                                </td>
+                                <td data-label="Fase">
+                                    <?= $e($row['phase_name']) ?>
+                                    <code><?= $e($row['phase_code']) ?></code>
+                                </td>
+                                <td data-label="Tiempo activo"><strong><?= $e($row['formatted']) ?></strong></td>
+                                <td data-label="Iniciadas"><?= (int) $row['sessions_count'] ?></td>
+                                <td data-label="Completadas"><?= (int) $row['completed_count'] ?></td>
+                                <td data-label="Última partida"><?= $e($row['last_played_formatted']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </article>
+</section>
+
+<!-- TAB 2: NIVEL DE AVANCE DETALLADO -->
+<section id="tab-progress" class="adm-tab-panel" role="tabpanel" hidden data-tab-panel="tab-progress">
+    <?php foreach ($prog['worlds'] as $wData): ?>
+        <?php
+        $world = $wData['world'];
+        $wStats = $wData['stats'];
+        $wPct = (int) ($wStats['progress_percent'] ?? 0);
+        ?>
+        <article class="adm-card adm-mb-md">
+            <div class="adm-world-head">
+                <div>
+                    <h2 class="adm-h2"><?= $e($world['name']) ?></h2>
+                    <p class="adm-muted"><?= $e($world['subtitle'] ?? $world['description'] ?? '') ?></p>
+                </div>
+                <div class="adm-world-summary">
+                    <strong><?= (int) $wStats['completed_missions'] ?>/<?= (int) $wStats['total_missions'] ?> misiones</strong>
+                    <span>· <?= (int) $wStats['completed_phases'] ?>/<?= (int) $wStats['total_phases'] ?> fases</span>
+                    <span>· <?= (int) $wStats['rewards_earned'] ?>/<?= (int) $wStats['rewards_total'] ?> sellos</span>
+                    <div class="adm-progress-track adm-mt-xs">
+                        <div class="adm-progress-fill" style="width: <?= $wPct ?>%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="adm-missions-list">
+                <?php foreach ($wData['missions'] as $m): ?>
+                    <?php $mState = $missionStateMeta((string) $m['state']); ?>
+                    <div class="adm-mission-item">
+                        <div class="adm-mission-top">
+                            <div>
+                                <span class="adm-mission-code"><?= $e($m['code']) ?></span>
+                                <strong><?= $e($m['name']) ?></strong>
+                                <?php if (!empty($m['zone_label'])): ?>
+                                    <span class="adm-muted">· <?= $e($m['zone_label']) ?></span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="adm-mission-badges">
+                                <span class="adm-badge <?= $e($mState['class']) ?>"><?= $e($mState['label']) ?></span>
+                                <span class="adm-mini-badge"><?= (int) $m['completed_phases'] ?>/<?= (int) $m['total_phases'] ?> fases</span>
+                                <span class="adm-mini-badge"><?= (int) ($m['attempts_count'] ?? 0) ?> intentos</span>
+                                <?php if ($m['best_score'] !== null): ?>
+                                    <span class="adm-mini-badge adm-mini-badge--ok">Mejor: <?= (int) $m['best_score'] ?> pts</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <?php if (!empty($m['phases'])): ?>
+                            <div class="adm-phases-grid">
+                                <?php foreach ($m['phases'] as $ph): ?>
+                                    <?php $pState = $missionStateMeta((string) $ph['state']); ?>
+                                    <div class="adm-phase-chip">
+                                        <div class="adm-phase-chip-top">
+                                            <span><?= $e($ph['name']) ?></span>
+                                            <span class="adm-badge <?= $e($pState['class']) ?>"><?= $e($pState['label']) ?></span>
+                                        </div>
+                                        <div class="adm-phase-chip-meta">
+                                            <?php if ($ph['score'] !== null): ?>
+                                                <span>Puntos: <strong><?= (int) $ph['score'] ?></strong></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($ph['fragment_obtained'])): ?>
+                                                <span>Fragmento: <code><?= $e($ph['fragment_obtained']) ?></code></span>
+                                            <?php endif; ?>
+                                            <?php if (($ph['completed_at_formatted'] ?? '—') !== '—'): ?>
+                                                <span>Superada: <?= $e($ph['completed_at_formatted']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </article>
+    <?php endforeach; ?>
+
+    <article class="adm-card">
+        <h2 class="adm-h2">Sellos y recompensas obtenidas (<?= count($prog['earned_rewards']) ?>)</h2>
+        <?php if (empty($prog['earned_rewards'])): ?>
+            <p class="adm-muted">Todavía no ha obtenido ningún sello o recompensa.</p>
+        <?php else: ?>
+            <div class="adm-rewards-grid">
+                <?php foreach ($prog['earned_rewards'] as $rw): ?>
+                    <div class="adm-reward-item">
+                        <span class="adm-badge adm-badge-gold">🏅 <?= $e($rw['reward_type']) ?></span>
+                        <strong><?= $e($rw['title']) ?></strong>
+                        <p class="adm-muted"><?= $e($rw['mission_name']) ?></p>
+                        <small class="adm-muted">Obtenido: <?= $e($rw['obtained_at_formatted']) ?></small>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </article>
+</section>
+
+<!-- TAB 3: GRAFO 1 — ORIGEN Y LINAJE DE INVITACIÓN -->
+<section id="tab-invitations" class="adm-tab-panel" role="tabpanel" hidden data-tab-panel="tab-invitations">
+    <article class="adm-card adm-graph-card"
+             data-graph-widget="invitations"
+             data-user-id="<?= $uid ?>"
+             data-endpoint="/merengue/api/users/<?= $uid ?>/invitation-graph">
+        <div class="adm-graph-head">
+            <div>
+                <h2 class="adm-h2">Grafo de origen y linaje de invitaciones</h2>
+                <p class="adm-muted">Traza la cadena exacta de invitación hasta la cuenta raíz fundadora y los jugadores invitados.</p>
+            </div>
+            <div class="adm-graph-controls">
+                <div class="adm-segmented" role="group" aria-label="Modo del árbol de invitaciones">
+                    <button type="button" class="adm-seg-btn is-active" data-graph-mode="lineage">Linaje del usuario</button>
+                    <button type="button" class="adm-seg-btn" data-graph-mode="global">Árbol global</button>
+                </div>
+                <div class="adm-zoom-group" role="group" aria-label="Controles de visualización">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="zoom-in" title="Acercar">+</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="zoom-out" title="Alejar">−</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="fit" title="Ajustar a pantalla">Ajustar</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="fullscreen" title="Ampliar a pantalla completa">⛶ Ampliar</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="adm-breadcrumb-bar" aria-label="Cadena textual de origen de invitación" data-graph-breadcrumb>
+            <span class="adm-breadcrumb-label">Origen:</span>
+            <?php if ($breadcrumb === []): ?>
+                <span class="adm-muted">Sin datos de origen</span>
+            <?php else: ?>
+                <?php foreach ($breadcrumb as $idx => $step): ?>
+                    <?php if ($idx > 0): ?>
+                        <span class="adm-breadcrumb-sep" aria-hidden="true">→</span>
+                    <?php endif; ?>
+                    <a href="<?= $e($step['detail_url']) ?>"
+                       class="adm-breadcrumb-item<?= !empty($step['is_focus']) ? ' is-focus' : '' ?><?= !empty($step['is_root']) ? ' is-root' : '' ?>">
+                        <?php if (!empty($step['is_root'])): ?>★ <?php endif; ?>
+                        <strong><?= $e($step['nickname']) ?></strong>
+                        <?php if (!empty($step['is_root'])): ?>
+                            <span>(Raíz)</span>
+                        <?php elseif (!empty($step['code_display'])): ?>
+                            <code><?= $e($step['code_display']) ?></code>
+                        <?php endif; ?>
+                    </a>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </div>
+
+        <div class="adm-graph-workspace">
+            <div class="adm-graph-stage" data-graph-stage>
+                <div class="adm-graph-status" data-graph-status>Cargando grafo de invitaciones…</div>
+                <div class="adm-graph-tooltip" data-graph-tooltip hidden></div>
+            </div>
+            <aside class="adm-graph-inspector" data-graph-inspector aria-label="Inspector del nodo seleccionado">
+                <h3>Inspector de nodo</h3>
+                <p class="adm-muted">Pulsa sobre cualquier jugador del árbol para inspeccionar su actividad o centrar el grafo.</p>
+            </aside>
+        </div>
+
+        <div class="adm-graph-legend" aria-label="Leyenda del grafo de invitaciones">
+            <span><i class="adm-dot adm-dot--focus"></i> Usuario seleccionado</span>
+            <span><i class="adm-dot adm-dot--origin"></i> Camino de origen (ancestros)</span>
+            <span><i class="adm-dot adm-dot--root"></i> ★ Cuenta raíz fundadora</span>
+            <span><i class="adm-dot adm-dot--descendant"></i> Descendientes invitados</span>
+            <span><i class="adm-dot adm-dot--status-active"></i> Activo</span>
+            <span><i class="adm-dot adm-dot--status-pending"></i> Pendiente</span>
+            <span><i class="adm-dot adm-dot--status-suspended"></i> Suspendido</span>
+        </div>
+    </article>
+</section>
+
+<!-- TAB 4: GRAFO 2 — RELACIONES DE AMISTAD -->
+<section id="tab-friendships" class="adm-tab-panel" role="tabpanel" hidden data-tab-panel="tab-friendships">
+    <article class="adm-card adm-graph-card"
+             data-graph-widget="friendships"
+             data-user-id="<?= $uid ?>"
+             data-endpoint="/merengue/api/users/<?= $uid ?>/friendship-graph">
+        <div class="adm-graph-head">
+            <div>
+                <h2 class="adm-h2">Grafo de relaciones de amistad</h2>
+                <p class="adm-muted">Red social del jugador, conexiones entre amigos, solicitudes pendientes y supervisión de bloqueos.</p>
+            </div>
+            <div class="adm-graph-controls">
+                <div class="adm-segmented" role="group" aria-label="Profundidad de red social">
+                    <button type="button" class="adm-seg-btn is-active" data-graph-depth="1">1 salto</button>
+                    <button type="button" class="adm-seg-btn" data-graph-depth="2">2 saltos</button>
+                    <button type="button" class="adm-seg-btn" data-graph-depth="all">Red completa</button>
+                </div>
+                <div class="adm-zoom-group" role="group" aria-label="Controles de visualización">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="zoom-in" title="Acercar">+</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="zoom-out" title="Alejar">−</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="fit" title="Ajustar a pantalla">Ajustar</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-graph-action="fullscreen" title="Ampliar a pantalla completa">⛶ Ampliar</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="adm-graph-filters">
+            <label class="adm-check">
+                <input type="checkbox" data-graph-filter="include_pending">
+                <span>Mostrar solicitudes pendientes</span>
+            </label>
+            <label class="adm-check">
+                <input type="checkbox" data-graph-filter="include_blocks">
+                <span>Mostrar bloqueos activos</span>
+            </label>
+            <span class="adm-graph-stats-pill" data-graph-stats></span>
+        </div>
+
+        <div class="adm-graph-workspace">
+            <div class="adm-graph-stage" data-graph-stage>
+                <div class="adm-graph-status" data-graph-status>Cargando red de amistades…</div>
+                <div class="adm-graph-tooltip" data-graph-tooltip hidden></div>
+            </div>
+            <aside class="adm-graph-inspector" data-graph-inspector aria-label="Inspector del nodo seleccionado">
+                <h3>Inspector de nodo</h3>
+                <p class="adm-muted">Pulsa o arrastra cualquier nodo para explorar la red de amistades.</p>
+            </aside>
+        </div>
+
+        <div class="adm-graph-legend" aria-label="Leyenda del grafo de amistades">
+            <span><i class="adm-dot adm-dot--focus"></i> Usuario foco (centro)</span>
+            <span><i class="adm-dot adm-dot--hop1"></i> Amigo directo (1 salto)</span>
+            <span><i class="adm-dot adm-dot--hop2"></i> 2.º salto / red</span>
+            <span><i class="adm-line adm-line--friend"></i> Amistad activa</span>
+            <span><i class="adm-line adm-line--invite"></i> También vinculados por invitación</span>
+            <span><i class="adm-line adm-line--pending"></i> Solicitud pendiente</span>
+            <span><i class="adm-line adm-line--block"></i> Bloqueo activo</span>
+        </div>
+    </article>
+</section>

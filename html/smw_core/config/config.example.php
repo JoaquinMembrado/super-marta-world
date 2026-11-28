@@ -79,6 +79,8 @@ return [
 
     'rate_limits' => [
         'login' => ['max_hits' => 5, 'window_seconds' => 900, 'block_seconds' => 900],
+        'admin_login' => ['max_hits' => 5, 'window_seconds' => 900, 'block_seconds' => 900],
+        'admin_setup' => ['max_hits' => 5, 'window_seconds' => 3600, 'block_seconds' => 1800],
         'register' => ['max_hits' => 6, 'window_seconds' => 3600, 'block_seconds' => 1800],
         'verify_resend' => ['max_hits' => 3, 'window_seconds' => 1800, 'block_seconds' => 1800],
         'verify_resend_cooldown' => ['max_hits' => 1, 'window_seconds' => 120, 'block_seconds' => 120],
@@ -88,8 +90,19 @@ return [
         'invitation_create' => ['max_hits' => 10, 'window_seconds' => 3600, 'block_seconds' => 900],
         'friendship_request' => ['max_hits' => 15, 'window_seconds' => 3600, 'block_seconds' => 900],
         'game_session_start' => ['max_hits' => 40, 'window_seconds' => 600, 'block_seconds' => 300],
+        'game_session_heartbeat' => ['max_hits' => 120, 'window_seconds' => 600, 'block_seconds' => 120],
         'game_session_submit' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
         'auth_refresh' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
+    ],
+
+    'admin' => [
+        // Secreto aleatorio largo para habilitar /merengue/setup SOLO cuando la tabla `admins` está vacía.
+        // Déjalo vacío ('') una vez creado el primer administrador (también se cierra automáticamente en BD).
+        'bootstrap_token' => '',
+        // Opcional: restringe el correo autorizado en /merengue/setup (vacío = permite cualquier correo válido con el token).
+        'bootstrap_email' => '',
+        // Tiempo máximo de inactividad de la sesión de administrador en segundos (7200 = 2 horas).
+        'session_idle_timeout' => 7200,
     ],
 
     'security' => [

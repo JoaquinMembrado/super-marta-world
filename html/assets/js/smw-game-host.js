@@ -218,6 +218,117 @@
     var processedEvents = Object.create(null);
     var isSubmitting = false;
 
+    // Telemetría de tiempo activo de juego (heartbeat cada 30 s solo en primer plano)
+    var HEARTBEAT_INTERVAL_MS = 30000;
+    var heartbeatTimerId = null;
+    var heartbeatVisibleSinceMs = null;
+    var heartbeatPendingMs = 0;
+    var heartbeatInFlight = false;
+
+    function accumulateVisiblePlaytime(nowMs) {
+        if (heartbeatVisibleSinceMs !== null && nowMs > heartbeatVisibleSinceMs) {
+            heartbeatPendingMs += (nowMs - heartbeatVisibleSinceMs);
+            heartbeatVisibleSinceMs = nowMs;
+        }
+    }
+
+    function sendPlaytimeHeartbeat(useKeepalive) {
+        if (!activeSession || !activeSession.session_token) {
+            return;
+        }
+        var nowMs = Date.now();
+        accumulateVisiblePlaytime(nowMs);
+        var deltaSeconds = Math.floor(heartbeatPendingMs / 1000);
+        if (deltaSeconds <= 0) {
+            return;
+        }
+        if (heartbeatInFlight && !useKeepalive) {
+            return;
+        }
+
+        var tokenToSend = activeSession.session_token;
+        heartbeatPendingMs -= (deltaSeconds * 1000);
+        if (heartbeatPendingMs < 0) {
+            heartbeatPendingMs = 0;
+        }
+
+        var clampedDelta = Math.min(deltaSeconds, 65);
+        var fetchOptions = {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken
+            },
+            body: JSON.stringify({
+                session_token: tokenToSend,
+                delta_seconds: clampedDelta
+            })
+        };
+        if (useKeepalive) {
+            fetchOptions.keepalive = true;
+        } else {
+            heartbeatInFlight = true;
+        }
+
+        try {
+            fetch('/api/v1/game-sessions/heartbeat', fetchOptions)
+                .catch(function () {
+                    // Nunca interrumpir la partida si falla la telemetría de red
+                })
+                .then(function () {
+                    if (!useKeepalive) {
+                        heartbeatInFlight = false;
+                    }
+                });
+        } catch (e) {
+            heartbeatInFlight = false;
+        }
+    }
+
+    function stopPlaytimeHeartbeat(flushFinal) {
+        if (flushFinal && activeSession && activeSession.session_token) {
+            sendPlaytimeHeartbeat(true);
+        }
+        if (heartbeatTimerId !== null) {
+            window.clearInterval(heartbeatTimerId);
+            heartbeatTimerId = null;
+        }
+        heartbeatVisibleSinceMs = null;
+        heartbeatPendingMs = 0;
+        heartbeatInFlight = false;
+    }
+
+    function startPlaytimeHeartbeat() {
+        stopPlaytimeHeartbeat(false);
+        heartbeatPendingMs = 0;
+        heartbeatVisibleSinceMs = (document.visibilityState === 'visible') ? Date.now() : null;
+        heartbeatTimerId = window.setInterval(function () {
+            if (document.visibilityState === 'visible' && activeSession && activeSession.session_token) {
+                sendPlaytimeHeartbeat(false);
+            }
+        }, HEARTBEAT_INTERVAL_MS);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (!activeSession || !activeSession.session_token) {
+            return;
+        }
+        if (document.visibilityState === 'hidden') {
+            sendPlaytimeHeartbeat(true);
+            heartbeatVisibleSinceMs = null;
+        } else if (document.visibilityState === 'visible') {
+            heartbeatVisibleSinceMs = Date.now();
+        }
+    });
+
+    window.addEventListener('pagehide', function () {
+        if (activeSession && activeSession.session_token) {
+            sendPlaytimeHeartbeat(true);
+            heartbeatVisibleSinceMs = null;
+        }
+    });
+
     function setStatus(message, isError) {
         if (!statusText) {
             return;
@@ -239,6 +350,7 @@
     }
 
     function startPhaseSession() {
+        stopPlaytimeHeartbeat(true);
         if (celebrationBox) {
             celebrationBox.hidden = true;
         }
@@ -273,6 +385,7 @@
                 }
 
                 activeSession = result.json.data;
+                startPlaytimeHeartbeat();
                 setStatus('Partida activa · Fase ' + activeSession.phase_order + ' de ' + activeSession.total_phases + ': ' + activeSession.phase_name, false);
 
                 var hostState = getHostState();
@@ -359,6 +472,10 @@
                     return;
                 }
 
+                stopPlaytimeHeartbeat(false);
+                if (activeSession) {
+                    activeSession.session_token = null;
+                }
                 setStatus('¡Fase superada! Fragmento obtenido: ' + (data.fragment_code || ''), false);
                 showCelebration(data);
             })

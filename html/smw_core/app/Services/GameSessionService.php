@@ -12,6 +12,7 @@ use SMW\Core\Database;
 final class GameSessionService
 {
     private const SESSION_TTL_MINUTES = 45;
+    private const MAX_HEARTBEAT_CREDIT_SECONDS = 65;
 
     public function __construct(
         private readonly Database $database,
@@ -140,6 +141,9 @@ final class GameSessionService
             );
             $upsertPhase->execute(['uid' => $userId, 'mid' => $missionId, 'pid' => $phaseId]);
 
+            // Registrar actividad diaria (inicio de sesión) y última conexión de forma segura
+            $this->recordDailySessionStartSafe($pdo, $userId);
+
             $pdo->commit();
 
             $this->audit->log($userId, 'game_session_started', 'mission_phase', (string) $phaseId, [
@@ -165,6 +169,129 @@ final class GameSessionService
                     'challenge' => $generated['client_payload'],
                 ],
             ];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Registra un latido (heartbeat) de tiempo activo de juego validado en servidor.
+     * El servidor acota el incremento con el tiempo real transcurrido y un techo de 65 segundos.
+     *
+     * @return array<string, mixed>
+     */
+    public function recordHeartbeat(
+        int $userId,
+        string $sessionToken,
+        int $deltaSeconds,
+        ?string $ipAddress = null
+    ): array {
+        $cleanToken = trim($sessionToken);
+        if ($cleanToken === '' || strlen($cleanToken) < 32 || ctype_xdigit($cleanToken) === false) {
+            return ['ok' => false, 'status' => 400, 'code' => 'INVALID_SESSION_TOKEN', 'message' => 'Token de sesión de juego no válido.'];
+        }
+
+        $requestedDelta = max(0, min($deltaSeconds, self::MAX_HEARTBEAT_CREDIT_SECONDS));
+        $tokenHash = hash('sha256', $cleanToken);
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, user_id, status, active_seconds, last_heartbeat_at, created_at, expires_at
+                 FROM game_sessions
+                 WHERE session_token_hash = :hash
+                 FOR UPDATE'
+            );
+            $stmt->execute(['hash' => $tokenHash]);
+            $session = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt->closeCursor();
+
+            if (!is_array($session) || (int) $session['user_id'] !== $userId) {
+                $pdo->rollBack();
+                return ['ok' => false, 'status' => 404, 'code' => 'SESSION_NOT_FOUND', 'message' => 'No se ha encontrado la sesión de partida.'];
+            }
+
+            if ((string) $session['status'] !== 'active') {
+                $pdo->rollBack();
+                return ['ok' => false, 'status' => 409, 'code' => 'SESSION_INACTIVE', 'message' => 'La sesión de partida ya no está activa.'];
+            }
+
+            $utc = new DateTimeZone('UTC');
+            $now = new DateTimeImmutable('now', $utc);
+            $nowUtcStr = $now->format('Y-m-d H:i:s');
+            $expiresAt = new DateTimeImmutable((string) $session['expires_at'], $utc);
+
+            if ($expiresAt <= $now) {
+                $expStmt = $pdo->prepare("UPDATE game_sessions SET status = 'expired' WHERE id = :id");
+                $expStmt->execute(['id' => (int) $session['id']]);
+                $pdo->commit();
+                return ['ok' => false, 'status' => 410, 'code' => 'SESSION_EXPIRED', 'message' => 'La sesión de partida ha caducado.'];
+            }
+
+            $referenceStr = is_string($session['last_heartbeat_at']) && $session['last_heartbeat_at'] !== ''
+                ? $session['last_heartbeat_at']
+                : (string) $session['created_at'];
+            $referenceTime = new DateTimeImmutable($referenceStr, $utc);
+            $serverElapsed = max(0, $now->getTimestamp() - $referenceTime->getTimestamp());
+
+            $credited = min($requestedDelta, $serverElapsed, self::MAX_HEARTBEAT_CREDIT_SECONDS);
+            $sessionId = (int) $session['id'];
+            $newActiveSeconds = (int) ($session['active_seconds'] ?? 0) + $credited;
+
+            if ($credited > 0) {
+                $updSession = $pdo->prepare(
+                    'UPDATE game_sessions
+                     SET active_seconds = active_seconds + :delta,
+                         last_heartbeat_at = :now_utc
+                     WHERE id = :id'
+                );
+                $updSession->execute([
+                    'delta' => $credited,
+                    'now_utc' => $nowUtcStr,
+                    'id' => $sessionId,
+                ]);
+
+                $this->applyUserAndDailyPlaytime($pdo, $userId, $credited, $nowUtcStr);
+            } else {
+                $touchUser = $pdo->prepare(
+                    'UPDATE users SET last_seen_at = :now_utc WHERE id = :uid'
+                );
+                $touchUser->execute([
+                    'now_utc' => $nowUtcStr,
+                    'uid' => $userId,
+                ]);
+            }
+
+            $pdo->commit();
+
+            return [
+                'ok' => true,
+                'status' => 200,
+                'data' => [
+                    'credited_seconds' => $credited,
+                    'session_active_seconds' => $newActiveSeconds,
+                ],
+            ];
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($this->isMissingSchemaError($e)) {
+                return [
+                    'ok' => true,
+                    'status' => 200,
+                    'data' => [
+                        'credited_seconds' => 0,
+                        'session_active_seconds' => 0,
+                        'migration_pending' => true,
+                    ],
+                ];
+            }
+            throw $e;
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -323,6 +450,9 @@ final class GameSessionService
                  WHERE id = :id"
             );
             $compSess->execute(['evt' => $cleanEventId, 'id' => $sessionId]);
+
+            // Consolidar tramo final de tiempo activo desde el último heartbeat (topeado a 65 s)
+            $this->consolidateFinalSessionPlaytimeSafe($pdo, $sessionId, $userId, (string) $session['created_at'], $now);
 
             $validationRef = hash('sha256', "{$sessionId}|{$userId}|{$phaseId}|{$fragmentCode}|" . (string) $session['created_at']);
 
@@ -555,5 +685,139 @@ final class GameSessionService
         }
 
         return $unlocked;
+    }
+
+    private function recordDailySessionStartSafe(PDO $pdo, int $userId): void
+    {
+        try {
+            $pdo->exec('SAVEPOINT smw_telemetry_start');
+            $playDate = $this->currentPlayDate();
+
+            $updUser = $pdo->prepare('UPDATE users SET last_seen_at = UTC_TIMESTAMP() WHERE id = :uid');
+            $updUser->execute(['uid' => $userId]);
+
+            $insDaily = $pdo->prepare(
+                'INSERT INTO user_playtime_daily (user_id, play_date, active_seconds, sessions_count, updated_at)
+                 VALUES (:uid, :play_date, 0, 1, UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE
+                     sessions_count = sessions_count + 1,
+                     updated_at = UTC_TIMESTAMP()'
+            );
+            $insDaily->execute(['uid' => $userId, 'play_date' => $playDate]);
+
+            $pdo->exec('RELEASE SAVEPOINT smw_telemetry_start');
+        } catch (\PDOException $e) {
+            try {
+                $pdo->exec('ROLLBACK TO SAVEPOINT smw_telemetry_start');
+                $pdo->exec('RELEASE SAVEPOINT smw_telemetry_start');
+            } catch (\Throwable) {
+                // Ignorar si no existe el savepoint
+            }
+            if (!$this->isMissingSchemaError($e)) {
+                throw $e;
+            }
+        }
+    }
+
+    private function consolidateFinalSessionPlaytimeSafe(
+        PDO $pdo,
+        int $sessionId,
+        int $userId,
+        string $createdAtStr,
+        DateTimeImmutable $nowUtc
+    ): void {
+        try {
+            $pdo->exec('SAVEPOINT smw_telemetry_submit');
+
+            $hbStmt = $pdo->prepare('SELECT last_heartbeat_at FROM game_sessions WHERE id = :id LIMIT 1');
+            $hbStmt->execute(['id' => $sessionId]);
+            $lastHb = $hbStmt->fetchColumn();
+            $hbStmt->closeCursor();
+
+            $utc = new DateTimeZone('UTC');
+            $refStr = is_string($lastHb) && $lastHb !== '' ? $lastHb : $createdAtStr;
+            $refTime = new DateTimeImmutable($refStr, $utc);
+            $finalDelta = min(max(0, $nowUtc->getTimestamp() - $refTime->getTimestamp()), self::MAX_HEARTBEAT_CREDIT_SECONDS);
+            $nowUtcStr = $nowUtc->format('Y-m-d H:i:s');
+
+            $updSess = $pdo->prepare(
+                'UPDATE game_sessions
+                 SET active_seconds = active_seconds + :delta,
+                     last_heartbeat_at = :now_utc
+                 WHERE id = :id'
+            );
+            $updSess->execute([
+                'delta' => $finalDelta,
+                'now_utc' => $nowUtcStr,
+                'id' => $sessionId,
+            ]);
+
+            if ($finalDelta > 0) {
+                $this->applyUserAndDailyPlaytime($pdo, $userId, $finalDelta, $nowUtcStr);
+            } else {
+                $touch = $pdo->prepare('UPDATE users SET last_seen_at = :now_utc WHERE id = :uid');
+                $touch->execute(['now_utc' => $nowUtcStr, 'uid' => $userId]);
+            }
+
+            $pdo->exec('RELEASE SAVEPOINT smw_telemetry_submit');
+        } catch (\PDOException $e) {
+            try {
+                $pdo->exec('ROLLBACK TO SAVEPOINT smw_telemetry_submit');
+                $pdo->exec('RELEASE SAVEPOINT smw_telemetry_submit');
+            } catch (\Throwable) {
+                // Ignorar si no existe el savepoint
+            }
+            if (!$this->isMissingSchemaError($e)) {
+                throw $e;
+            }
+        }
+    }
+
+    private function applyUserAndDailyPlaytime(PDO $pdo, int $userId, int $deltaSeconds, string $nowUtcStr): void
+    {
+        $updUser = $pdo->prepare(
+            'UPDATE users
+             SET total_play_seconds = total_play_seconds + :delta,
+                 last_seen_at = :now_utc
+             WHERE id = :uid'
+        );
+        $updUser->execute([
+            'delta' => $deltaSeconds,
+            'now_utc' => $nowUtcStr,
+            'uid' => $userId,
+        ]);
+
+        $playDate = $this->currentPlayDate();
+        $insDaily = $pdo->prepare(
+            'INSERT INTO user_playtime_daily (user_id, play_date, active_seconds, sessions_count, updated_at)
+             VALUES (:uid, :play_date, :delta, 0, UTC_TIMESTAMP())
+             ON DUPLICATE KEY UPDATE
+                 active_seconds = active_seconds + VALUES(active_seconds),
+                 updated_at = UTC_TIMESTAMP()'
+        );
+        $insDaily->execute([
+            'uid' => $userId,
+            'play_date' => $playDate,
+            'delta' => $deltaSeconds,
+        ]);
+    }
+
+    private function currentPlayDate(): string
+    {
+        $tzName = date_default_timezone_get();
+        if ($tzName === '') {
+            $tzName = 'Europe/Madrid';
+        }
+        return (new DateTimeImmutable('now', new DateTimeZone($tzName)))->format('Y-m-d');
+    }
+
+    private function isMissingSchemaError(\PDOException $e): bool
+    {
+        $sqlState = (string) $e->getCode();
+        $msg = $e->getMessage();
+        return $sqlState === '42S02'
+            || $sqlState === '42S22'
+            || str_contains($msg, 'Unknown column')
+            || str_contains($msg, "doesn't exist");
     }
 }

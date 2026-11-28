@@ -28,15 +28,7 @@ final class AuditLogger
         ?string $ipAddress = null
     ): void {
         $sanitizedMeta = $this->sanitizeMetadata($metadata);
-        $json = null;
-
-        if ($sanitizedMeta !== []) {
-            try {
-                $json = json_encode($sanitizedMeta, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-            } catch (JsonException) {
-                $json = null;
-            }
-        }
+        $json = $this->encodeMetadata($sanitizedMeta);
 
         try {
             $stmt = $this->database->getConnection()->prepare(
@@ -51,8 +43,69 @@ final class AuditLogger
                 'meta' => $json,
                 'ip' => $ipAddress !== null ? mb_substr(trim($ipAddress), 0, 45) : null,
             ]);
-        } catch (Throwable $e) {
+        } catch (Throwable) {
             $this->logger->error('No se pudo registrar evento en audit_logs.', ['action' => $action]);
+        }
+    }
+
+    /**
+     * Registra un evento administrativo en `audit_logs` usando `actor_admin_id`
+     * (sin violar la FK `actor_user_id -> users.id`).
+     *
+     * @param array<string, mixed> $metadata
+     */
+    public function logAdmin(
+        ?int $actorAdminId,
+        string $action,
+        ?string $targetType = null,
+        ?string $targetId = null,
+        array $metadata = [],
+        ?string $ipAddress = null
+    ): void {
+        $sanitizedMeta = $this->sanitizeMetadata($metadata);
+        $json = $this->encodeMetadata($sanitizedMeta);
+
+        $cleanAction = mb_substr(trim($action), 0, 64);
+        $cleanTargetType = $targetType !== null ? mb_substr($targetType, 0, 32) : null;
+        $cleanTargetId = $targetId !== null ? mb_substr($targetId, 0, 64) : null;
+        $cleanIp = $ipAddress !== null ? mb_substr(trim($ipAddress), 0, 45) : null;
+
+        try {
+            $stmt = $this->database->getConnection()->prepare(
+                'INSERT INTO audit_logs (actor_user_id, actor_admin_id, action, target_type, target_id, metadata_json, ip_address)
+                 VALUES (NULL, :admin_id, :action, :target_type, :target_id, :meta, :ip)'
+            );
+            $stmt->execute([
+                'admin_id' => $actorAdminId,
+                'action' => $cleanAction,
+                'target_type' => $cleanTargetType,
+                'target_id' => $cleanTargetId,
+                'meta' => $json,
+                'ip' => $cleanIp,
+            ]);
+            return;
+        } catch (Throwable) {
+            // Fallback por si la columna actor_admin_id aún no existe
+        }
+
+        if ($actorAdminId !== null) {
+            $sanitizedMeta['actor_admin_id'] = $actorAdminId;
+        }
+        $this->log(null, $cleanAction, $cleanTargetType, $cleanTargetId, $sanitizedMeta, $cleanIp);
+    }
+
+    /**
+     * @param array<string, mixed> $sanitizedMeta
+     */
+    private function encodeMetadata(array $sanitizedMeta): ?string
+    {
+        if ($sanitizedMeta === []) {
+            return null;
+        }
+        try {
+            return json_encode($sanitizedMeta, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        } catch (JsonException) {
+            return null;
         }
     }
 
