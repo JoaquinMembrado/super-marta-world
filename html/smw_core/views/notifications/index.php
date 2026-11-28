@@ -9,13 +9,16 @@ $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | 
 <section class="smw-card">
     <div class="smw-row-between">
         <h1 class="smw-title">Notificaciones</h1>
-        <?php if ($unreadNotifications > 0): ?>
-            <form method="post" action="/notifications/read" class="smw-inline-form">
-                <?= $csrfField ?>
-                <input type="hidden" name="notification_id" value="all">
-                <button type="submit" class="smw-btn smw-btn-secondary smw-btn-sm">Marcar todas como leídas</button>
-            </form>
-        <?php endif; ?>
+        <div class="smw-actions">
+            <a href="/worlds/tenerife" class="smw-btn smw-btn-ghost smw-btn-sm">← Mapa de Tenerife</a>
+            <?php if ($unreadNotifications > 0): ?>
+                <form method="post" action="/notifications/read" class="smw-inline-form">
+                    <?= $csrfField ?>
+                    <input type="hidden" name="notification_id" value="all">
+                    <button type="submit" class="smw-btn smw-btn-secondary smw-btn-sm">Marcar todas como leídas</button>
+                </form>
+            <?php endif; ?>
+        </div>
     </div>
 
     <?php if ($notice !== null): ?>

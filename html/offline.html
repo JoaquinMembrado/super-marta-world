@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#152b59">
+    <title>Sin señal en la isla — Super Marta World</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/images/merengue-cap.svg">
+    <style>
+        :root {
+            --smw-sky-top: #152b59;
+            --smw-sky-mid: #234c8c;
+            --smw-sky-bottom: #193b47;
+            --smw-panel-bg: #171e38;
+            --smw-panel-alt: #11162b;
+            --smw-ink: #f8fafc;
+            --smw-ink-muted: #cbd5e1;
+            --smw-border: #3b4b80;
+            --smw-accent-sun: #f7c948;
+            --smw-accent-sky: #38bdf8;
+            --smw-font-pixel: "Courier New", Courier, monospace;
+            --smw-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            overscroll-behavior-y: none;
+        }
+        body {
+            font-family: var(--smw-font-ui);
+            color: var(--smw-ink);
+            background: linear-gradient(180deg, var(--smw-sky-top) 0%, var(--smw-sky-mid) 55%, var(--smw-sky-bottom) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding:
+                max(1.25rem, env(safe-area-inset-top, 0px))
+                max(1.25rem, env(safe-area-inset-right, 0px))
+                max(1.25rem, env(safe-area-inset-bottom, 0px))
+                max(1.25rem, env(safe-area-inset-left, 0px));
+            position: relative;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+        .smw-offline-card {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 460px;
+            background: var(--smw-panel-bg);
+            border: 3px solid var(--smw-border);
+            border-radius: 14px;
+            box-shadow: 0 8px 0 #090d1a;
+            padding: 1.75rem 1.5rem;
+            text-align: center;
+        }
+        .smw-offline-emblem {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 96px;
+            height: 96px;
+            margin: 0 auto 1rem;
+            background: var(--smw-panel-alt);
+            border: 3px solid var(--smw-accent-sun);
+            border-radius: 16px;
+            box-shadow: 0 5px 0 #090d1a;
+        }
+        .smw-offline-emblem svg {
+            width: 72px;
+            height: 72px;
+            image-rendering: pixelated;
+        }
+        .smw-offline-kicker {
+            margin: 0 0 0.45rem;
+            font-family: var(--smw-font-pixel);
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--smw-accent-sky);
+        }
+        .smw-offline-title {
+            margin: 0 0 0.75rem;
+            font-family: var(--smw-font-pixel);
+            font-size: clamp(1.3rem, 5vw, 1.65rem);
+            color: var(--smw-accent-sun);
+            line-height: 1.25;
+        }
+        .smw-offline-text {
+            margin: 0 0 1.25rem;
+            font-size: 0.98rem;
+            line-height: 1.6;
+            color: var(--smw-ink-muted);
+        }
+        .smw-offline-status {
+            min-height: 1.35rem;
+            margin: 0 0 1rem;
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #4ade80;
+        }
+        .smw-offline-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 0.7rem;
+        }
+        .smw-offline-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            width: 100%;
+            min-height: 50px;
+            padding: 0.75rem 1.2rem;
+            border-radius: 8px;
+            border: 2px solid #b48312;
+            background: var(--smw-accent-sun);
+            color: #11162b;
+            font-family: var(--smw-font-pixel);
+            font-size: 1.02rem;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+            box-shadow: 0 4px 0 #854d0e;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        .smw-offline-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #854d0e;
+        }
+        .smw-offline-btn--ghost {
+            background: transparent;
+            color: var(--smw-ink-muted);
+            border-color: var(--smw-border);
+            box-shadow: none;
+            min-height: 44px;
+            font-family: var(--smw-font-ui);
+            font-size: 0.92rem;
+        }
+        .smw-offline-btn:focus-visible {
+            outline: 3px solid var(--smw-accent-sky);
+            outline-offset: 2px;
+        }
+    </style>
+</head>
+<body>
+    <main class="smw-offline-card" role="main" aria-labelledby="smw-offline-title">
+        <div class="smw-offline-emblem" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" shape-rendering="crispEdges">
+                <rect x="10" y="48" width="46" height="6" fill="#090d1a" opacity="0.45"/>
+                <rect x="16" y="10" width="32" height="4" fill="#1a090d"/>
+                <rect x="12" y="14" width="40" height="4" fill="#1a090d"/>
+                <rect x="8" y="18" width="46" height="22" fill="#1a090d"/>
+                <rect x="18" y="13" width="28" height="5" fill="#ef4444"/>
+                <rect x="14" y="17" width="36" height="6" fill="#ef4444"/>
+                <rect x="11" y="22" width="40" height="16" fill="#dc2626"/>
+                <rect x="18" y="14" width="12" height="3" fill="#f87171"/>
+                <rect x="14" y="18" width="6" height="4" fill="#f87171"/>
+                <rect x="8" y="38" width="52" height="10" fill="#1a090d"/>
+                <rect x="11" y="40" width="46" height="6" fill="#b91c1c"/>
+                <rect x="26" y="40" width="30" height="3" fill="#ef4444"/>
+                <rect x="22" y="18" width="20" height="18" fill="#1a090d"/>
+                <rect x="24" y="16" width="16" height="22" fill="#1a090d"/>
+                <rect x="24" y="18" width="16" height="18" fill="#ffffff"/>
+                <rect x="22" y="20" width="20" height="14" fill="#ffffff"/>
+                <rect x="31" y="19" width="2" height="3" fill="#d97706"/>
+                <rect x="29" y="22" width="6" height="3" fill="#fef3c7"/>
+                <rect x="30" y="22" width="4" height="2" fill="#f59e0b"/>
+                <rect x="27" y="25" width="10" height="3" fill="#fde68a"/>
+                <rect x="28" y="26" width="8" height="2" fill="#fef9c3"/>
+                <rect x="25" y="28" width="14" height="4" fill="#fcd34d"/>
+                <rect x="26" y="29" width="12" height="2" fill="#fffbeb"/>
+                <rect x="26" y="32" width="12" height="2" fill="#d97706"/>
+            </svg>
+        </div>
+
+        <p class="smw-offline-kicker">Super Marta World · Modo sin conexión</p>
+        <h1 id="smw-offline-title" class="smw-offline-title">¡Sin señal en la isla!</h1>
+        <p class="smw-offline-text">
+            Parece que ahora mismo no tienes conexión a internet. Cuando vuelva la señal,
+            pulsa reintentar para seguir tu aventura.
+        </p>
+
+        <p id="smw-offline-status" class="smw-offline-status" role="status" aria-live="polite"></p>
+
+        <div class="smw-offline-actions">
+            <button type="button" id="smw-offline-retry-btn" class="smw-offline-btn">
+                ↻ Reintentar
+            </button>
+            <a href="/" class="smw-offline-btn smw-offline-btn--ghost">
+                Volver al inicio
+            </a>
+        </div>
+    </main>
+
+    <script src="/assets/js/smw-offline.js" defer></script>
+</body>
+</html>

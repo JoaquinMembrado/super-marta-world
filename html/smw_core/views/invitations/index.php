@@ -15,7 +15,13 @@ $invStatusLabels = [
 ];
 ?>
 <section class="smw-card">
-    <h1 class="smw-title">Mis invitaciones</h1>
+    <div class="smw-page-nav-row">
+        <h1 class="smw-title" style="margin:0;">Mis invitaciones</h1>
+        <div class="smw-actions">
+            <a href="/worlds/tenerife" class="smw-btn smw-btn-ghost smw-btn-sm">← Mapa de Tenerife</a>
+            <a href="/profile" class="smw-btn smw-btn-ghost smw-btn-sm">Mi perfil</a>
+        </div>
+    </div>
     <p class="smw-subtitle">Genera códigos para invitar a nuevos jugadores. Aceptar una invitación no crea amistad automáticamente.</p>
 
     <?php if ($errors !== []): ?>

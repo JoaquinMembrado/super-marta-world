@@ -8,6 +8,16 @@ $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | 
 $targetUserId = (int) ($publicProfile['id'] ?? 0);
 ?>
 <section class="smw-card smw-card-narrow">
+    <div class="smw-page-nav-row">
+        <div class="smw-actions">
+            <?php if ($currentUser !== null): ?>
+                <a href="/friends" class="smw-btn smw-btn-ghost smw-btn-sm">← Amigos</a>
+                <a href="/worlds/tenerife" class="smw-btn smw-btn-ghost smw-btn-sm">🗺️ Mapa de Tenerife</a>
+            <?php else: ?>
+                <a href="/" class="smw-btn smw-btn-ghost smw-btn-sm">← Inicio</a>
+            <?php endif; ?>
+        </div>
+    </div>
     <div class="smw-profile-hero">
         <img src="<?= $e($publicProfile['avatar_url'] ?? '') ?>" alt="Avatar" class="smw-avatar-lg">
         <div>

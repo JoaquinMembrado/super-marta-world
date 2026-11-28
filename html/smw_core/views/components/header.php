@@ -61,6 +61,27 @@ $showWorldsTab = false;
                 <a href="/login" class="smw-nav-link">Iniciar sesión</a>
                 <a href="/register" class="smw-btn smw-btn-primary smw-btn-sm">Registro con invitación</a>
             <?php endif; ?>
+            <button type="button"
+                    id="smw-pwa-install-btn"
+                    class="smw-nav-link smw-install-btn"
+                    aria-controls="smw-ios-install-panel"
+                    aria-expanded="false"
+                    data-pwa-install-btn
+                    hidden>
+                📲 Instalar app
+            </button>
         </nav>
+    </div>
+    <div class="smw-container">
+        <div id="smw-ios-install-panel" class="smw-ios-install-panel" role="region" aria-label="Cómo instalar en iPhone o iPad" hidden>
+            <div class="smw-ios-install-copy">
+                <strong>📲 Instalar Super Marta World en tu pantalla de inicio</strong>
+                <p>1. Pulsa el botón <strong>Compartir</strong> en Safari · 2. Toca <strong>«Añadir a pantalla de inicio»</strong>.</p>
+            </div>
+            <div class="smw-ios-install-actions">
+                <button type="button" id="smw-ios-install-close" class="smw-btn smw-btn-secondary smw-btn-sm">Entendido</button>
+                <button type="button" id="smw-ios-install-dismiss" class="smw-btn smw-btn-ghost smw-btn-sm">Ahora no</button>
+            </div>
+        </div>
     </div>
 </header>

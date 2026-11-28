@@ -11,12 +11,20 @@ $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : 
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?= $e($pageTitle ?? 'Super Marta World') ?></title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#152b59">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Super Marta">
     <link rel="icon" type="image/svg+xml" href="/assets/images/merengue-cap.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon-180.png">
     <link rel="stylesheet" href="/assets/css/smw-base.css">
     <link rel="stylesheet" href="/assets/css/smw-phase2.css">
     <link rel="stylesheet" href="/assets/css/smw-world.css">
+    <link rel="stylesheet" href="/assets/css/smw-pwa.css">
 </head>
 <body class="<?= $e($bodyClassAttr) ?>">
     <div class="smw-sky-layer" aria-hidden="true"></div>
@@ -31,5 +39,6 @@ $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : 
         </div>
     </footer>
     <script src="/assets/js/smw-base.js" defer></script>
+    <script src="/assets/js/smw-pwa.js" defer></script>
 </body>
 </html>

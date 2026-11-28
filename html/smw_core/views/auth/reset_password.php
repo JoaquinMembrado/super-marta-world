@@ -39,5 +39,6 @@ $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | 
             </div>
             <button type="submit" class="smw-btn smw-btn-primary smw-btn-block">Guardar nueva contraseña</button>
         </form>
+        <p class="smw-form-footer"><a href="/login">Volver a iniciar sesión</a></p>
     <?php endif; ?>
 </section>

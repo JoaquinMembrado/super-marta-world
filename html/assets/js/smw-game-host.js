@@ -102,14 +102,51 @@
         updateFullscreenUi(true);
     }
 
+    function isPwaStandaloneMode() {
+        if (window.SMWPwa && typeof window.SMWPwa.isStandalone === 'function') {
+            return !!window.SMWPwa.isStandalone();
+        }
+        return document.documentElement.classList.contains('smw-pwa-standalone') ||
+            (window.matchMedia && (
+                window.matchMedia('(display-mode: fullscreen)').matches ||
+                window.matchMedia('(display-mode: standalone)').matches
+            )) ||
+            window.navigator.standalone === true;
+    }
+
     function exitFullscreenMode() {
         isCssFullscreen = false;
-        if (document.fullscreenElement && document.exitFullscreen) {
-            document.exitFullscreen().catch(function () { updateFullscreenUi(false); });
-        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
-            document.webkitExitFullscreen();
+        try {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(function () { updateFullscreenUi(false); });
+            } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+            }
+        } catch (e) {
+            // Fallback silencioso en iOS Safari / entornos sin Fullscreen API
         }
         updateFullscreenUi(false);
+    }
+
+    function handleImmersiveExitRequest() {
+        var wasMobileImmersive = hostEl.classList.contains('is-mobile-immersive');
+        var celebrationVisible = !!(celebrationBox && !celebrationBox.hidden);
+
+        exitFullscreenMode();
+
+        // En PWA instalada (móvil/tablet inmersivo), volver limpiamente al plano/selector o al mapa
+        // para que el jugador nunca quede ante un marco embebido vacío sin barra del navegador.
+        if (isPwaStandaloneMode() && wasMobileImmersive && !celebrationVisible) {
+            var returnUrl = hasMultiplePhases ? playUrl : worldUrl;
+            if (returnUrl) {
+                window.location.href = returnUrl;
+                return;
+            }
+        }
+
+        if (typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     }
 
     function toggleFullscreenMode() {
@@ -119,13 +156,18 @@
         }
         // Intentar Fullscreen API nativa (Android/Chrome/Desktop) y respaldar con modo viewport fijo (iOS Safari/iPad)
         if (hostEl.requestFullscreen) {
-            hostEl.requestFullscreen().then(function () {
-                isCssFullscreen = false;
-                updateFullscreenUi(false);
-            }).catch(function () {
+            try {
+                hostEl.requestFullscreen().then(function () {
+                    isCssFullscreen = false;
+                    updateFullscreenUi(false);
+                }).catch(function () {
+                    isCssFullscreen = true;
+                    updateFullscreenUi(false);
+                });
+            } catch (e) {
                 isCssFullscreen = true;
                 updateFullscreenUi(false);
-            });
+            }
         } else if (hostEl.webkitRequestFullscreen) {
             try {
                 hostEl.webkitRequestFullscreen();
@@ -428,7 +470,7 @@
         } else if (type === 'GAME_CAPABILITIES') {
             applyGameCapabilities(payload.capabilities || payload);
         } else if (type === 'GAME_REQUEST_EXIT_FULLSCREEN') {
-            exitFullscreenMode();
+            handleImmersiveExitRequest();
         } else if (type === 'GAME_REQUEST_RESTART') {
             if (!isSubmitting) {
                 startPhaseSession();

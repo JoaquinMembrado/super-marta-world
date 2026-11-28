@@ -17,7 +17,13 @@ $statusLabels = [
 ];
 ?>
 <section class="smw-card">
-    <h1 class="smw-title">Amigos y solicitudes</h1>
+    <div class="smw-page-nav-row">
+        <h1 class="smw-title" style="margin:0;">Amigos y solicitudes</h1>
+        <div class="smw-actions">
+            <a href="/worlds/tenerife" class="smw-btn smw-btn-ghost smw-btn-sm">← Mapa de Tenerife</a>
+            <a href="/profile" class="smw-btn smw-btn-ghost smw-btn-sm">Mi perfil</a>
+        </div>
+    </div>
     <p class="smw-subtitle">Busca jugadores únicamente mediante su ID público (ejemplo: <code>SMW-7K4P9X</code>).</p>
 
     <?php if ($errors !== []): ?>

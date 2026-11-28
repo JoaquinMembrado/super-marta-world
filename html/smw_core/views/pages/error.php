@@ -7,6 +7,8 @@ use SMW\Security\Sanitizer;
 /** @var string $title */
 /** @var string $publicMessage */
 /** @var string|null $debugDetails */
+/** @var array<string, mixed>|null $currentUser */
+$isLoggedIn = !empty($currentUser) && is_array($currentUser);
 ?>
 <section class="smw-card smw-error-box">
     <p class="smw-kicker">Código <?= Sanitizer::html((string) $statusCode) ?></p>
@@ -15,7 +17,13 @@ use SMW\Security\Sanitizer;
     <?php if (is_string($debugDetails) && $debugDetails !== ''): ?>
         <pre class="smw-debug"><?= Sanitizer::html($debugDetails) ?></pre>
     <?php endif; ?>
-    <p class="smw-text">
-        <a href="/" class="smw-back-link">Volver al inicio</a>
-    </p>
+    <div class="smw-actions smw-mt-md">
+        <?php if ($isLoggedIn): ?>
+            <a href="/worlds/tenerife" class="smw-btn smw-btn-primary">← Volver al mapa de Tenerife</a>
+            <a href="/profile" class="smw-btn smw-btn-ghost">Mi perfil</a>
+        <?php else: ?>
+            <a href="/" class="smw-btn smw-btn-primary">← Volver al inicio</a>
+            <a href="/login" class="smw-btn smw-btn-ghost">Iniciar sesión</a>
+        <?php endif; ?>
+    </div>
 </section>

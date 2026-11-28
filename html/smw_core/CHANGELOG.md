@@ -1,5 +1,15 @@
 # Changelog
 
+## PWA a Pantalla Completa Sin Marcos (Edge-to-Edge)
+- Añadido Web App Manifest (`html/manifest.webmanifest`) con `display: "fullscreen"`, `display_override: ["fullscreen", "standalone", "minimal-ui"]`, `orientation: "any"`, `start_url: "/?source=pwa"` e iconos `any` y `maskable`.
+- Generados 5 iconos pixel-art estáticos en `html/assets/icons/` (`icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`) 100% originales desde `merengue-cap.svg` con escalado entero *nearest-neighbor* (script local `smw_core/scripts/generate_pwa_icons.mjs`).
+- Actualizado `views/layouts/main.php` con `viewport-fit=cover`, manifest, `theme-color`, meta tags iOS/Android, `apple-touch-icon`, `smw-pwa.css` y `smw-pwa.js` (`defer`, cero scripts inline).
+- Creado `assets/css/smw-pwa.css` con variables `--smw-safe-*` (`env(safe-area-inset-*)`), `100dvh`, `overscroll-behavior-y: none`, modo sin marcos (`fullscreen`/`standalone` + clase `smw-pwa-standalone` sin footer, cabecera compacta *sticky*, mapas y minijuegos *edge-to-edge*) manteniendo siempre seleccionables los IDs de jugador y códigos de invitación.
+- Creado Service Worker seguro (`html/sw.js`, caché `smw-static-v1`) y página sin conexión 16-bit (`html/offline.html` + `assets/js/smw-offline.js`): precachea únicamente activos públicos y `offline.html`, aplica *Stale-While-Revalidate* solo bajo `/assets/`, navega siempre a red sin cachear HTML autenticado/CSRF y excluye `/api/*`, `/games/sandbox/*` y peticiones no-GET.
+- Añadido flujo voluntario y discreto de instalación en `views/components/header.php` + `assets/js/smw-pwa.js` (`beforeinstallprompt` con memoria de 14 días en `localStorage`, guía amigable de 2 pasos en iOS Safari y ocultación automática al instalarse o ejecutarse en modo *standalone*).
+- Mejorado `assets/js/smw-game-host.js` (manejo seguro de `webkitExitFullscreen` y retorno limpio al plano/selector o mapa al pulsar `✕ Salir` desde un minijuego inmersivo en modo PWA) y reforzada la navegación interna en vistas secundarias para uso *standalone* sin barra del navegador.
+- Configurado `html/.htaccess` con `AddType application/manifest+json .webmanifest` y cabeceras `Cache-Control` (`no-cache` para `sw.js`, `max-age=3600` para `manifest.webmanifest`), y añadidos `worker-src 'self'` y `manifest-src 'self'` a la CSP en `smw_core/config/config.example.php`.
+
 ## Misión Hotel Hard Rock (Adeje) — Plano Interactivo 16-bit, Pin-Pon y Snorkel
 - Añadida migración idempotente `006_mission_hard_rock_adeje.sql` activando el módulo `tenerife-hard-rock` con sus 2 fases (`ping-pong`, fragmento `HRK-3P1`; `snorkel`, fragmento `HRK-8S5`), sello `STAMP-TFN-HARDROCK` y desbloqueo automático de las 6 excursiones de Tenerife al completar ambas fases.
 - Creado el plano interactivo SVG 16-bit del Hotel Hard Rock (`views/missions/partials/hard_rock_map.php` + `assets/js/smw-hard-rock-map.js`) como selector visual de fases con pantalla completa y puntos de interés del resort.
