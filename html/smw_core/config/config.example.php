@@ -89,14 +89,21 @@ return [
         'friendship_request' => ['max_hits' => 15, 'window_seconds' => 3600, 'block_seconds' => 900],
         'game_session_start' => ['max_hits' => 40, 'window_seconds' => 600, 'block_seconds' => 300],
         'game_session_submit' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
+        'auth_refresh' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
     ],
 
     'security' => [
         'force_https' => true,
         'session_name' => 'SMW_SESSID',
-        'session_lifetime' => 7200,
+        'session_lifetime' => 86400, // 1 día (alineado con el access token)
         'session_cookie_httponly' => true,
         'session_cookie_samesite' => 'Lax',
+        'access_token_cookie' => 'SMW_ACCESS',
+        'refresh_token_cookie' => 'SMW_REFRESH',
+        'access_token_ttl' => 86400, // 1 día (24 horas)
+        'refresh_token_ttl' => 2592000, // 30 días (deslizable en cada rotación)
+        'refresh_grace_seconds' => 30, // Ventana de gracia para peticiones concurrentes durante la rotación
+        'token_secret' => '', // Recomendado: cadena aleatoria larga en config.local.php (si está vacía, se deriva automáticamente)
         'csrf_token_key' => '_smw_csrf_token',
         'csp' => [
             'default-src' => "'self'",

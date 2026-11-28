@@ -7,6 +7,7 @@
 4. `html/smw_core/database/seeds/001_bootstrap_first_invite.sql`: semilla opcional de arranque inicial para phpMyAdmin (crea una cuenta fundadora sin contraseña por defecto y un código de invitación inicial `SMW-BOOT-2026`).
 5. `html/smw_core/database/migrations/004_phase3_worlds_missions_games.sql`: esquema de Fase 3 (9 tablas para mundos, misiones, fases, requisitos, progreso, sesiones de juego y recompensas).
 6. `html/smw_core/database/seeds/002_seed_world_tenerife.sql`: semilla idempotente del mundo **Isla de Tenerife** con sus 9 misiones, fases, requisitos semi-abiertos y sellos de viaje.
+7. `html/smw_core/database/migrations/005_persistent_auth_tokens.sql`: tabla `auth_refresh_tokens` para mantener sesiones persistentes con Access Token de 1 día y Refresh Tokens rotativos con detección de reutilización.
 
 Todos los scripts son importables directamente desde phpMyAdmin y utilizan zona horaria UTC (`SET time_zone = '+00:00'`), igual que `SMW\Core\Database`.
 

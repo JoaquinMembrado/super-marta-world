@@ -34,6 +34,7 @@ $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | 
             <input id="password" name="password" type="password" required>
         </div>
         <button type="submit" class="smw-btn smw-btn-primary smw-btn-block">Entrar al mundo</button>
+        <p class="smw-muted">Tu sesión se mantendrá iniciada automáticamente en este dispositivo hasta que cierres sesión.</p>
     </form>
 
     <div class="smw-form-footer">

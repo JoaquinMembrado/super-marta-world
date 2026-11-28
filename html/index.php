@@ -20,6 +20,7 @@ use SMW\Core\Request;
 use SMW\Core\Response;
 use SMW\Core\Router;
 use SMW\Core\View;
+use SMW\Security\AuthTokenService;
 use SMW\Security\Csrf;
 use SMW\Security\PasswordHasher;
 use SMW\Security\SecurityHeaders;
@@ -99,7 +100,9 @@ $auditLogger = new AuditLogger($database, $logger);
 $mailer = new Mailer($config, $logger);
 $notificationService = new NotificationService($database);
 $invitationService = new InvitationService($database, $config, $notificationService, $auditLogger);
-$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger);
+$authTokenService = new AuthTokenService($database, $config, $auditLogger, $logger);
+$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger, $authTokenService);
+$authService->setRequestContext($request);
 $profileService = new ProfileService($database, $config, $auditLogger);
 $socialService = new SocialService($database, $profileService, $notificationService, $auditLogger);
 $worldService = new WorldService($database, $config);
@@ -172,8 +175,9 @@ $router->get('/worlds/{worldSlug}/missions/{missionSlug}', static fn (Request $r
 $router->get('/worlds/{worldSlug}/missions/{missionSlug}/play', static fn (Request $req, array $params): Response => $worldController->playMission($req, $params));
 $router->get('/games/sandbox/{moduleSlug}', static fn (Request $req, array $params): Response => $gameSandboxController->serveModule($params));
 
-// API interna v1 (Mundos y Sesiones de Minijuego)
+// API interna v1 (Sesión, Mundos y Sesiones de Minijuego)
 $router->get('/api/v1/estado', static fn (): Response => $gameApiController->status());
+$router->post('/api/v1/auth/refresh', static fn (Request $req): Response => $authController->refreshToken($req));
 $router->get('/api/v1/worlds/{worldSlug}', static fn (Request $req, array $params): Response => $gameApiController->worldProgress($params));
 $router->post('/api/v1/game-sessions/start', static fn (Request $req): Response => $gameApiController->startSession($req));
 $router->post('/api/v1/game-sessions/submit', static fn (Request $req): Response => $gameApiController->submitSession($req));

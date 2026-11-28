@@ -30,9 +30,11 @@ use SMW\Core\Database;
 use SMW\Core\Logger;
 use SMW\Core\Request;
 use SMW\Core\Response;
+use SMW\Security\AuthTokenService;
 use SMW\Security\Csrf;
 use SMW\Security\PasswordHasher;
 use SMW\Security\Sanitizer;
+use SMW\Services\AuditLogger;
 use SMW\Validators\NicknameValidator;
 
 $passed = 0;
@@ -83,19 +85,38 @@ $tok = $csrf->token();
 $assert($tok !== '' && $csrf->verify($tok) && !$csrf->verify('invalid'), 'Csrf genera y verifica tokens válidos');
 $assert(str_contains($csrf->field(), 'type="hidden"'), 'Csrf::field genera input oculto');
 
-// 6. Comprobación opcional de esquema en MySQL si la BD es alcanzable
+// 6. AuthTokenService (Access Token de 1 día + verificación criptográfica)
 $logger = new Logger($config);
 $db = new Database($config, $logger);
+$audit = new AuditLogger($db, $logger);
+$tokenService = new AuthTokenService($db, $config, $audit, $logger);
+$assert($tokenService->accessTokenTtl() === 86400, 'AuthTokenService configura Access Token con duración de 1 día (86400 s)');
+$fixedNow = 1760000000;
+$familyId = bin2hex(random_bytes(16));
+$issued = $tokenService->createAccessToken(42, 3, $familyId, $fixedNow);
+$assert($issued['expires_at'] === $fixedNow + 86400, 'Access Token fija caducidad exacta de +24 horas');
+$claims = $tokenService->verifyAccessToken($issued['token'], $fixedNow + 3600);
+$assert(
+    is_array($claims) && $claims['sub'] === 42 && $claims['ver'] === 3 && $claims['fid'] === $familyId,
+    'AuthTokenService valida firma HMAC-SHA256 y claims del Access Token'
+);
+$tampered = $issued['token'] . 'x';
+$assert($tokenService->verifyAccessToken($tampered, $fixedNow + 3600) === null, 'AuthTokenService rechaza Access Token manipulado');
+$assert($tokenService->verifyAccessToken($issued['token'], $fixedNow + 86401) === null, 'AuthTokenService rechaza Access Token caducado tras 1 día');
+$expiredClaims = $tokenService->verifyAccessToken($issued['token'], $fixedNow + 86401, true);
+$assert(is_array($expiredClaims) && $expiredClaims['fid'] === $familyId, 'AuthTokenService permite extraer family_id de token caducado para revocación');
+
+// 7. Comprobación opcional de esquema en MySQL si la BD es alcanzable
 if ($db->ping()) {
     $pdo = $db->getConnection();
     $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
     $required = [
         'users', 'email_verification_tokens', 'password_reset_tokens',
-        'invitations', 'invitation_uses', 'friendship_requests',
+        'auth_refresh_tokens', 'invitations', 'invitation_uses', 'friendship_requests',
         'friendships', 'user_blocks', 'notifications', 'rate_limits', 'audit_logs',
     ];
     $missing = array_diff($required, $tables);
-    $assert($missing === [], 'Esquema MySQL Fase 2 completo (' . count($required) . ' tablas)');
+    $assert($missing === [], 'Esquema MySQL completo (' . count($required) . ' tablas incluyendo auth_refresh_tokens)');
 } else {
     echo "[SKIP] MySQL no alcanzable desde este entorno CLI; pruebas de BD omitidas.\n";
 }

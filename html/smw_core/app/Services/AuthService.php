@@ -8,12 +8,23 @@ use DateTimeZone;
 use PDO;
 use SMW\Core\Config;
 use SMW\Core\Database;
+use SMW\Core\Request;
+use SMW\Security\AuthTokenService;
 use SMW\Security\PasswordHasher;
 use SMW\Security\SessionManager;
 use SMW\Validators\NicknameValidator;
 
 final class AuthService
 {
+    private bool $requestIsHttps = false;
+    private ?string $requestIp = null;
+    private ?string $requestUserAgent = null;
+    private ?string $requestAuthorization = null;
+    private bool $userResolved = false;
+
+    /** @var array<string, mixed>|null */
+    private ?array $resolvedUser = null;
+
     public function __construct(
         private readonly Database $database,
         private readonly Config $config,
@@ -22,8 +33,17 @@ final class AuthService
         private readonly InvitationService $invitations,
         private readonly Mailer $mailer,
         private readonly SessionManager $sessionManager,
-        private readonly AuditLogger $audit
+        private readonly AuditLogger $audit,
+        private readonly AuthTokenService $authTokens
     ) {
+    }
+
+    public function setRequestContext(Request $request): void
+    {
+        $this->requestIsHttps = $request->isHttps();
+        $this->requestIp = $request->ip();
+        $this->requestUserAgent = $request->header('User-Agent');
+        $this->requestAuthorization = $request->header('Authorization');
     }
 
     public static function normalizeNickname(string $nickname): string
@@ -345,27 +365,53 @@ final class AuthService
             $upd->execute(['id' => $userId]);
         }
 
+        $sessionVersion = (int) ($user['session_version'] ?? 1);
+        $effectiveIp = $ipAddress ?? $this->requestIp;
+
         $this->sessionManager->regenerate(true);
+        $tokenMeta = $this->authTokens->issueTokenPair(
+            $userId,
+            $sessionVersion,
+            $this->requestIsHttps,
+            $effectiveIp,
+            $this->requestUserAgent
+        );
+
         $_SESSION['_smw_user'] = [
             'id' => $userId,
             'player_id' => (string) $user['player_id'],
             'nickname' => (string) $user['nickname'],
             'avatar_key' => (string) $user['avatar_key'],
-            'session_version' => (int) ($user['session_version'] ?? 1),
+            'session_version' => $sessionVersion,
+            'token_family_id' => $tokenMeta['family_id'],
             'verified' => true,
             'logged_in_at' => time(),
         ];
 
-        $this->audit->log($userId, 'login_success', 'user', (string) $userId, [], $ipAddress);
+        $this->userResolved = false;
+        $this->resolvedUser = null;
+
+        $this->audit->log($userId, 'login_success', 'user', (string) $userId, [
+            'persistent_tokens' => $tokenMeta['refresh_persisted'],
+        ], $effectiveIp);
         return ['ok' => true];
     }
 
     public function logout(?string $ipAddress = null): void
     {
-        $userId = $this->currentUserId();
+        $sessionUserId = $this->currentUserId();
+        $knownFamilyId = (session_status() === PHP_SESSION_ACTIVE && is_string($_SESSION['_smw_user']['token_family_id'] ?? null))
+            ? (string) $_SESSION['_smw_user']['token_family_id']
+            : null;
+
+        $tokenOwnerId = $this->authTokens->revokeCurrentTokens($this->requestIsHttps, 'logout', $knownFamilyId);
         $this->sessionManager->resetSession();
+        $this->resolvedUser = null;
+        $this->userResolved = true;
+
+        $userId = $sessionUserId ?? $tokenOwnerId;
         if ($userId !== null) {
-            $this->audit->log($userId, 'logout', 'user', (string) $userId, [], $ipAddress);
+            $this->audit->log($userId, 'logout', 'user', (string) $userId, [], $ipAddress ?? $this->requestIp);
         }
     }
 
@@ -507,11 +553,23 @@ final class AuthService
             );
             $markAllUsed->execute(['uid' => $userId]);
 
+            $this->authTokens->revokeAllUserTokens($userId, 'password_reset', $pdo);
+
             $pdo->commit();
 
             if ($this->currentUserId() === $userId) {
+                $this->authTokens->clearCookies($this->requestIsHttps);
                 $this->sessionManager->resetSession();
+            } else {
+                $rawAccess = $this->authTokens->getAccessTokenFromRequest($this->requestAuthorization);
+                $claims = $rawAccess !== null ? $this->authTokens->verifyAccessToken($rawAccess, allowExpired: true) : null;
+                if ($claims !== null && $claims['sub'] === $userId) {
+                    $this->authTokens->clearCookies($this->requestIsHttps);
+                }
             }
+
+            $this->userResolved = false;
+            $this->resolvedUser = null;
 
             $this->audit->log($userId, 'password_reset_completed', 'user', (string) $userId, [], $ipAddress);
             return ['ok' => true];
@@ -587,12 +645,26 @@ final class AuthService
             );
             $upd->execute(['hash' => $newHash, 'ver' => $newVersion, 'uid' => $userId]);
 
+            $this->authTokens->revokeAllUserTokens($userId, 'password_changed', $pdo);
+
             $pdo->commit();
 
             $this->sessionManager->regenerate(true);
+            $tokenMeta = $this->authTokens->issueTokenPair(
+                $userId,
+                $newVersion,
+                $this->requestIsHttps,
+                $ipAddress ?? $this->requestIp,
+                $this->requestUserAgent
+            );
+
             if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['_smw_user'])) {
                 $_SESSION['_smw_user']['session_version'] = $newVersion;
+                $_SESSION['_smw_user']['token_family_id'] = $tokenMeta['family_id'];
             }
+
+            $this->userResolved = false;
+            $this->resolvedUser = null;
 
             $this->audit->log($userId, 'password_changed', 'user', (string) $userId, [], $ipAddress);
             return ['ok' => true];
@@ -622,11 +694,107 @@ final class AuthService
      */
     public function currentUser(): ?array
     {
+        if ($this->userResolved) {
+            return $this->resolvedUser;
+        }
+
         $userId = $this->currentUserId();
-        if ($userId === null) {
+        if ($userId !== null) {
+            $user = $this->fetchActiveVerifiedUser($userId);
+            $sessionVer = (int) ($_SESSION['_smw_user']['session_version'] ?? 0);
+
+            if ($user === null || (int) ($user['session_version'] ?? 1) !== $sessionVer) {
+                $knownFamilyId = is_string($_SESSION['_smw_user']['token_family_id'] ?? null)
+                    ? (string) $_SESSION['_smw_user']['token_family_id']
+                    : null;
+                $this->authTokens->revokeCurrentTokens($this->requestIsHttps, 'session_invalidated', $knownFamilyId);
+                $this->sessionManager->resetSession();
+                $this->resolvedUser = null;
+                $this->userResolved = true;
+                return null;
+            }
+
+            if (!$this->syncTokensForActiveSession($user)) {
+                $this->sessionManager->resetSession();
+                $this->resolvedUser = null;
+                $this->userResolved = true;
+                return null;
+            }
+
+            $_SESSION['_smw_user']['nickname'] = (string) $user['nickname'];
+            $_SESSION['_smw_user']['avatar_key'] = (string) $user['avatar_key'];
+            $this->resolvedUser = $user;
+            $this->userResolved = true;
+            return $user;
+        }
+
+        // Sin sesión PHP activa: restaurar automáticamente con Access Token (1 día) o Refresh Token rotativo.
+        $authResult = $this->authTokens->authenticateRequest(
+            $this->requestIsHttps,
+            $this->requestIp,
+            $this->requestUserAgent,
+            $this->requestAuthorization
+        );
+
+        if ($authResult === null) {
+            $this->resolvedUser = null;
+            $this->userResolved = true;
             return null;
         }
 
+        $user = $authResult['user'];
+        $familyId = (string) $authResult['family_id'];
+        $this->hydratePhpSession($user, $familyId);
+
+        $this->resolvedUser = $user;
+        $this->userResolved = true;
+        return $user;
+    }
+
+    /**
+     * Rota explícitamente el Refresh Token actual para renovar el Access Token de 1 día.
+     *
+     * @return array{ok: bool, access_token_ttl?: int, refresh_token_ttl?: int, user?: array<string, mixed>}
+     */
+    public function refreshSessionTokens(?string $ipAddress = null): array
+    {
+        $plainRefresh = $this->authTokens->getRefreshTokenFromCookie();
+        if ($plainRefresh === null) {
+            return ['ok' => false];
+        }
+
+        $result = $this->authTokens->rotateRefreshToken(
+            $plainRefresh,
+            $this->requestIsHttps,
+            $ipAddress ?? $this->requestIp,
+            $this->requestUserAgent
+        );
+
+        if ($result === null) {
+            $this->sessionManager->resetSession();
+            $this->resolvedUser = null;
+            $this->userResolved = true;
+            return ['ok' => false];
+        }
+
+        $user = $result['user'];
+        $this->hydratePhpSession($user, (string) $result['family_id']);
+        $this->resolvedUser = $user;
+        $this->userResolved = true;
+
+        return [
+            'ok' => true,
+            'access_token_ttl' => $this->authTokens->accessTokenTtl(),
+            'refresh_token_ttl' => $this->authTokens->refreshTokenTtl(),
+            'user' => $user,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function fetchActiveVerifiedUser(int $userId): ?array
+    {
         $stmt = $this->database->getConnection()->prepare(
             'SELECT id, player_id, nickname, email, age, avatar_key, account_status, email_verified_at, session_version, invited_by_user_id, created_at, last_login_at
              FROM users WHERE id = :id LIMIT 1'
@@ -634,20 +802,102 @@ final class AuthService
         $stmt->execute(['id' => $userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        $sessionVer = (int) ($_SESSION['_smw_user']['session_version'] ?? 0);
         if (
             !is_array($user)
             || (string) $user['account_status'] !== 'active'
             || $user['email_verified_at'] === null
-            || (int) ($user['session_version'] ?? 1) !== $sessionVer
         ) {
-            $this->sessionManager->resetSession();
             return null;
         }
 
-        $_SESSION['_smw_user']['nickname'] = (string) $user['nickname'];
-        $_SESSION['_smw_user']['avatar_key'] = (string) $user['avatar_key'];
         return $user;
+    }
+
+    /**
+     * Mantiene sincronizados el Access Token (1 día) y el Refresh Token cuando la sesión PHP sigue viva.
+     *
+     * @param array<string, mixed> $user
+     */
+    private function syncTokensForActiveSession(array $user): bool
+    {
+        $userId = (int) $user['id'];
+        $sessionVer = (int) ($user['session_version'] ?? 1);
+
+        $rawAccess = $this->authTokens->getAccessTokenFromRequest($this->requestAuthorization);
+        if ($rawAccess !== null) {
+            $claims = $this->authTokens->verifyAccessToken($rawAccess);
+            if ($claims !== null && $claims['sub'] === $userId && $claims['ver'] === $sessionVer) {
+                $familyActive = $this->authTokens->isFamilyActive($claims['fid'], $userId, $sessionVer);
+                if ($familyActive === false) {
+                    $this->authTokens->clearCookies($this->requestIsHttps);
+                    return false;
+                }
+                $_SESSION['_smw_user']['token_family_id'] = $claims['fid'];
+                return true;
+            }
+        }
+
+        // El Access Token falta o ha caducado tras 1 día: intentar rotar el Refresh Token.
+        $plainRefresh = $this->authTokens->getRefreshTokenFromCookie();
+        if ($plainRefresh !== null) {
+            $rotated = $this->authTokens->rotateRefreshToken(
+                $plainRefresh,
+                $this->requestIsHttps,
+                $this->requestIp,
+                $this->requestUserAgent
+            );
+            if ($rotated === null || (int) $rotated['user']['id'] !== $userId) {
+                return false;
+            }
+            $_SESSION['_smw_user']['token_family_id'] = (string) $rotated['family_id'];
+            return true;
+        }
+
+        // Si esta sesión ya pertenecía a una familia revocada, cerrar también la sesión PHP.
+        $knownFamilyId = is_string($_SESSION['_smw_user']['token_family_id'] ?? null)
+            ? (string) $_SESSION['_smw_user']['token_family_id']
+            : null;
+        if ($knownFamilyId !== null) {
+            $familyActive = $this->authTokens->isFamilyActive($knownFamilyId, $userId, $sessionVer);
+            if ($familyActive === false) {
+                $this->authTokens->clearCookies($this->requestIsHttps);
+                return false;
+            }
+        }
+
+        // Transición transparente para sesiones activas previas al despliegue de tokens persistentes.
+        $tokenMeta = $this->authTokens->issueTokenPair(
+            $userId,
+            $sessionVer,
+            $this->requestIsHttps,
+            $this->requestIp,
+            $this->requestUserAgent
+        );
+        $_SESSION['_smw_user']['token_family_id'] = $tokenMeta['family_id'];
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private function hydratePhpSession(array $user, string $familyId): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        // Regenera sin destruir el archivo anterior para no interferir con peticiones paralelas recién llegadas.
+        $this->sessionManager->regenerate(false);
+        $_SESSION['_smw_user'] = [
+            'id' => (int) $user['id'],
+            'player_id' => (string) $user['player_id'],
+            'nickname' => (string) $user['nickname'],
+            'avatar_key' => (string) $user['avatar_key'],
+            'session_version' => (int) ($user['session_version'] ?? 1),
+            'token_family_id' => $familyId,
+            'verified' => true,
+            'logged_in_at' => time(),
+        ];
     }
 
     /**

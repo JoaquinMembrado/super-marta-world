@@ -18,7 +18,7 @@ final class SessionManager
         }
 
         $name = (string) $this->config->get('security.session_name', 'SMW_SESSID');
-        $lifetime = max(300, (int) $this->config->get('security.session_lifetime', 7200));
+        $lifetime = max(300, (int) $this->config->get('security.session_lifetime', 86400));
         $httponly = (bool) $this->config->get('security.session_cookie_httponly', true);
         $samesite = (string) $this->config->get('security.session_cookie_samesite', 'Lax');
         if (!in_array($samesite, ['Lax', 'Strict', 'None'], true)) {

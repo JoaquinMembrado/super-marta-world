@@ -34,6 +34,7 @@ final class GameApiController
                 'protocol' => 'SMW-GAME-PROTOCOL-1.0',
                 'endpoints' => [
                     'GET /api/v1/estado',
+                    'POST /api/v1/auth/refresh',
                     'GET /api/v1/worlds/{worldSlug}',
                     'POST /api/v1/game-sessions/start',
                     'POST /api/v1/game-sessions/submit',

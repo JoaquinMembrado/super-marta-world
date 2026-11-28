@@ -246,6 +246,63 @@ final class AuthController
         return Response::redirect('/login');
     }
 
+    public function refreshToken(Request $request): Response
+    {
+        $payload = $request->json();
+        $csrfKey = (string) $this->config->get('security.csrf_token_key', '_smw_csrf_token');
+        $headerToken = $request->header('X-CSRF-Token');
+        $submittedToken = (is_string($headerToken) && $headerToken !== '')
+            ? $headerToken
+            : (is_string($payload[$csrfKey] ?? null) ? (string) $payload[$csrfKey] : $request->postString($csrfKey));
+
+        if (!$this->csrf->verify($submittedToken)) {
+            return Response::json([
+                'success' => false,
+                'data' => null,
+                'error' => [
+                    'code' => 'CSRF_INVALID',
+                    'message' => 'Token de seguridad CSRF caducado. Recarga la página.',
+                ],
+            ], 419);
+        }
+
+        $ip = $request->ip();
+        $rl = $this->rateLimiter->checkAndHit('auth_refresh', $ip);
+        if (!$rl['allowed']) {
+            return Response::json([
+                'success' => false,
+                'data' => null,
+                'error' => [
+                    'code' => 'RATE_LIMITED',
+                    'message' => "Demasiadas solicitudes de renovación. Espera {$rl['retry_after']} segundos.",
+                ],
+            ], 429);
+        }
+
+        $res = $this->auth->refreshSessionTokens($ip);
+        if (!$res['ok']) {
+            return Response::json([
+                'success' => false,
+                'data' => null,
+                'error' => [
+                    'code' => 'UNAUTHENTICATED',
+                    'message' => 'Tu sesión persistente ha caducado o no es válida. Inicia sesión de nuevo.',
+                ],
+            ], 401);
+        }
+
+        return Response::json([
+            'success' => true,
+            'data' => [
+                'authenticated' => true,
+                'access_token_ttl' => $res['access_token_ttl'],
+                'refresh_token_ttl' => $res['refresh_token_ttl'],
+                'csrf_token' => $this->csrf->token(),
+            ],
+            'error' => null,
+        ], 200);
+    }
+
     public function showForgotPassword(): Response
     {
         $cooldown = $this->remainingMailCooldown('password_forgot');
