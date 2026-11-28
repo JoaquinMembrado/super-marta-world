@@ -24,7 +24,7 @@ final class HealthController
             'success' => true,
             'data' => [
                 'service' => (string) $this->config->get('app.name', 'Super Marta World'),
-                'phase' => '1',
+                'phase' => (string) $this->config->get('app.phase', 'Fase 2 — Usuarios y Social'),
                 'php_version' => PHP_VERSION,
                 'https' => $request->isHttps(),
                 'database_connected' => $dbConnected,

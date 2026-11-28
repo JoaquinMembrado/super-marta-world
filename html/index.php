@@ -1,9 +1,17 @@
 <?php
 declare(strict_types=1);
 
+use SMW\Controllers\AuthController;
+use SMW\Controllers\FriendshipController;
+use SMW\Controllers\GameApiController;
+use SMW\Controllers\GameSandboxController;
 use SMW\Controllers\HealthController;
 use SMW\Controllers\HomeController;
+use SMW\Controllers\InvitationController;
+use SMW\Controllers\NotificationController;
 use SMW\Controllers\PlaceholderController;
+use SMW\Controllers\ProfileController;
+use SMW\Controllers\WorldController;
 use SMW\Core\Config;
 use SMW\Core\Database;
 use SMW\Core\ErrorHandler;
@@ -13,14 +21,21 @@ use SMW\Core\Response;
 use SMW\Core\Router;
 use SMW\Core\View;
 use SMW\Security\Csrf;
+use SMW\Security\PasswordHasher;
 use SMW\Security\SecurityHeaders;
 use SMW\Security\SessionManager;
-
-/**
- * Punto de entrada público de Super Marta World (html/index.php).
- * Todo el núcleo privado reside dentro de html/smw_core/, blindado frente a acceso HTTP directo
- * mediante html/.htaccess, html/smw_core/.htaccess e index.php (403) en cada carpeta interna.
- */
+use SMW\Services\AuditLogger;
+use SMW\Services\AuthService;
+use SMW\Services\GameChallengeRegistry;
+use SMW\Services\GameSessionService;
+use SMW\Services\InvitationService;
+use SMW\Services\Mailer;
+use SMW\Services\NotificationService;
+use SMW\Services\PlayerIdGenerator;
+use SMW\Services\ProfileService;
+use SMW\Services\RateLimiter;
+use SMW\Services\SocialService;
+use SMW\Services\WorldService;
 
 $projectRoot = __DIR__ . '/smw_core';
 
@@ -74,9 +89,32 @@ $csrf = new Csrf($config);
 $database = new Database($config, $logger);
 $view = new View((string) $config->get('paths.views', $projectRoot . '/views'), $config);
 
-$homeController = new HomeController($config, $view, $csrf);
 $healthController = new HealthController($config, $database);
 $placeholderController = new PlaceholderController();
+
+$passwordHasher = new PasswordHasher();
+$playerIdGenerator = new PlayerIdGenerator();
+$rateLimiter = new RateLimiter($database, $config);
+$auditLogger = new AuditLogger($database, $logger);
+$mailer = new Mailer($config, $logger);
+$notificationService = new NotificationService($database);
+$invitationService = new InvitationService($database, $config, $notificationService, $auditLogger);
+$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger);
+$profileService = new ProfileService($database, $config, $auditLogger);
+$socialService = new SocialService($database, $profileService, $notificationService, $auditLogger);
+$worldService = new WorldService($database, $config);
+$challengeRegistry = new GameChallengeRegistry();
+$gameSessionService = new GameSessionService($database, $worldService, $challengeRegistry, $notificationService, $auditLogger);
+
+$homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
+$authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter);
+$profileController = new ProfileController($config, $view, $csrf, $authService, $profileService, $socialService, $notificationService, $sessionManager, $worldService);
+$invitationController = new InvitationController($config, $view, $csrf, $authService, $invitationService, $notificationService, $rateLimiter, $sessionManager);
+$friendshipController = new FriendshipController($config, $view, $csrf, $authService, $socialService, $notificationService, $rateLimiter, $sessionManager);
+$notificationController = new NotificationController($config, $view, $csrf, $authService, $notificationService, $sessionManager);
+$worldController = new WorldController($config, $view, $csrf, $authService, $worldService, $notificationService);
+$gameSandboxController = new GameSandboxController($config, $authService);
+$gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
 
 $router = new Router();
 
@@ -84,11 +122,66 @@ $router = new Router();
 $router->get('/', static fn (Request $req): Response => $homeController->index($req));
 $router->get('/infra/salud', static fn (Request $req): Response => $healthController->check($req));
 
-// Rutas reservadas para fases posteriores (estructura lista, sin lógica de negocio)
-$router->get('/api/v1/estado', static fn (Request $req, array $params): Response => $placeholderController->apiNotReady($req, $params));
+// Rutas de Fase 2: Autenticación, verificación y recuperación
+$router->get('/register', static fn (Request $req): Response => $authController->showRegister($req));
+$router->post('/register', static fn (Request $req): Response => $authController->register($req));
+$router->get('/verify-email', static fn (Request $req): Response => $authController->verifyEmail($req));
+$router->get('/verify-email/resend', static fn (): Response => $authController->showResendVerification());
+$router->post('/verify-email/resend', static fn (Request $req): Response => $authController->resendVerification($req));
+$router->get('/login', static fn (Request $req): Response => $authController->showLogin($req));
+$router->post('/login', static fn (Request $req): Response => $authController->login($req));
+$router->post('/logout', static fn (Request $req): Response => $authController->logout($req));
+$router->get('/password/forgot', static fn (): Response => $authController->showForgotPassword());
+$router->post('/password/forgot', static fn (Request $req): Response => $authController->forgotPassword($req));
+$router->get('/password/reset', static fn (Request $req): Response => $authController->showResetPassword($req));
+$router->post('/password/reset', static fn (Request $req): Response => $authController->resetPassword($req));
+
+// Rutas de Fase 2: Perfil propio, cambio de contraseña y perfil público
+$router->get('/profile', static fn (): Response => $profileController->showOwnProfile());
+$router->get('/profile/edit', static fn (): Response => $profileController->showEdit());
+$router->post('/profile/edit', static fn (Request $req): Response => $profileController->update($req));
+$router->get('/profile/password', static fn (): Response => $profileController->showChangePassword());
+$router->post('/profile/password', static fn (Request $req): Response => $profileController->changePassword($req));
+$router->get('/players/{playerId}', static fn (Request $req, array $params): Response => $profileController->showPublic($params));
+
+// Rutas de Fase 2: Invitaciones
+$router->get('/invitations', static fn (): Response => $invitationController->index());
+$router->post('/invitations/create', static fn (Request $req): Response => $invitationController->create($req));
+$router->post('/invitations/revoke', static fn (Request $req): Response => $invitationController->revoke($req));
+
+// Rutas de Fase 2: Amistades y bloqueos
+$router->get('/friends', static fn (): Response => $friendshipController->index());
+$router->post('/friends/search', static fn (Request $req): Response => $friendshipController->search($req));
+$router->post('/friends/request', static fn (Request $req): Response => $friendshipController->sendRequest($req));
+$router->post('/friends/accept', static fn (Request $req): Response => $friendshipController->acceptRequest($req));
+$router->post('/friends/reject', static fn (Request $req): Response => $friendshipController->rejectRequest($req));
+$router->post('/friends/cancel', static fn (Request $req): Response => $friendshipController->cancelRequest($req));
+$router->post('/friends/remove', static fn (Request $req): Response => $friendshipController->removeFriend($req));
+$router->get('/blocks', static fn (): Response => $friendshipController->showBlocks());
+$router->post('/blocks/add', static fn (Request $req): Response => $friendshipController->addBlock($req));
+$router->post('/blocks/remove', static fn (Request $req): Response => $friendshipController->removeBlock($req));
+
+// Rutas de Fase 2: Notificaciones internas
+$router->get('/notifications', static fn (): Response => $notificationController->index());
+$router->post('/notifications/read', static fn (Request $req): Response => $notificationController->markRead($req));
+
+// Rutas de Fase 3: Mundos, Mapa de Tenerife, Misiones y Minijuegos aislados
+$router->get('/worlds', static fn (): Response => $worldController->index());
+$router->get('/worlds/{worldSlug}', static fn (Request $req, array $params): Response => $worldController->showWorld($params));
+$router->get('/worlds/{worldSlug}/missions/{missionSlug}', static fn (Request $req, array $params): Response => $worldController->showMission($params));
+$router->get('/worlds/{worldSlug}/missions/{missionSlug}/play', static fn (Request $req, array $params): Response => $worldController->playMission($req, $params));
+$router->get('/games/sandbox/{moduleSlug}', static fn (Request $req, array $params): Response => $gameSandboxController->serveModule($params));
+
+// API interna v1 (Mundos y Sesiones de Minijuego)
+$router->get('/api/v1/estado', static fn (): Response => $gameApiController->status());
+$router->get('/api/v1/worlds/{worldSlug}', static fn (Request $req, array $params): Response => $gameApiController->worldProgress($params));
+$router->post('/api/v1/game-sessions/start', static fn (Request $req): Response => $gameApiController->startSession($req));
+$router->post('/api/v1/game-sessions/submit', static fn (Request $req): Response => $gameApiController->submitSession($req));
+
+// Rutas reservadas para fases posteriores
 $router->get('/merengue', static fn (Request $req, array $params): Response => $placeholderController->adminNotReady($req, $params));
 
-$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config): Response {
+$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $csrf, $notificationService): Response {
     $headers = $statusCode === 405 && $allowedMethods !== []
         ? ['Allow' => implode(', ', $allowedMethods)]
         : [];
@@ -98,12 +191,18 @@ $response = $router->dispatch($request, static function (int $statusCode, string
         ? 'Este método HTTP no está habilitado para la ruta solicitada.'
         : 'La ruta que buscas no existe en este tramo del mapa.';
 
+    $currentUser = $authService->currentUser();
+    $unread = $currentUser !== null ? $notificationService->unreadCount((int) $currentUser['id']) : 0;
+
     $html = $view->render('pages/error', [
         'pageTitle' => $title . ' — ' . (string) $config->get('app.name', 'Super Marta World'),
         'statusCode' => $statusCode,
         'title' => $title,
         'publicMessage' => $message,
         'debugDetails' => $config->isDebug() ? "Ruta solicitada: {$path}" : null,
+        'currentUser' => $currentUser,
+        'csrfField' => $csrf->field(),
+        'unreadNotifications' => $unread,
     ]);
 
     return Response::html($html, $statusCode, $headers);

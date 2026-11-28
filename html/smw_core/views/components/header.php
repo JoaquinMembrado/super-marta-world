@@ -1,16 +1,66 @@
 <?php
 declare(strict_types=1);
-
-use SMW\Security\Sanitizer;
-
-/** @var string $appName */
+/** @var array<string, mixed>|null $currentUser */
+/** @var string|null $csrfField */
+/** @var int|null $unreadNotifications */
+$e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$unread = (int) ($unreadNotifications ?? 0);
+$isLoggedIn = !empty($currentUser) && is_array($currentUser);
+// Mantener la ruta /worlds disponible para futuros mundos; ocultar la pestaña mientras solo exista Tenerife.
+$showWorldsTab = false;
 ?>
 <header class="smw-header">
-    <div class="smw-brand">
-        <span class="smw-pixel-badge" aria-hidden="true">16-BIT</span>
-        <a href="/" class="smw-brand__link"><?= Sanitizer::html($appName) ?></a>
+    <div class="smw-container smw-header-inner">
+        <a href="<?= $isLoggedIn ? '/worlds/tenerife' : '/' ?>" class="smw-brand">
+            <img src="/assets/images/merengue-cap.svg" alt="" class="smw-brand-icon" width="34" height="34">
+            <span>Super Marta World</span>
+        </a>
+        <button type="button"
+                class="smw-btn smw-btn-ghost smw-btn-sm smw-nav-toggle"
+                aria-expanded="false"
+                aria-controls="smw-main-nav"
+                data-nav-toggle="smw-main-nav">
+            Menú
+        </button>
+        <nav id="smw-main-nav" class="smw-nav" aria-label="Navegación principal">
+            <?php if ($isLoggedIn): ?>
+                <a href="/worlds/tenerife" class="smw-nav-link smw-nav-link--highlight">🗺️ Tenerife</a>
+                <?php if ($showWorldsTab): ?>
+                    <a href="/worlds" class="smw-nav-link">Mundos</a>
+                <?php endif; ?>
+                <a href="/notifications" class="smw-nav-link">
+                    🔔 Avisos<?php if ($unread > 0): ?> <span class="smw-badge"><?= $unread ?></span><?php endif; ?>
+                </a>
+                <div class="smw-dropdown">
+                    <button type="button"
+                            class="smw-nav-link smw-dropdown-trigger"
+                            aria-expanded="false"
+                            aria-controls="smw-profile-menu"
+                            data-dropdown-toggle="smw-profile-menu">
+                        <img src="/assets/images/merengue-cap.svg" alt="" class="smw-nav-mini-icon" width="20" height="20">
+                        <span>Perfil</span>
+                        <span aria-hidden="true">▾</span>
+                    </button>
+                    <div id="smw-profile-menu" class="smw-dropdown-menu" hidden>
+                        <div class="smw-dropdown-header">
+                            <strong><?= $e($currentUser['nickname'] ?? 'Jugador') ?></strong>
+                            <small><?= $e($currentUser['player_id'] ?? '') ?></small>
+                        </div>
+                        <a href="/profile" class="smw-dropdown-item">👤 Mi perfil</a>
+                        <a href="/friends" class="smw-dropdown-item">🤝 Amigos</a>
+                        <a href="/invitations" class="smw-dropdown-item">🎟️ Invitaciones</a>
+                        <a href="/blocks" class="smw-dropdown-item">🚫 Bloqueos</a>
+                        <div class="smw-dropdown-divider"></div>
+                        <form method="post" action="/logout" class="smw-dropdown-form">
+                            <?= $csrfField ?? '' ?>
+                            <button type="submit" class="smw-dropdown-item smw-dropdown-item--danger">🚪 Cerrar sesión</button>
+                        </form>
+                    </div>
+                </div>
+            <?php else: ?>
+                <a href="/login" class="smw-nav-link">Iniciar sesión</a>
+                <a href="/register" class="smw-btn smw-btn-primary smw-btn-sm">Registro con invitación</a>
+            <?php endif; ?>
+        </nav>
     </div>
-    <nav class="smw-nav" aria-label="Navegación inicial">
-        <span class="smw-status-pill">Fase 1: Base Activa</span>
-    </nav>
 </header>

@@ -1,0 +1,701 @@
+<?php
+declare(strict_types=1);
+
+namespace SMW\Services;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use PDO;
+use SMW\Core\Config;
+use SMW\Core\Database;
+use SMW\Security\PasswordHasher;
+use SMW\Security\SessionManager;
+use SMW\Validators\NicknameValidator;
+
+final class AuthService
+{
+    public function __construct(
+        private readonly Database $database,
+        private readonly Config $config,
+        private readonly PasswordHasher $hasher,
+        private readonly PlayerIdGenerator $playerIdGen,
+        private readonly InvitationService $invitations,
+        private readonly Mailer $mailer,
+        private readonly SessionManager $sessionManager,
+        private readonly AuditLogger $audit
+    ) {
+    }
+
+    public static function normalizeNickname(string $nickname): string
+    {
+        return NicknameValidator::normalize($nickname);
+    }
+
+    public static function normalizeEmail(string $email): string
+    {
+        return mb_strtolower(trim($email), 'UTF-8');
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{ok: bool, errors?: array<int, string>, user?: array<string, mixed>, mail_sent?: bool}
+     */
+    public function register(array $input, ?string $ipAddress = null): array
+    {
+        $rawNick = is_string($input['nickname'] ?? null) ? (string) $input['nickname'] : '';
+        $nickCheck = NicknameValidator::validate($rawNick);
+        $cleanNick = $nickCheck['clean'];
+        $nickNorm = $nickCheck['normalized'];
+
+        $rawEmail = is_string($input['email'] ?? null) ? (string) $input['email'] : '';
+        $emailNorm = self::normalizeEmail($rawEmail);
+
+        $password = is_string($input['password'] ?? null) ? (string) $input['password'] : '';
+        $passwordConfirm = is_string($input['password_confirmation'] ?? null) ? (string) $input['password_confirmation'] : '';
+        $inviteCode = is_string($input['invitation_code'] ?? null) ? (string) $input['invitation_code'] : '';
+
+        $errors = $nickCheck['errors'];
+
+        if ($emailNorm === '' || filter_var($emailNorm, FILTER_VALIDATE_EMAIL) === false || mb_strlen($emailNorm) > 190) {
+            $errors[] = 'Introduce una dirección de correo electrónico válida.';
+        }
+
+        $passwordErrors = $this->validatePasswordStrength($password);
+        foreach ($passwordErrors as $pErr) {
+            $errors[] = $pErr;
+        }
+
+        if ($password !== $passwordConfirm) {
+            $errors[] = 'La confirmación de contraseña no coincide.';
+        }
+
+        $normalizedInvite = InvitationService::normalizeCode($inviteCode);
+        if ($normalizedInvite === '') {
+            $errors[] = 'Es obligatorio introducir un código de invitación válido.';
+        }
+
+        if ($errors !== []) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $invCheck = $this->invitations->lockAndValidateForRegistration($pdo, $normalizedInvite);
+            if (!$invCheck['ok'] || !is_array($invCheck['invitation'] ?? null)) {
+                $pdo->rollBack();
+                return ['ok' => false, 'errors' => [(string) ($invCheck['error'] ?? 'Código de invitación no válido.')]];
+            }
+            $invitation = $invCheck['invitation'];
+
+            $dupStmt = $pdo->prepare(
+                'SELECT id FROM users WHERE email_normalized = :email OR nickname_normalized = :nick LIMIT 1'
+            );
+            $dupStmt->execute(['email' => $emailNorm, 'nick' => $nickNorm]);
+            if ($dupStmt->fetchColumn() !== false) {
+                $pdo->rollBack();
+                return [
+                    'ok' => false,
+                    'errors' => ['No se ha podido completar el registro con los datos proporcionados. Comprueba que el nickname y el correo no estén ya en uso y que el código sea válido.'],
+                ];
+            }
+
+            $playerId = $this->playerIdGen->generateUnique($pdo);
+            $passwordHash = $this->hasher->hash($password);
+            $defaultAvatar = (string) $this->config->get('profile.default_avatar', 'marta_explorer');
+            $inviterId = (int) $invitation['inviter_user_id'];
+
+            $insUser = $pdo->prepare(
+                "INSERT INTO users (
+                    player_id, nickname, nickname_normalized, email, email_normalized,
+                    password_hash, age, avatar_key, account_status, email_verified_at,
+                    invited_by_user_id, created_at, updated_at
+                ) VALUES (
+                    :player_id, :nickname, :nick_norm, :email, :email_norm,
+                    :password_hash, NULL, :avatar_key, 'pending_verification', NULL,
+                    :invited_by, UTC_TIMESTAMP(), UTC_TIMESTAMP()
+                )"
+            );
+            $insUser->execute([
+                'player_id' => $playerId,
+                'nickname' => $cleanNick,
+                'nick_norm' => $nickNorm,
+                'email' => $emailNorm,
+                'email_norm' => $emailNorm,
+                'password_hash' => $passwordHash,
+                'avatar_key' => $defaultAvatar,
+                'invited_by' => $inviterId,
+            ]);
+
+            $newUserId = (int) $pdo->lastInsertId();
+
+            $this->invitations->consumeInvitation($pdo, (int) $invitation['id'], $inviterId, $newUserId, $cleanNick);
+
+            [$plainToken, $ttlHours] = $this->createVerificationTokenRecord($pdo, $newUserId);
+
+            $pdo->commit();
+
+            $verifyUrl = $this->buildAbsoluteUrl('/verify-email?token=' . urlencode($plainToken));
+            $mailSent = $this->mailer->sendVerificationEmail($emailNorm, $cleanNick, $verifyUrl, $ttlHours);
+
+            $this->audit->log($newUserId, 'user_registered', 'user', (string) $newUserId, [
+                'player_id' => $playerId,
+                'invitation_id' => (int) $invitation['id'],
+            ], $ipAddress);
+
+            return [
+                'ok' => true,
+                'user' => [
+                    'id' => $newUserId,
+                    'player_id' => $playerId,
+                    'nickname' => $cleanNick,
+                    'email' => $emailNorm,
+                ],
+                'mail_sent' => $mailSent,
+            ];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    public function verifyEmailToken(string $rawToken, ?string $ipAddress = null): array
+    {
+        $token = trim($rawToken);
+        if ($token === '' || strlen($token) < 32 || ctype_xdigit($token) === false) {
+            return ['ok' => false, 'message' => 'El enlace de verificación no es válido.'];
+        }
+
+        $tokenHash = hash('sha256', $token);
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT evt.id, evt.user_id, evt.expires_at, evt.used_at, u.account_status, u.email_verified_at
+                 FROM email_verification_tokens evt
+                 INNER JOIN users u ON u.id = evt.user_id
+                 WHERE evt.token_hash = :hash
+                 FOR UPDATE'
+            );
+            $stmt->execute(['hash' => $tokenHash]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($row)) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'El enlace de verificación no es válido o ya ha sido utilizado.'];
+            }
+
+            if ($row['used_at'] !== null) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'Este enlace de verificación ya fue utilizado anteriormente.'];
+            }
+
+            $nowUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+            if ((string) $row['expires_at'] <= $nowUtc) {
+                $pdo->rollBack();
+                return ['ok' => false, 'message' => 'El enlace de verificación ha caducado. Puedes solicitar uno nuevo.'];
+            }
+
+            $markUsed = $pdo->prepare(
+                'UPDATE email_verification_tokens SET used_at = UTC_TIMESTAMP() WHERE id = :id'
+            );
+            $markUsed->execute(['id' => (int) $row['id']]);
+
+            $userId = (int) $row['user_id'];
+            $newStatus = (string) $row['account_status'] === 'suspended' ? 'suspended' : 'active';
+
+            $updUser = $pdo->prepare(
+                'UPDATE users
+                 SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()),
+                     account_status = :status,
+                     updated_at = UTC_TIMESTAMP()
+                 WHERE id = :uid'
+            );
+            $updUser->execute(['status' => $newStatus, 'uid' => $userId]);
+
+            $pdo->commit();
+
+            $this->audit->log($userId, 'email_verified', 'user', (string) $userId, [], $ipAddress);
+
+            if ($newStatus === 'suspended') {
+                return ['ok' => false, 'message' => 'Tu correo se ha registrado, pero la cuenta está suspendida.'];
+            }
+
+            return ['ok' => true, 'message' => '¡Correo verificado! Tu cuenta ya está activa y puedes iniciar sesión.'];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    public function resendVerification(string $rawEmail, ?string $ipAddress = null): array
+    {
+        $emailNorm = self::normalizeEmail($rawEmail);
+        $genericMsg = 'Si existe una cuenta pendiente de verificación asociada a ese correo, se ha procesado el envío de un nuevo enlace.';
+
+        if ($emailNorm === '' || filter_var($emailNorm, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => true, 'message' => $genericMsg];
+        }
+
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT id, nickname, email_normalized, account_status, email_verified_at
+                 FROM users
+                 WHERE email_normalized = :email
+                 LIMIT 1"
+            );
+            $stmt->execute(['email' => $emailNorm]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($user) || $user['email_verified_at'] !== null || (string) $user['account_status'] === 'suspended') {
+                $pdo->rollBack();
+                return ['ok' => true, 'message' => $genericMsg];
+            }
+
+            $userId = (int) $user['id'];
+
+            $invalidate = $pdo->prepare(
+                'UPDATE email_verification_tokens SET used_at = UTC_TIMESTAMP() WHERE user_id = :uid AND used_at IS NULL'
+            );
+            $invalidate->execute(['uid' => $userId]);
+
+            [$plainToken, $ttlHours] = $this->createVerificationTokenRecord($pdo, $userId);
+            $pdo->commit();
+
+            $verifyUrl = $this->buildAbsoluteUrl('/verify-email?token=' . urlencode($plainToken));
+            $this->mailer->sendVerificationEmail((string) $user['email_normalized'], (string) $user['nickname'], $verifyUrl, $ttlHours);
+            $this->audit->log($userId, 'verification_resent', 'user', (string) $userId, [], $ipAddress);
+
+            return ['ok' => true, 'message' => $genericMsg];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, error?: string, requires_verification?: bool}
+     */
+    public function login(string $rawEmail, string $password, ?string $ipAddress = null): array
+    {
+        $emailNorm = self::normalizeEmail($rawEmail);
+        if ($emailNorm === '' || $password === '') {
+            return ['ok' => false, 'error' => 'Introduce tu correo electrónico y contraseña.'];
+        }
+
+        $pdo = $this->database->getConnection();
+        $stmt = $pdo->prepare(
+            'SELECT id, player_id, nickname, email_normalized, password_hash, session_version, avatar_key, account_status, email_verified_at
+             FROM users
+             WHERE email_normalized = :email
+             LIMIT 1'
+        );
+        $stmt->execute(['email' => $emailNorm]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!is_array($user) || !$this->hasher->verify($password, (string) $user['password_hash'])) {
+            $this->audit->log(null, 'login_failed', 'user', null, [], $ipAddress);
+            return ['ok' => false, 'error' => 'Correo electrónico o contraseña incorrectos.'];
+        }
+
+        $userId = (int) $user['id'];
+        $status = (string) $user['account_status'];
+
+        if ($status === 'suspended') {
+            $this->audit->log($userId, 'login_blocked_suspended', 'user', (string) $userId, [], $ipAddress);
+            return ['ok' => false, 'error' => 'Esta cuenta no se encuentra disponible.'];
+        }
+
+        if ($status === 'pending_verification' || $user['email_verified_at'] === null) {
+            return [
+                'ok' => false,
+                'requires_verification' => true,
+                'error' => 'Debes verificar tu correo electrónico antes de iniciar sesión.',
+            ];
+        }
+
+        $newHash = $this->hasher->needsRehash((string) $user['password_hash'])
+            ? $this->hasher->hash($password)
+            : null;
+
+        if ($newHash !== null) {
+            $upd = $pdo->prepare(
+                'UPDATE users SET password_hash = :hash, last_login_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE id = :id'
+            );
+            $upd->execute(['hash' => $newHash, 'id' => $userId]);
+        } else {
+            $upd = $pdo->prepare('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = :id');
+            $upd->execute(['id' => $userId]);
+        }
+
+        $this->sessionManager->regenerate(true);
+        $_SESSION['_smw_user'] = [
+            'id' => $userId,
+            'player_id' => (string) $user['player_id'],
+            'nickname' => (string) $user['nickname'],
+            'avatar_key' => (string) $user['avatar_key'],
+            'session_version' => (int) ($user['session_version'] ?? 1),
+            'verified' => true,
+            'logged_in_at' => time(),
+        ];
+
+        $this->audit->log($userId, 'login_success', 'user', (string) $userId, [], $ipAddress);
+        return ['ok' => true];
+    }
+
+    public function logout(?string $ipAddress = null): void
+    {
+        $userId = $this->currentUserId();
+        $this->sessionManager->resetSession();
+        if ($userId !== null) {
+            $this->audit->log($userId, 'logout', 'user', (string) $userId, [], $ipAddress);
+        }
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    public function requestPasswordReset(string $rawEmail, ?string $ipAddress = null): array
+    {
+        $emailNorm = self::normalizeEmail($rawEmail);
+        $genericMsg = 'Si el correo está asociado a una cuenta registrada, te hemos enviado instrucciones para restablecer la contraseña.';
+
+        if ($emailNorm === '' || filter_var($emailNorm, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => true, 'message' => $genericMsg];
+        }
+
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, nickname, email_normalized, account_status FROM users WHERE email_normalized = :email LIMIT 1'
+            );
+            $stmt->execute(['email' => $emailNorm]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($user) || (string) $user['account_status'] === 'suspended') {
+                $pdo->rollBack();
+                return ['ok' => true, 'message' => $genericMsg];
+            }
+
+            $userId = (int) $user['id'];
+
+            $invOld = $pdo->prepare(
+                'UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE user_id = :uid AND used_at IS NULL'
+            );
+            $invOld->execute(['uid' => $userId]);
+
+            $ttlMinutes = max(10, (int) $this->config->get('mail.password_reset_ttl_minutes', 60));
+            $plainToken = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $plainToken);
+            $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
+                ->modify("+{$ttlMinutes} minutes")
+                ->format('Y-m-d H:i:s');
+
+            $ins = $pdo->prepare(
+                'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, created_at)
+                 VALUES (:uid, :hash, :exp, UTC_TIMESTAMP())'
+            );
+            $ins->execute([
+                'uid' => $userId,
+                'hash' => $tokenHash,
+                'exp' => $expiresAt,
+            ]);
+
+            $pdo->commit();
+
+            $resetUrl = $this->buildAbsoluteUrl('/password/reset?token=' . urlencode($plainToken));
+            $this->mailer->sendPasswordResetEmail((string) $user['email_normalized'], (string) $user['nickname'], $resetUrl, $ttlMinutes);
+            $this->audit->log($userId, 'password_reset_requested', 'user', (string) $userId, [], $ipAddress);
+
+            return ['ok' => true, 'message' => $genericMsg];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, errors?: array<int, string>}
+     */
+    public function resetPassword(string $rawToken, string $newPassword, string $confirmPassword, ?string $ipAddress = null): array
+    {
+        $token = trim($rawToken);
+        $errors = [];
+
+        if ($token === '' || strlen($token) < 32 || ctype_xdigit($token) === false) {
+            $errors[] = 'El enlace de restablecimiento no es válido.';
+        }
+
+        foreach ($this->validatePasswordStrength($newPassword) as $err) {
+            $errors[] = $err;
+        }
+
+        if ($newPassword !== $confirmPassword) {
+            $errors[] = 'La confirmación de contraseña no coincide.';
+        }
+
+        if ($errors !== []) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+
+        $tokenHash = hash('sha256', $token);
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at, u.account_status
+                 FROM password_reset_tokens prt
+                 INNER JOIN users u ON u.id = prt.user_id
+                 WHERE prt.token_hash = :hash
+                 FOR UPDATE'
+            );
+            $stmt->execute(['hash' => $tokenHash]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($row) || $row['used_at'] !== null) {
+                $pdo->rollBack();
+                return ['ok' => false, 'errors' => ['Este enlace de restablecimiento no es válido o ya ha sido utilizado.']];
+            }
+
+            $nowUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+            if ((string) $row['expires_at'] <= $nowUtc) {
+                $pdo->rollBack();
+                return ['ok' => false, 'errors' => ['Este enlace de restablecimiento ha caducado. Solicita uno nuevo.']];
+            }
+
+            if ((string) $row['account_status'] === 'suspended') {
+                $pdo->rollBack();
+                return ['ok' => false, 'errors' => ['No es posible restablecer la contraseña de esta cuenta.']];
+            }
+
+            $userId = (int) $row['user_id'];
+            $newHash = $this->hasher->hash($newPassword);
+
+            $updUser = $pdo->prepare(
+                'UPDATE users
+                 SET password_hash = :hash,
+                     session_version = session_version + 1,
+                     updated_at = UTC_TIMESTAMP()
+                 WHERE id = :uid'
+            );
+            $updUser->execute(['hash' => $newHash, 'uid' => $userId]);
+
+            $markAllUsed = $pdo->prepare(
+                'UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE user_id = :uid AND used_at IS NULL'
+            );
+            $markAllUsed->execute(['uid' => $userId]);
+
+            $pdo->commit();
+
+            if ($this->currentUserId() === $userId) {
+                $this->sessionManager->resetSession();
+            }
+
+            $this->audit->log($userId, 'password_reset_completed', 'user', (string) $userId, [], $ipAddress);
+            return ['ok' => true];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, errors?: array<int, string>}
+     */
+    public function changePassword(
+        int $userId,
+        string $currentPassword,
+        string $newPassword,
+        string $confirmPassword,
+        ?string $ipAddress = null
+    ): array {
+        $errors = [];
+        if ($currentPassword === '') {
+            $errors[] = 'Debes introducir tu contraseña actual.';
+        }
+
+        foreach ($this->validatePasswordStrength($newPassword) as $err) {
+            $errors[] = $err;
+        }
+
+        if ($newPassword !== $confirmPassword) {
+            $errors[] = 'La confirmación de la nueva contraseña no coincide.';
+        }
+
+        if ($currentPassword !== '' && $newPassword === $currentPassword) {
+            $errors[] = 'La nueva contraseña debe ser diferente de la contraseña actual.';
+        }
+
+        if ($errors !== []) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, password_hash, session_version, account_status FROM users WHERE id = :uid FOR UPDATE'
+            );
+            $stmt->execute(['uid' => $userId]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($user) || (string) $user['account_status'] !== 'active') {
+                $pdo->rollBack();
+                return ['ok' => false, 'errors' => ['No es posible cambiar la contraseña de esta cuenta.']];
+            }
+
+            if (!$this->hasher->verify($currentPassword, (string) $user['password_hash'])) {
+                $pdo->rollBack();
+                $this->audit->log($userId, 'password_change_failed', 'user', (string) $userId, [], $ipAddress);
+                return ['ok' => false, 'errors' => ['La contraseña actual no es correcta.']];
+            }
+
+            $newHash = $this->hasher->hash($newPassword);
+            $newVersion = (int) ($user['session_version'] ?? 1) + 1;
+
+            $upd = $pdo->prepare(
+                'UPDATE users
+                 SET password_hash = :hash,
+                     session_version = :ver,
+                     updated_at = UTC_TIMESTAMP()
+                 WHERE id = :uid'
+            );
+            $upd->execute(['hash' => $newHash, 'ver' => $newVersion, 'uid' => $userId]);
+
+            $pdo->commit();
+
+            $this->sessionManager->regenerate(true);
+            if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['_smw_user'])) {
+                $_SESSION['_smw_user']['session_version'] = $newVersion;
+            }
+
+            $this->audit->log($userId, 'password_changed', 'user', (string) $userId, [], $ipAddress);
+            return ['ok' => true];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function currentUserId(): ?int
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return null;
+        }
+        $sessionUser = $_SESSION['_smw_user'] ?? null;
+        if (!is_array($sessionUser) || !isset($sessionUser['id'])) {
+            return null;
+        }
+        $id = (int) $sessionUser['id'];
+        return $id > 0 ? $id : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function currentUser(): ?array
+    {
+        $userId = $this->currentUserId();
+        if ($userId === null) {
+            return null;
+        }
+
+        $stmt = $this->database->getConnection()->prepare(
+            'SELECT id, player_id, nickname, email, age, avatar_key, account_status, email_verified_at, session_version, invited_by_user_id, created_at, last_login_at
+             FROM users WHERE id = :id LIMIT 1'
+        );
+        $stmt->execute(['id' => $userId]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $sessionVer = (int) ($_SESSION['_smw_user']['session_version'] ?? 0);
+        if (
+            !is_array($user)
+            || (string) $user['account_status'] !== 'active'
+            || $user['email_verified_at'] === null
+            || (int) ($user['session_version'] ?? 1) !== $sessionVer
+        ) {
+            $this->sessionManager->resetSession();
+            return null;
+        }
+
+        $_SESSION['_smw_user']['nickname'] = (string) $user['nickname'];
+        $_SESSION['_smw_user']['avatar_key'] = (string) $user['avatar_key'];
+        return $user;
+    }
+
+    /**
+     * @return array{0: string, 1: int}
+     */
+    private function createVerificationTokenRecord(PDO $pdo, int $userId): array
+    {
+        $ttlHours = max(1, (int) $this->config->get('mail.verification_ttl_hours', 24));
+        $plainToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $plainToken);
+        $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
+            ->modify("+{$ttlHours} hours")
+            ->format('Y-m-d H:i:s');
+
+        $ins = $pdo->prepare(
+            'INSERT INTO email_verification_tokens (user_id, token_hash, expires_at, created_at)
+             VALUES (:uid, :hash, :exp, UTC_TIMESTAMP())'
+        );
+        $ins->execute([
+            'uid' => $userId,
+            'hash' => $tokenHash,
+            'exp' => $expiresAt,
+        ]);
+
+        return [$plainToken, $ttlHours];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function validatePasswordStrength(string $password): array
+    {
+        $errors = [];
+        if (strlen($password) < 8) {
+            $errors[] = 'La contraseña debe tener al menos 8 caracteres.';
+        }
+        if (strlen($password) > 128) {
+            $errors[] = 'La contraseña no puede superar los 128 caracteres.';
+        }
+        if (preg_match('/[A-Za-z]/', $password) !== 1 || preg_match('/[0-9]/', $password) !== 1) {
+            $errors[] = 'La contraseña debe incluir al menos una letra y un número.';
+        }
+        return $errors;
+    }
+
+    private function buildAbsoluteUrl(string $pathWithQuery): string
+    {
+        $baseUrl = rtrim((string) $this->config->get('app.url', 'https://www.super-marta-world.com'), '/');
+        return $baseUrl . '/' . ltrim($pathWithQuery, '/');
+    }
+}

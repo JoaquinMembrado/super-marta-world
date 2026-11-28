@@ -75,7 +75,7 @@ final class SessionManager
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
             setcookie(
-                session_name(),
+                (string) session_name(),
                 '',
                 [
                     'expires' => time() - 42000,
@@ -89,5 +89,32 @@ final class SessionManager
         }
         session_destroy();
         session_start();
+    }
+
+    public function setFlash(string $key, mixed $value): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        if (!isset($_SESSION['_smw_flash']) || !is_array($_SESSION['_smw_flash'])) {
+            $_SESSION['_smw_flash'] = [];
+        }
+        $_SESSION['_smw_flash'][$key] = $value;
+    }
+
+    public function pullFlash(string $key, mixed $default = null): mixed
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return $default;
+        }
+        if (!isset($_SESSION['_smw_flash']) || !is_array($_SESSION['_smw_flash'])) {
+            return $default;
+        }
+        if (!array_key_exists($key, $_SESSION['_smw_flash'])) {
+            return $default;
+        }
+        $val = $_SESSION['_smw_flash'][$key];
+        unset($_SESSION['_smw_flash'][$key]);
+        return $val;
     }
 }

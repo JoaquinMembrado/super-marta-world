@@ -5,6 +5,7 @@ use SMW\Security\Sanitizer;
 
 /** @var string $appName */
 /** @var string $phaseLabel */
+/** @var array<string, mixed>|null $currentUser */
 ?>
 <section class="smw-card smw-hero" aria-labelledby="hero-title">
     <div class="smw-pixel-horizon" aria-hidden="true">
@@ -16,41 +17,60 @@ use SMW\Security\Sanitizer;
 
     <p class="smw-kicker"><?= Sanitizer::html($phaseLabel) ?></p>
     <h1 id="hero-title" class="smw-title"><?= Sanitizer::html($appName) ?></h1>
-    <p class="smw-lead">
-        Bienvenido a la base técnica inicial de <strong>Super Marta World</strong>.
-        Estamos preparando el terreno —caminos, colinas, rutas seguras y conexión a base de datos—
-        antes de abrir las puertas a las cuentas, el mapa y las misiones.
-    </p>
 
-    <div class="smw-notice" role="status">
-        <strong>Estado del proyecto:</strong> Esta pantalla corresponde exclusivamente a la
-        <strong>Fase 1 (Infraestructura)</strong>. El registro, inicio de sesión, perfil, amistades,
-        mapa y minijuegos aún no están implementados y se incorporarán en fases posteriores.
-    </div>
+    <?php if (!empty($currentUser) && is_array($currentUser)): ?>
+        <p class="smw-lead">
+            ¡Hola, <strong><?= Sanitizer::html((string) ($currentUser['nickname'] ?? 'Aventurero')) ?></strong>!
+            Tu ficha de jugador (<code><?= Sanitizer::html((string) ($currentUser['player_id'] ?? '')) ?></code>) ya está lista en Super Marta World.
+        </p>
+        <div class="smw-actions">
+            <a href="/worlds/tenerife" class="smw-btn smw-btn-primary">Explorar Isla de Tenerife</a>
+            <a href="/profile" class="smw-btn smw-btn-secondary">Ir a mi perfil</a>
+            <a href="/friends" class="smw-btn smw-btn-ghost">Amigos y búsqueda</a>
+            <a href="/invitations" class="smw-btn smw-btn-ghost">Mis invitaciones</a>
+        </div>
+        <div class="smw-notice smw-mt-md" role="status">
+            <strong>¡Primer mundo abierto!</strong> Ya puedes explorar el mapa interactivo de la <strong>Isla de Tenerife</strong>,
+            iniciar tu aventura en el Aeropuerto y desbloquear nuevas etapas hacia el Pico del Teide.
+        </div>
+    <?php else: ?>
+        <p class="smw-lead">
+            Bienvenido a <strong>Super Marta World</strong>, un universo de aventuras, acertijos y descubrimientos
+            pensado para explorar con tranquilidad, privacidad y a tu propio ritmo.
+        </p>
+        <div class="smw-actions">
+            <a href="/login" class="smw-btn smw-btn-primary">Iniciar sesión</a>
+            <a href="/register" class="smw-btn smw-btn-secondary">Crear cuenta con invitación</a>
+        </div>
+        <div class="smw-notice smw-mt-md" role="status">
+            <strong>Acceso por invitación:</strong> El registro requiere un código de invitación válido y verificación de correo electrónico.
+            El mapa del mundo y los minijuegos llegarán en las siguientes fases.
+        </div>
+    <?php endif; ?>
 </section>
 
-<section class="smw-grid" aria-label="Principios y estado técnico inicial">
+<section class="smw-grid" aria-label="Principios de Super Marta World">
     <article class="smw-card">
         <h2 class="smw-h2">Juego a tu ritmo</h2>
         <p class="smw-text">
-            Un espacio pensado para explorar y disfrutar sin prisas, sin penalizaciones por desconectarte
-            y sin presiones sociales ni chats abiertos.
+            Una aventura pensada para disfrutar sin prisas, sin penalizaciones por desconectarte,
+            sin rankings de presión ni chats abiertos.
         </p>
     </article>
 
     <article class="smw-card">
-        <h2 class="smw-h2">Privacidad y seguridad</h2>
+        <h2 class="smw-h2">Privacidad por defecto</h2>
         <p class="smw-text">
-            Núcleo PHP y configuración aislados del acceso web directo, sesiones protegidas, cabeceras HTTP
-            de seguridad y registro controlado de errores.
+            Búsqueda de jugadores únicamente por ID público, perfiles públicos mínimos, sin correo visible,
+            sin mensajes privados y control total de bloqueos.
         </p>
     </article>
 
     <article class="smw-card">
-        <h2 class="smw-h2">Arquitectura por fases</h2>
+        <h2 class="smw-h2">Amistades voluntarias</h2>
         <p class="smw-text">
-            Cada etapa se construye sobre cimientos estables: infraestructura, usuarios, perfil,
-            invitaciones, amistades, mundo y minijuegos independientes.
+            Las invitaciones permiten unirse al universo sin crear vínculos automáticos. Todas las solicitudes
+            pueden aceptarse, rechazarse o ignorarse libremente.
         </p>
     </article>
 </section>

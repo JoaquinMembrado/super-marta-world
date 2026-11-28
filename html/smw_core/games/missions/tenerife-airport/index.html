@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Aeropuerto de Tenerife — Salto en paracaídas</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #0a1b36;
+            color: #f8fafc;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .game-shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100dvh;
+            max-width: 920px;
+            margin: 0 auto;
+            padding: 0.45rem;
+            gap: 0.45rem;
+        }
+        .pw-hud {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.35rem;
+            flex-shrink: 0;
+        }
+        .pw-hud-box {
+            background: #090d1a;
+            border: 2px solid #3b4b80;
+            border-radius: 7px;
+            padding: 0.28rem 0.4rem;
+            text-align: center;
+            font-family: "Courier New", Courier, monospace;
+        }
+        .pw-hud-box small {
+            display: block;
+            font-size: 0.65rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+        .pw-hud-box strong {
+            font-size: 0.9rem;
+            color: #f7c948;
+        }
+        .banner {
+            padding: 0.45rem 0.7rem;
+            border-radius: 7px;
+            border: 2px solid #38bdf8;
+            background: rgba(56, 189, 248, 0.16);
+            color: #e0f2fe;
+            font-size: 0.84rem;
+            display: none;
+            flex-shrink: 0;
+            text-align: center;
+            font-weight: 600;
+        }
+        .banner.show { display: block; }
+        .banner.ok { border-color: #4ade80; background: rgba(74, 222, 128, 0.18); color: #dcfce7; }
+        .banner.warn { border-color: #facc15; background: rgba(250, 204, 21, 0.16); color: #fef08a; }
+
+        .pw-canvas-wrap {
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 200px;
+            background: #0e4c85;
+            border: 3px solid #3b4b80;
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pw-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            image-rendering: pixelated;
+            touch-action: none;
+        }
+        .pw-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.65rem;
+            padding: 1rem;
+            background: rgba(9, 13, 26, 0.78);
+            text-align: center;
+        }
+        .pw-overlay[hidden] { display: none; }
+        .pw-overlay h2 {
+            margin: 0;
+            font-family: "Courier New", Courier, monospace;
+            color: #f7c948;
+            font-size: clamp(1.05rem, 3.2vw, 1.35rem);
+        }
+        .pw-overlay p {
+            margin: 0;
+            max-width: 440px;
+            color: #e2e8f0;
+            font-size: 0.88rem;
+            line-height: 1.45;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            padding: 0.68rem 1.25rem;
+            border-radius: 8px;
+            border: 2px solid #b48312;
+            background: #f7c948;
+            color: #11162b;
+            font-weight: 800;
+            font-size: 0.96rem;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .btn:disabled { opacity: 0.52; cursor: not-allowed; }
+
+        /* Controles táctiles ergonómicos para móvil y tablet */
+        .pw-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            background: #0b0f1f;
+            border: 2px solid #2b3863;
+            border-radius: 10px;
+            padding: 0.5rem 0.7rem;
+            flex-shrink: 0;
+        }
+        .pw-dpad {
+            display: inline-grid;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(2, 46px);
+            gap: 0.3rem;
+            align-items: center;
+            justify-items: center;
+        }
+        .pw-key {
+            width: 52px;
+            height: 46px;
+            border-radius: 9px;
+            border: 2px solid #475569;
+            background: #1e293b;
+            color: #f8fafc;
+            font-weight: 800;
+            font-size: 1.15rem;
+            cursor: pointer;
+            touch-action: none;
+            box-shadow: 0 3px 0 #090d1a;
+        }
+        .pw-key:active,
+        .pw-key.pressed {
+            background: #f7c948;
+            color: #11162b;
+            border-color: #b48312;
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #090d1a;
+        }
+        .pw-action-col {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 0.3rem;
+            flex: 1;
+        }
+        .btn-chute {
+            width: 100%;
+            max-width: 240px;
+            min-height: 58px;
+            background: linear-gradient(180deg, #4ade80 0%, #22c55e 100%);
+            border-color: #15803d;
+            color: #052e16;
+            font-size: 0.98rem;
+            box-shadow: 0 4px 0 #14532d;
+        }
+        .btn-chute.urgent {
+            animation: pulseUrgent 0.7s ease-in-out infinite;
+        }
+        @keyframes pulseUrgent {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.75); }
+            50% { box-shadow: 0 0 0 12px rgba(74, 222, 128, 0); }
+        }
+        .pw-tip {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            text-align: right;
+        }
+        @media (max-width: 520px) {
+            .pw-dpad {
+                grid-template-columns: repeat(3, 46px);
+                grid-template-rows: repeat(2, 42px);
+            }
+            .pw-key { width: 46px; height: 42px; font-size: 1.05rem; }
+            .btn-chute { min-height: 54px; font-size: 0.88rem; padding: 0.5rem 0.7rem; }
+            .pw-tip { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <main class="game-shell">
+        <div class="pw-hud">
+            <div class="pw-hud-box"><small>Altitud</small><strong id="hud-alt">800 m</strong></div>
+            <div class="pw-hud-box"><small>Aros</small><strong id="hud-rings">0 / 4</strong></div>
+            <div class="pw-hud-box"><small>Paracaídas</small><strong id="hud-chute">Cerrado</strong></div>
+            <div class="pw-hud-box"><small>Brisa</small><strong id="hud-wind">—</strong></div>
+        </div>
+
+        <div class="banner" id="feedback-banner" role="status" aria-live="polite"></div>
+
+        <div class="pw-canvas-wrap">
+            <canvas id="sky-canvas" class="pw-canvas" width="740" height="420"></canvas>
+            <div id="sky-overlay" class="pw-overlay">
+                <h2 id="ov-title">Pilotwings · Salto sobre Tenerife</h2>
+                <p id="ov-text">Conectando con Super Marta World...</p>
+                <button type="button" id="ov-btn" class="btn" disabled>Cargando...</button>
+            </div>
+        </div>
+
+        <div class="pw-controls">
+            <div class="pw-dpad" aria-label="Cruceta táctil de dirección">
+                <span></span>
+                <button type="button" class="pw-key" id="key-up" aria-label="Arriba">▲</button>
+                <span></span>
+                <button type="button" class="pw-key" id="key-left" aria-label="Izquierda">◀</button>
+                <button type="button" class="pw-key" id="key-down" aria-label="Abajo">▼</button>
+                <button type="button" class="pw-key" id="key-right" aria-label="Derecha">▶</button>
+            </div>
+
+            <div class="pw-action-col">
+                <button type="button" id="btn-chute" class="btn btn-chute">🪂 ABRIR PARACAÍDAS</button>
+                <span class="pw-tip">Móvil: cruceta o arrastra el dedo en la pantalla · PC: Flechas/WASD + Espacio</span>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var hudAlt = document.getElementById('hud-alt');
+            var hudRings = document.getElementById('hud-rings');
+            var hudChute = document.getElementById('hud-chute');
+            var hudWind = document.getElementById('hud-wind');
+            var bannerEl = document.getElementById('feedback-banner');
+            var canvas = document.getElementById('sky-canvas');
+            var ctx = canvas.getContext('2d');
+            var overlay = document.getElementById('sky-overlay');
+            var ovTitle = document.getElementById('ov-title');
+            var ovText = document.getElementById('ov-text');
+            var ovBtn = document.getElementById('ov-btn');
+            var chuteBtn = document.getElementById('btn-chute');
+
+            var W = canvas.width;
+            var H = canvas.height;
+
+            var keys = { left: false, right: false, up: false, down: false };
+            var dragVec = { active: false, pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0 };
+
+            var challengeCfg = null;
+            var rings = [];
+            var ringsPassed = [];
+            var particles = [];
+            var popups = [];
+            var player = null;
+            var state = 'waiting'; // waiting | ready | falling | landed
+            var completed = false;
+            var busy = false;
+            var startTimeMs = 0;
+            var lastFrameMs = performance.now();
+            var chuteOpenAnim = 0;
+
+            function showBanner(msg, type) {
+                bannerEl.textContent = msg;
+                bannerEl.className = 'banner show' + (type ? ' ' + type : '');
+            }
+            function clearBanner() {
+                bannerEl.className = 'banner';
+                bannerEl.textContent = '';
+            }
+
+            function bindHoldButton(id, keyName) {
+                var btn = document.getElementById(id);
+                if (!btn) { return; }
+                function down(ev) {
+                    ev.preventDefault();
+                    keys[keyName] = true;
+                    btn.classList.add('pressed');
+                }
+                function up(ev) {
+                    if (ev) { ev.preventDefault(); }
+                    keys[keyName] = false;
+                    btn.classList.remove('pressed');
+                }
+                btn.addEventListener('pointerdown', down);
+                btn.addEventListener('pointerup', up);
+                btn.addEventListener('pointerleave', up);
+                btn.addEventListener('pointercancel', up);
+            }
+            bindHoldButton('key-up', 'up');
+            bindHoldButton('key-down', 'down');
+            bindHoldButton('key-left', 'left');
+            bindHoldButton('key-right', 'right');
+
+            // Control táctil directo arrastrando el dedo sobre el canvas
+            canvas.addEventListener('pointerdown', function (ev) {
+                if (state !== 'falling') { return; }
+                ev.preventDefault();
+                dragVec.active = true;
+                dragVec.pointerId = ev.pointerId;
+                dragVec.originX = ev.clientX;
+                dragVec.originY = ev.clientY;
+                dragVec.dx = 0;
+                dragVec.dy = 0;
+                if (canvas.setPointerCapture) {
+                    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+                }
+            });
+            canvas.addEventListener('pointermove', function (ev) {
+                if (!dragVec.active || ev.pointerId !== dragVec.pointerId) { return; }
+                ev.preventDefault();
+                var rawX = (ev.clientX - dragVec.originX) / 42;
+                var rawY = (ev.clientY - dragVec.originY) / 42;
+                var mag = Math.hypot(rawX, rawY);
+                if (mag > 1) {
+                    rawX /= mag;
+                    rawY /= mag;
+                }
+                dragVec.dx = rawX;
+                dragVec.dy = rawY;
+            });
+            function endDrag(ev) {
+                if (!dragVec.active || (ev && ev.pointerId !== dragVec.pointerId)) { return; }
+                dragVec.active = false;
+                dragVec.pointerId = null;
+                dragVec.dx = 0;
+                dragVec.dy = 0;
+            }
+            canvas.addEventListener('pointerup', endDrag);
+            canvas.addEventListener('pointercancel', endDrag);
+
+            function showOverlay(title, text, btnLabel, onClick) {
+                ovTitle.textContent = title;
+                ovText.textContent = text;
+                ovBtn.textContent = btnLabel;
+                ovBtn.disabled = false;
+                ovBtn.onclick = onClick;
+                overlay.hidden = false;
+            }
+
+            function resetJump() {
+                if (!challengeCfg) { return; }
+                clearBanner();
+                var startAlt = Number(challengeCfg.start_altitude || 800);
+                var wind = challengeCfg.wind || { x: 4, y: 3 };
+                var ringsSource = Array.isArray(challengeCfg.rings) ? challengeCfg.rings : [];
+
+                player = {
+                    x: 0,
+                    y: 0,
+                    alt: startAlt,
+                    vx: 0,
+                    vy: 0,
+                    chuteOpened: false,
+                    chuteOpenAlt: 0
+                };
+                rings = ringsSource.map(function (r) {
+                    return { id: r.id, alt: Number(r.alt), x: Number(r.x), y: Number(r.y), radius: Number(r.radius || 44), hit: false };
+                });
+                ringsPassed = [];
+                particles = [];
+                popups = [];
+                chuteOpenAnim = 0;
+                startTimeMs = performance.now();
+                lastFrameMs = startTimeMs;
+                chuteBtn.disabled = false;
+                chuteBtn.classList.remove('urgent');
+                chuteBtn.textContent = '🪂 ABRIR PARACAÍDAS';
+                hudAlt.textContent = startAlt + ' m';
+                hudRings.textContent = '0 / ' + rings.length;
+                hudChute.textContent = 'Cerrado';
+                hudChute.style.color = '#f7c948';
+                hudWind.textContent = (wind.x >= 0 ? '→' : '←') + Math.abs(wind.x) + ' ' + (wind.y >= 0 ? '↓' : '↑') + Math.abs(wind.y);
+            }
+
+            function startJump() {
+                if (completed || busy || !challengeCfg) { return; }
+                resetJump();
+                overlay.hidden = true;
+                state = 'falling';
+                window.SMWGame.sendProgress('¡En caída libre sobre Tenerife!');
+            }
+
+            function openParachute() {
+                if (state !== 'falling' || !player || player.chuteOpened) { return; }
+                player.chuteOpened = true;
+                player.chuteOpenAlt = Math.round(player.alt);
+                chuteOpenAnim = 0.01;
+                chuteBtn.disabled = true;
+                chuteBtn.classList.remove('urgent');
+                chuteBtn.textContent = '🪂 Paracaídas abierto';
+                hudChute.textContent = 'Abierto (' + player.chuteOpenAlt + 'm)';
+                hudChute.style.color = '#4ade80';
+                popups.push({ x: W / 2, y: H / 2 - 52, text: '¡PARACAÍDAS ABIERTO!', life: 1.1, color: '#4ade80' });
+                window.SMWGame.sendProgress('Planeando hacia la diana...');
+            }
+
+            chuteBtn.addEventListener('pointerdown', function (ev) {
+                ev.preventDefault();
+                openParachute();
+            });
+
+            window.addEventListener('keydown', function (e) {
+                var k = e.key;
+                if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; e.preventDefault(); }
+                else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; e.preventDefault(); }
+                else if (k === 'ArrowUp' || k === 'w' || k === 'W') { keys.up = true; e.preventDefault(); }
+                else if (k === 'ArrowDown' || k === 's' || k === 'S') { keys.down = true; e.preventDefault(); }
+                else if (k === ' ' || k === 'Enter') {
+                    if (state === 'falling') {
+                        e.preventDefault();
+                        openParachute();
+                    }
+                }
+            });
+            window.addEventListener('keyup', function (e) {
+                var k = e.key;
+                if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = false; }
+                else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = false; }
+                else if (k === 'ArrowUp' || k === 'w' || k === 'W') { keys.up = false; }
+                else if (k === 'ArrowDown' || k === 's' || k === 'S') { keys.down = false; }
+            });
+
+            function spawnBurst(sx, sy, color) {
+                for (var i = 0; i < 16; i++) {
+                    var ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.25;
+                    var spd = 45 + Math.random() * 85;
+                    particles.push({
+                        x: sx, y: sy,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        life: 0.55 + Math.random() * 0.25,
+                        color: color
+                    });
+                }
+            }
+
+            function drawMerengueSwirl(cx, cy, scale) {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.scale(scale, scale);
+                // Base y espirales de merengue pixel-art
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(-5, 3, 10, 2);
+                ctx.fillStyle = '#fde68a';
+                ctx.fillRect(-6, 0, 12, 3);
+                ctx.fillStyle = '#fffbeb';
+                ctx.fillRect(-5, 1, 10, 1.5);
+                ctx.fillStyle = '#fef3c7';
+                ctx.fillRect(-4, -3, 8, 3);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(-2, -5, 4, 2);
+                ctx.fillStyle = '#fffbeb';
+                ctx.fillRect(-1, -7, 2, 2);
+                ctx.restore();
+            }
+
+            function drawAdventurerWithMerengueCap(cx, cy, chuteOpen, openProgress) {
+                ctx.save();
+                ctx.translate(cx, cy);
+
+                // Cuerpo exploradora 16-bit (mono azul aventurero + brazos extendidos)
+                ctx.fillStyle = '#090d1a';
+                ctx.fillRect(-14, -4, 28, 22);
+                ctx.fillStyle = '#2563eb';
+                ctx.fillRect(-11, -1, 22, 16);
+                // Botas y guantes
+                ctx.fillStyle = '#f7c948';
+                ctx.fillRect(-21, -2, 8, 7);
+                ctx.fillRect(13, -2, 8, 7);
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(-10, 14, 7, 5);
+                ctx.fillRect(3, 14, 7, 5);
+
+                // Cabeza
+                ctx.fillStyle = '#090d1a';
+                ctx.fillRect(-11, -18, 22, 16);
+                ctx.fillStyle = '#fde68a';
+                ctx.fillRect(-9, -14, 18, 11);
+
+                // GORRO ROJO ESTILO RETRO CON EMBLEMA DE MERENGUE
+                ctx.fillStyle = '#090d1a';
+                ctx.fillRect(-15, -28, 30, 14);
+                ctx.fillRect(-16, -18, 34, 5);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-13, -26, 26, 11);
+                ctx.fillStyle = '#b91c1c';
+                ctx.fillRect(-13, -17, 29, 3);
+                // Círculo blanco delantero de la gorra
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(0, -21, 6, 0, Math.PI * 2);
+                ctx.fill();
+                // Dibujo de merengue dentro del emblema de la gorra
+                drawMerengueSwirl(0, -20.5, 0.72);
+
+                // Paracaídas abierto colorido con insignia de merengue en el centro
+                if (chuteOpen) {
+                    var sc = 0.25 + openProgress * 0.75;
+                    ctx.save();
+                    ctx.scale(sc, sc);
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-10, -10); ctx.lineTo(-48, -56);
+                    ctx.moveTo(10, -10); ctx.lineTo(48, -56);
+                    ctx.moveTo(0, -12); ctx.lineTo(0, -62);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#090d1a';
+                    ctx.fillRect(-60, -88, 120, 34);
+                    var colors = ['#ef4444', '#f7c948', '#38bdf8', '#4ade80', '#f7c948', '#ef4444'];
+                    var stripW = 114 / colors.length;
+                    colors.forEach(function (col, idx) {
+                        ctx.fillStyle = col;
+                        ctx.fillRect(-57 + idx * stripW, -85, stripW + 0.5, 28);
+                    });
+
+                    // Insignia blanca con merengue en el centro del paracaídas
+                    ctx.fillStyle = '#090d1a';
+                    ctx.beginPath();
+                    ctx.arc(0, -71, 14, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(0, -71, 11.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    drawMerengueSwirl(0, -70, 1.35);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            function updateJump(dt) {
+                if (state === 'falling' && player && challengeCfg) {
+                    var wind = challengeCfg.wind || { x: 4, y: 3 };
+                    var minChuteAlt = Number(challengeCfg.min_chute_alt || 65);
+                    var pad = challengeCfg.target_pad || { x: 0, y: 0, outer_radius: 105 };
+
+                    var keyX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+                    var keyY = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+                    var moveX = dragVec.active ? dragVec.dx : keyX;
+                    var moveY = dragVec.active ? dragVec.dy : keyY;
+
+                    var speedXY = player.chuteOpened ? 96 : 142;
+                    var windPushX = player.chuteOpened ? wind.x * 1.15 : wind.x * 0.35;
+                    var windPushY = player.chuteOpened ? wind.y * 1.15 : wind.y * 0.35;
+
+                    player.vx += (moveX * speedXY + windPushX - player.vx) * Math.min(1, dt * 6.5);
+                    player.vy += (moveY * speedXY + windPushY - player.vy) * Math.min(1, dt * 6.5);
+
+                    var prevAlt = player.alt;
+                    var fallSpeed = player.chuteOpened ? 28 : 60;
+                    player.x = Math.max(-240, Math.min(240, player.x + player.vx * dt));
+                    player.y = Math.max(-240, Math.min(240, player.y + player.vy * dt));
+                    player.alt = Math.max(0, player.alt - fallSpeed * dt);
+
+                    if (player.chuteOpened && chuteOpenAnim < 1) {
+                        chuteOpenAnim = Math.min(1, chuteOpenAnim + dt * 3.5);
+                    }
+
+                    if (!player.chuteOpened && player.alt <= 280) {
+                        chuteBtn.classList.add('urgent');
+                    }
+
+                    for (var i = 0; i < rings.length; i++) {
+                        var r = rings[i];
+                        if (!r.hit && prevAlt >= r.alt && player.alt <= r.alt) {
+                            var dist = Math.hypot(player.x - r.x, player.y - r.y);
+                            if (dist <= r.radius + 14) {
+                                r.hit = true;
+                                ringsPassed.push({
+                                    id: r.id,
+                                    x: Math.round(player.x * 10) / 10,
+                                    y: Math.round(player.y * 10) / 10,
+                                    alt: r.alt
+                                });
+                                spawnBurst(W / 2, H / 2, '#f7c948');
+                                popups.push({ x: W / 2, y: H / 2 - 30, text: '¡ARO AÉREO! ★', life: 1.0, color: '#f7c948' });
+                                hudRings.textContent = ringsPassed.length + ' / ' + rings.length;
+                                window.SMWGame.sendProgress('Aros aéreos: ' + ringsPassed.length + '/' + rings.length);
+                            }
+                        }
+                    }
+
+                    hudAlt.textContent = Math.round(player.alt) + ' m';
+
+                    if (player.alt <= 0) {
+                        state = 'landed';
+                        if (!player.chuteOpened || player.chuteOpenAlt < minChuteAlt) {
+                            spawnBurst(W / 2, H / 2, '#38bdf8');
+                            showOverlay(
+                                '¡Faltó abrir el paracaídas a tiempo!',
+                                'Pulsa «ABRIR PARACAÍDAS» antes de bajar de ' + minChuteAlt + ' m para aterrizar suavemente en la diana.',
+                                'Repetir salto',
+                                startJump
+                            );
+                        } else {
+                            var padDist = Math.hypot(player.x - pad.x, player.y - pad.y);
+                            spawnBurst(W / 2, H / 2, padDist <= pad.outer_radius ? '#4ade80' : '#facc15');
+                            busy = true;
+                            window.SMWGame.submitPhase({
+                                rings_passed: ringsPassed,
+                                chute_opened: true,
+                                chute_open_alt: player.chuteOpenAlt,
+                                landing: {
+                                    x: Math.round(player.x * 10) / 10,
+                                    y: Math.round(player.y * 10) / 10
+                                },
+                                duration_ms: Math.round(performance.now() - startTimeMs)
+                            });
+                        }
+                    }
+                }
+
+                particles = particles.filter(function (p) {
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
+                    return p.life > 0;
+                });
+                popups = popups.filter(function (pp) {
+                    pp.y -= 26 * dt;
+                    pp.life -= dt;
+                    return pp.life > 0;
+                });
+            }
+
+            function drawScene() {
+                var alt = player ? player.alt : 800;
+                var px = player ? player.x : 0;
+                var py = player ? player.y : 0;
+                var pad = (challengeCfg && challengeCfg.target_pad) || { x: 0, y: 0, outer_radius: 105, mid_radius: 62, bullseye_radius: 28 };
+
+                var zoom = 205 / (alt + 105);
+
+                // Océano Atlántico
+                ctx.fillStyle = '#0e4c85';
+                ctx.fillRect(0, 0, W, H);
+
+                ctx.save();
+                ctx.translate(W / 2 - px * zoom, H / 2 - py * zoom);
+                ctx.scale(zoom, zoom);
+
+                // Halo turquesa costero
+                ctx.fillStyle = '#1f8ac0';
+                ctx.beginPath();
+                ctx.ellipse(0, 10, 325, 250, -0.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Playa dorada de Tenerife Sur
+                ctx.fillStyle = '#e5be67';
+                ctx.beginPath();
+                ctx.ellipse(0, 10, 255, 195, -0.08, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Zona verde costera
+                ctx.fillStyle = '#2f8a47';
+                ctx.beginPath();
+                ctx.ellipse(-8, 6, 200, 150, -0.06, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Palmeras 16-bit
+                var palms = [[-150, -78], [152, -70], [-140, 96], [144, 92], [0, -130]];
+                palms.forEach(function (pt) {
+                    ctx.fillStyle = '#14532d';
+                    ctx.beginPath();
+                    ctx.arc(pt[0], pt[1], 14, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(pt[0] - 8, pt[1] - 3, 16, 6);
+                    ctx.fillRect(pt[0] - 3, pt[1] - 8, 6, 16);
+                });
+
+                // DIANA GIGANTE estilo Pilotwings SNES
+                ctx.beginPath();
+                ctx.arc(pad.x, pad.y, pad.outer_radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fill();
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = '#090d1a';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(pad.x, pad.y, pad.mid_radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ef4444';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(pad.x, pad.y, pad.bullseye_radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#f7c948';
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#b48312';
+                ctx.stroke();
+
+                ctx.fillStyle = '#11162b';
+                ctx.font = 'bold 14px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('100', pad.x, pad.y + 5);
+                ctx.restore();
+
+                // Aros dorados flotantes en perspectiva
+                var nextRing = null;
+                for (var i = rings.length - 1; i >= 0; i--) {
+                    var r = rings[i];
+                    if (!r.hit && r.alt < alt) {
+                        nextRing = r;
+                    }
+                    var dAlt = alt - r.alt;
+                    if (r.hit || dAlt < -8 || dAlt > 380) {
+                        continue;
+                    }
+                    var rZoom = 220 / (Math.max(12, dAlt) + 65);
+                    var sx = W / 2 + (r.x - px) * rZoom;
+                    var sy = H / 2 + (r.y - py) * rZoom;
+                    var sr = Math.max(8, r.radius * rZoom);
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                    ctx.lineWidth = Math.max(4, sr * 0.16);
+                    ctx.strokeStyle = '#090d1a';
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                    ctx.lineWidth = Math.max(2.5, sr * 0.1);
+                    ctx.strokeStyle = '#f7c948';
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Indicador guía superior
+                if (state === 'falling' && player) {
+                    var tx = (!player.chuteOpened && nextRing) ? nextRing.x : pad.x;
+                    var ty = (!player.chuteOpened && nextRing) ? nextRing.y : pad.y;
+                    var ddx = tx - px;
+                    var ddy = ty - py;
+                    var distT = Math.hypot(ddx, ddy);
+                    var urgentOpen = !player.chuteOpened && alt <= 250;
+                    var guideMsg = urgentOpen
+                        ? '¡PULSA ABRIR PARACAÍDAS AHORA!'
+                        : (distT < 22
+                            ? ((!player.chuteOpened && nextRing) ? '¡CENTRADO EN EL ARO!' : '¡CENTRADO EN LA DIANA!')
+                            : (((!player.chuteOpened && nextRing) ? 'ARO: ' : 'DIANA: ')
+                                + (ddy < -15 ? '▲ ' : (ddy > 15 ? '▼ ' : ''))
+                                + (ddx < -15 ? '◀' : (ddx > 15 ? '▶' : ''))));
+
+                    ctx.fillStyle = urgentOpen ? 'rgba(220, 38, 38, 0.92)' : 'rgba(9, 13, 26, 0.82)';
+                    ctx.fillRect(W / 2 - 190, 10, 380, 26);
+                    ctx.strokeStyle = '#f7c948';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(W / 2 - 190, 10, 380, 26);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 13px "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(guideMsg, W / 2, 27);
+                }
+
+                // Sombra desplazada + Muñeco con gorro rojo y merengue
+                var shOff = Math.min(30, alt * 0.05);
+                ctx.fillStyle = 'rgba(5, 8, 20, 0.36)';
+                ctx.beginPath();
+                ctx.ellipse(W / 2 + shOff, H / 2 + shOff + 16, 15, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                drawAdventurerWithMerengueCap(W / 2, H / 2, !!(player && player.chuteOpened), chuteOpenAnim);
+
+                particles.forEach(function (p) {
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+                });
+                popups.forEach(function (pp) {
+                    ctx.fillStyle = '#090d1a';
+                    ctx.font = 'bold 16px "Courier New", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(pp.text, pp.x + 2, pp.y + 2);
+                    ctx.fillStyle = pp.color;
+                    ctx.fillText(pp.text, pp.x, pp.y);
+                });
+            }
+
+            function loop(now) {
+                var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
+                lastFrameMs = now;
+                updateJump(dt);
+                drawScene();
+                window.requestAnimationFrame(loop);
+            }
+
+            window.SMWGame.onInit(function (data) {
+                completed = false;
+                busy = false;
+                clearBanner();
+                challengeCfg = data.challenge || {};
+                state = 'ready';
+                resetJump();
+                window.SMWGame.sendStarted();
+
+                var minRings = Number(challengeCfg.min_rings || 2);
+                var totalRings = Array.isArray(challengeCfg.rings) ? challengeCfg.rings.length : 4;
+                showOverlay(
+                    '🪂 Salto sobre Tenerife',
+                    'Atraviesa al menos ' + minRings + ' de los ' + totalRings + ' aros dorados, abre tu paracaídas antes de 65 m y aterriza en la diana.',
+                    '¡Saltar ahora!',
+                    startJump
+                );
+            });
+
+            window.SMWGame.onValidationResult(function (res) {
+                busy = false;
+                if (res && res.validated) {
+                    completed = true;
+                    showBanner(
+                        (res.feedback || '¡Misión superada!') + (res.fragment_code ? ' · Fragmento ' + res.fragment_code : ''),
+                        'ok'
+                    );
+                } else {
+                    showBanner((res && res.feedback) ? res.feedback : 'Inténtalo de nuevo con calma.', 'warn');
+                    showOverlay(
+                        '¡Vuelve a intentarlo!',
+                        (res && res.feedback) ? res.feedback : 'Atraviesa los aros y aterriza dentro de la diana.',
+                        'Repetir salto',
+                        startJump
+                    );
+                }
+            });
+
+            window.SMWGame.onError(function (err) {
+                busy = false;
+                showBanner((err && err.message) ? err.message : 'Error de comunicación con la plataforma.', 'warn');
+            });
+
+            window.requestAnimationFrame(loop);
+            window.SMWGame.ready();
+        })();
+    </script>
+</body>
+</html>

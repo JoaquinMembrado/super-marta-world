@@ -17,24 +17,34 @@ final class Request
     /** @var array<string, string> */
     private array $headers;
 
+    private string $ipAddress;
+
+    /**
+     * @param array<string, mixed> $query
+     * @param array<string, mixed> $post
+     * @param array<string, string> $headers
+     */
     public function __construct(
         string $method,
         string $uri,
         array $query = [],
         array $post = [],
-        array $headers = []
+        array $headers = [],
+        string $ipAddress = '0.0.0.0'
     ) {
         $this->method = strtoupper(trim($method));
         $this->path = self::normalizePath($uri);
         $this->query = $query;
         $this->post = $post;
         $this->headers = $headers;
+        $this->ipAddress = filter_var($ipAddress, FILTER_VALIDATE_IP) !== false ? $ipAddress : '0.0.0.0';
     }
 
     public static function fromGlobals(): self
     {
         $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+        $remoteAddr = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
 
         $headers = [];
         foreach ($_SERVER as $key => $value) {
@@ -49,7 +59,8 @@ final class Request
             $uri,
             is_array($_GET) ? $_GET : [],
             is_array($_POST) ? $_POST : [],
-            $headers
+            $headers,
+            $remoteAddr
         );
     }
 
@@ -61,6 +72,33 @@ final class Request
     public function path(): string
     {
         return $this->path;
+    }
+
+    public function query(string $key, mixed $default = null): mixed
+    {
+        return $this->query[$key] ?? $default;
+    }
+
+    public function queryString(string $key, string $default = ''): string
+    {
+        $val = $this->query[$key] ?? null;
+        return is_scalar($val) ? (string) $val : $default;
+    }
+
+    public function post(string $key, mixed $default = null): mixed
+    {
+        return $this->post[$key] ?? $default;
+    }
+
+    public function postString(string $key, string $default = ''): string
+    {
+        $val = $this->post[$key] ?? null;
+        return is_scalar($val) ? (string) $val : $default;
+    }
+
+    public function ip(): string
+    {
+        return $this->ipAddress;
     }
 
     public function isHttps(): bool
@@ -79,6 +117,21 @@ final class Request
     {
         $lower = strtolower($name);
         return $this->headers[$lower] ?? $default;
+    }
+
+    /**
+     * Decodifica el cuerpo JSON de una petición API si es válido.
+     *
+     * @return array<string, mixed>
+     */
+    public function json(): array
+    {
+        $raw = file_get_contents('php://input');
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : [];
     }
 
     public static function normalizePath(string $uri): string

@@ -27,6 +27,13 @@ final class Csrf
         return $_SESSION[$this->key];
     }
 
+    public function field(): string
+    {
+        $safeKey = htmlspecialchars($this->key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeToken = htmlspecialchars($this->token(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        return '<input type="hidden" name="' . $safeKey . '" value="' . $safeToken . '">';
+    }
+
     public function validate(?string $submittedToken): bool
     {
         if (session_status() !== PHP_SESSION_ACTIVE || !is_string($submittedToken) || $submittedToken === '') {
@@ -39,5 +46,10 @@ final class Csrf
         }
 
         return hash_equals($stored, $submittedToken);
+    }
+
+    public function verify(?string $submittedToken): bool
+    {
+        return $this->validate($submittedToken);
     }
 }

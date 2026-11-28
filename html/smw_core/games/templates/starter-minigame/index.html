@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plantilla de Minijuego — Super Marta World</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: system-ui, sans-serif;
+            background: #141c36;
+            color: #f8fafc;
+            padding: 1.25rem;
+        }
+        .box {
+            max-width: 680px;
+            margin: 0 auto;
+            background: #0b0f1f;
+            border: 3px solid #3b4b80;
+            border-radius: 10px;
+            padding: 1.25rem;
+        }
+        h1 { color: #f7c948; margin-top: 0; font-family: "Courier New", monospace; }
+        button {
+            padding: 0.65rem 1.1rem;
+            border-radius: 6px;
+            border: 2px solid #b48312;
+            background: #f7c948;
+            color: #11162b;
+            font-weight: 700;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <main class="box">
+        <h1 id="title">Cargando reto...</h1>
+        <p id="instructions"></p>
+        <p id="feedback"></p>
+        <button id="submit-btn" type="button" disabled>Enviar solución</button>
+    </main>
+
+    <!-- SMWGameSDK es inyectado automáticamente por GameSandboxController -->
+    <script>
+        (function () {
+            'use strict';
+            var titleEl = document.getElementById('title');
+            var instrEl = document.getElementById('instructions');
+            var feedbackEl = document.getElementById('feedback');
+            var submitBtn = document.getElementById('submit-btn');
+
+            window.SMWGame.onInit(function (data) {
+                var challenge = data.challenge || {};
+                titleEl.textContent = challenge.title || data.phase_name || 'Minijuego';
+                instrEl.textContent = challenge.instructions || '';
+                submitBtn.disabled = false;
+                window.SMWGame.sendStarted();
+            });
+
+            submitBtn.addEventListener('click', function () {
+                submitBtn.disabled = true;
+                // Envía únicamente la respuesta del jugador; la validación ocurre en PHP (GameChallengeRegistry).
+                window.SMWGame.submitPhase({ answer: 'ejemplo' });
+            });
+
+            window.SMWGame.onValidationResult(function (res) {
+                feedbackEl.textContent = (res && res.feedback) ? res.feedback : '';
+                submitBtn.disabled = !!(res && res.validated);
+            });
+
+            window.SMWGame.ready();
+        })();
+    </script>
+</body>
+</html>

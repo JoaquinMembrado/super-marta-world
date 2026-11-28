@@ -1,0 +1,106 @@
+# SUPER MARTA WORLD — GAME INTEGRATION PROTOCOL (`SMW-GAME-PROTOCOL-1.0`)
+
+Documento técnico de referencia para diseñar, desarrollar e integrar nuevos minijuegos (por ejemplo, las próximas etapas de la Isla de Tenerife: Hotel Hard Rock, Siam Park, Parasailing, Kayak con delfines en Los Gigantes, El Norte de la isla, Piscinas naturales de Bajamar, Excursión en buggy por el Teide y Pico del Teide) **sin modificar el núcleo de la plataforma ni dar acceso directo a MySQL**.
+
+---
+
+## 1. Principios de aislamiento y seguridad
+
+1. **Independencia total:** Un minijuego es un módulo HTML5 autocontenido ubicado en:
+   `html/smw_core/games/missions/<module-slug>/index.html`
+   - No tiene acceso a MySQL, PDO, sesiones PHP, contraseñas, SMTP ni secretos.
+   - No puede acceder directamente a HTTP bajo `smw_core/` (protegido por `.htaccess`).
+2. **Iframe Sandbox estricto:** La plataforma carga el minijuego mediante `GET /games/sandbox/<module-slug>` dentro de:
+   ```html
+   <iframe sandbox="allow-scripts" referrerpolicy="no-referrer" src="/games/sandbox/<module-slug>"></iframe>
+   ```
+   - **Sin `allow-same-origin`**, **sin `allow-top-navigation`**, **sin `allow-forms`**, **sin `allow-popups`**.
+   - El iframe se ejecuta con origen opaco (`null`), sin acceso a cookies ni al DOM principal.
+   - La respuesta del sandbox aplica una CSP restrictiva con `connect-src 'none'` (el minijuego no hace peticiones de red directas).
+3. **Inyección automática del SDK:** `GameSandboxController` inyecta `html/smw_core/games/sdk/smw-game-sdk.js` dentro del `<head>` del minijuego, exponiendo únicamente `window.SMWGame`.
+4. **Validación en servidor:** El navegador **nunca** decide si una fase está aprobada. Toda sesión se inicia con `POST /api/v1/game-sessions/start` (el servidor genera el reto y guarda las respuestas esperadas en `game_sessions.challenge_json`) y se valida en `POST /api/v1/game-sessions/submit`.
+
+---
+
+## 2. Estructura de archivos de un minijuego
+
+```text
+html/smw_core/games/
+├── sdk/
+│   └── smw-game-sdk.js            # Puente postMessage (inyectado automáticamente)
+├── templates/
+│   └── starter-minigame/
+│       └── index.html             # Plantilla base lista para copiar
+└── missions/
+    ├── tenerife-airport/
+    │   └── index.html             # 1º minijuego integrado (3 fases jugables)
+    └── <tu-nuevo-modulo>/
+        └── index.html             # Autocontenido (HTML + CSS inline + JS inline + SVG/Canvas)
+```
+
+> **Requisito de compatibilidad con la CSP del sandbox:** Todos los estilos (`<style>`), scripts (`<script>`) e ilustraciones (SVG inline, Canvas 2D o `data:image/...`) deben ir autocontenidos en `index.html`. No usar CDNs externos ni `fetch()`.
+
+---
+
+## 3. Protocolo de eventos (`postMessage`)
+
+Todos los mensajes siguen este formato común:
+
+```json
+{
+  "protocol": "SMW-GAME-PROTOCOL-1.0",
+  "type": "NOMBRE_EVENTO",
+  "event_id": "smw-opcional-para-idempotencia",
+  "payload": {}
+}
+```
+
+### 3.1. Eventos enviados por el minijuego -> plataforma (`window.SMWGame`)
+
+| Método SDK | Evento `type` | Cuándo se envía | Payload |
+|---|---|---|---|
+| `SMWGame.ready()` | `GAME_READY` | Al terminar de cargar el DOM del minijuego | `{}` |
+| `SMWGame.sendStarted()` | `GAME_STARTED` + `PHASE_STARTED` | Al recibir `SMW_INIT` y mostrar la fase | `{}` |
+| `SMWGame.sendProgress(label, extra)` | `GAME_PROGRESS` | Opcional, durante la partida (ej. `"3/5 objetos"`) | `{ label, ... }` |
+| `SMWGame.submitPhase(submission)` | `PHASE_FINISHED` | Cuando el jugador envía su solución | `{ submission: {...} }` (incluye `event_id` único) |
+| `SMWGame.sendError(message)` | `GAME_ERROR` | Si ocurre un error interno en el minijuego | `{ message }` |
+
+### 3.2. Eventos enviados por la plataforma -> minijuego
+
+| Listener SDK | Evento `type` | Payload recibido |
+|---|---|---|
+| `SMWGame.onInit(fn)` | `SMW_INIT` | `{ world_slug, mission_slug, mission_name, phase_code, phase_name, phase_order, total_phases, challenge }` |
+| `SMWGame.onValidationResult(fn)` | `SMW_VALIDATION_RESULT` | `{ validated: bool, feedback: string, score: int, fragment_code: string|null, mission_completed: bool }` |
+| `SMWGame.onError(fn)` | `SMW_ERROR` | `{ message: string }` |
+
+---
+
+## 4. API interna (solo invocada por el host autenticado)
+
+La página anfitriona (`html/assets/js/smw-game-host.js`) se encarga de la autenticación, token CSRF (`X-CSRF-Token`) y llamadas JSON:
+
+- `GET /api/v1/estado` — Estado de la API v1 y versión del protocolo.
+- `GET /api/v1/worlds/{worldSlug}` — Progreso completo del mundo autenticado.
+- `POST /api/v1/game-sessions/start` — Body: `{ world_slug, mission_slug, phase_code }`. Devuelve `session_token` y el `challenge` seguro para el cliente (sin respuestas secretas).
+- `POST /api/v1/game-sessions/submit` — Body: `{ session_token, event_id, submission }`. Valida en servidor (propiedad, caducidad, idempotencia de `event_id`, tiempo mínimo `min_duration_seconds`, solución exacta), otorga fragmento y recompensas, registra notificaciones (`phase_completed`, `mission_completed`, `mission_unlocked`) y desbloquea nuevas misiones.
+
+---
+
+## 5. Validación en servidor y transparencia sobre limitaciones
+
+- **Retos ciegos verificables en servidor** (como *Maleta de aventuras* y *Panel de vuelos*): el servidor nunca envía las respuestas correctas al cliente; la validación es estricta en PHP (`GameChallengeRegistry`).
+- **Retos de secuencia/memoria o habilidad arcade Mode 7** (como *Señales de la torre de control*, *Vuelo en avioneta* y *Salto en paracaídas*): el cliente recibe la geometría del circuito generado en servidor (aros, pista, brisa, diana) para renderizar la escena a 60 FPS y envía la telemetría de paso por aros, apertura del paracaídas y punto de aterrizaje. El servidor valida la coincidencia con las coordenadas del reto, el orden espacial, la altitud de apertura, los límites de pista/diana, el token único de sesión y el tiempo mínimo (`min_duration_seconds`), si bien —como en toda mecánica arcade ejecutada en navegador— no constituye un sistema antifraude infalible frente a inspección manual del tráfico.
+
+---
+
+## 6. Procedimiento paso a paso para añadir un nuevo minijuego (ej. Hotel Hard Rock o Siam Park)
+
+1. **Copia la plantilla:** duplica `html/smw_core/games/templates/starter-minigame/index.html` a `html/smw_core/games/missions/<nuevo-modulo>/index.html` (ej. `tenerife-hard-rock`).
+2. **Registra sus retos en servidor:** añade el generador y validador de cada `phase_code` en `html/smw_core/app/Services/GameChallengeRegistry.php`.
+3. **Activa el módulo en MySQL:** actualiza únicamente la columna `game_module` de la misión correspondiente:
+   ```sql
+   UPDATE missions
+   SET game_module = 'tenerife-hard-rock', updated_at = UTC_TIMESTAMP()
+   WHERE slug = 'tenerife-hard-rock-adeje';
+   ```
+4. **Sube los archivos por SFTP:** el mapa de Tenerife y la ficha de la misión habilitarán automáticamente el botón **"Entrar y jugar"** sin tocar rutas, vistas ni el mapa SVG.

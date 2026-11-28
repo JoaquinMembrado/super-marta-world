@@ -1,15 +1,21 @@
-# Super Marta World — Fase 1 (Estructura contenida en `html/`)
+# Super Marta World
 
-Adaptado a hostings compartidos (como Piensa Solutions) donde **no se permite crear directorios en la raíz** y solo es posible subir archivos dentro de `html/`.
+Plataforma web de aventuras diseñada para **PHP 8.5**, **MySQL 8** y **Apache** en hosting compartido (sin Composer, sin SSH ni Cron).
 
-## Estructura
-- `html/index.php` — Único front-controller público.
-- `html/.htaccess` — Redirección HTTPS, enrutamiento y bloqueo HTTP (`403`) de `smw_core/` y archivos sensibles.
-- `html/assets/` — CSS y JS públicos.
-- `html/smw_core/` — Núcleo privado de la aplicación (`app/`, `config/`, `database/`, `games/`, `storage/`, `views/`, `docs/`, `scripts/`), protegido con triple capa (`html/.htaccess`, `smw_core/.htaccess` y `index.php` con `403`).
+## Tecnologías
+- **Backend:** PHP 8.5 nativo (`declare(strict_types=1)`), autoloader PSR-4 propio (`SMW\`), PDO con consultas preparadas.
+- **Base de datos:** MySQL 8 (`InnoDB`, `utf8mb4_unicode_ci`, transacciones `FOR UPDATE`).
+- **Frontend:** HTML5, CSS3 (estética retro 16-bit responsive) y JavaScript mínimo sin dependencias externas.
+- **Correo:** Cliente SMTP nativo sobre sockets PHP (`ssl://smtp.buzondecorreo.com:465`).
 
-## Documentación
-- `smw_core/docs/ARCHITECTURE.md`
-- `smw_core/docs/INSTALL.md`
-- `smw_core/docs/SECURITY.md`
-- `smw_core/docs/DEVELOPMENT.md`
+## Estado actual del proyecto
+- **Fase 1 (Infraestructura):** Completada (`html/index.php`, `html/.htaccess`, `html/smw_core/`).
+- **Fase 2 (Registro, autenticación, perfil, invitaciones, amistades, bloqueos y notificaciones):** Implementada.
+  - Registro transaccional exclusivo mediante código de invitación.
+  - Verificación de correo electrónico y reenvío con limitación de peticiones.
+  - Inicio/cierre de sesión seguro, recuperación de contraseña y cambio de contraseña autenticado con invalidación global de sesiones (`session_version`).
+  - ID público único (`SMW-XXXXXX`) con botón de copiado.
+  - Perfil propio, edición (nickname, avatar SVG original, edad privada) y perfil público con privacidad por defecto.
+  - Invitaciones configurables (usos, caducidad UTC, historial y revocación).
+  - Búsqueda exclusiva por ID, solicitudes de amistad, aceptación automática ante solicitud inversa, amistades canónicas bidireccionales, bloqueos privados y notificaciones internas.
+- **Fases posteriores (Mapa del mundo, misiones, minijuegos y panel `/merengue`):** Pendientes (`/api/v1/estado` y `/merengue` devuelven HTTP `501`).

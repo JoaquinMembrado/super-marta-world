@@ -1,0 +1,393 @@
+<?php
+declare(strict_types=1);
+
+namespace SMW\Controllers;
+
+use SMW\Core\Config;
+use SMW\Core\Request;
+use SMW\Core\Response;
+use SMW\Core\View;
+use SMW\Security\Csrf;
+use SMW\Services\AuthService;
+use SMW\Services\RateLimiter;
+
+final class AuthController
+{
+    public function __construct(
+        private readonly Config $config,
+        private readonly View $view,
+        private readonly Csrf $csrf,
+        private readonly AuthService $auth,
+        private readonly RateLimiter $rateLimiter
+    ) {
+    }
+
+    public function showRegister(Request $request): Response
+    {
+        if ($this->auth->currentUser() !== null) {
+            return Response::redirect('/worlds/tenerife');
+        }
+
+        $prefillInvite = strtoupper(trim((string) $request->query('invite', '')));
+        return $this->renderAuth('auth/register', 'Registro de jugador', [
+            'errors' => [],
+            'old' => ['nickname' => '', 'email' => '', 'invitation_code' => $prefillInvite],
+            'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+        ]);
+    }
+
+    public function register(Request $request): Response
+    {
+        if ($this->auth->currentUser() !== null) {
+            return Response::redirect('/worlds/tenerife');
+        }
+
+        if (!$this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
+            return $this->renderAuth('auth/register', 'Registro de jugador', [
+                'errors' => ['La sesión del formulario ha caducado. Vuelve a intentarlo.'],
+                'old' => [
+                    'nickname' => $request->postString('nickname'),
+                    'email' => $request->postString('email'),
+                    'invitation_code' => $request->postString('invitation_code'),
+                ],
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 419);
+        }
+
+        $ip = $request->ip();
+        $rl = $this->rateLimiter->checkAndHit('register', $ip);
+        if (!$rl['allowed']) {
+            return $this->renderAuth('auth/register', 'Registro de jugador', [
+                'errors' => ["Has realizado demasiados intentos de registro. Espera {$rl['retry_after']} segundos."],
+                'old' => [
+                    'nickname' => $request->postString('nickname'),
+                    'email' => $request->postString('email'),
+                    'invitation_code' => $request->postString('invitation_code'),
+                ],
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 429);
+        }
+
+        $old = [
+            'nickname' => $request->postString('nickname'),
+            'email' => $request->postString('email'),
+            'invitation_code' => $request->postString('invitation_code'),
+        ];
+
+        $result = $this->auth->register([
+            'nickname' => $old['nickname'],
+            'email' => $old['email'],
+            'password' => $request->postString('password'),
+            'password_confirmation' => $request->postString('password_confirmation'),
+            'invitation_code' => $old['invitation_code'],
+        ], $ip);
+
+        if (!$result['ok']) {
+            return $this->renderAuth('auth/register', 'Registro de jugador', [
+                'errors' => $result['errors'] ?? ['No se pudo completar el registro.'],
+                'old' => $old,
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 422);
+        }
+
+        return $this->renderAuth('auth/verification_sent', 'Verifica tu correo electrónico', [
+            'registeredUser' => $result['user'] ?? [],
+            'mailSent' => (bool) ($result['mail_sent'] ?? false),
+            'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            'resendMessage' => null,
+        ]);
+    }
+
+    public function verifyEmail(Request $request): Response
+    {
+        $token = $request->queryString('token');
+        $result = $this->auth->verifyEmailToken($token, $request->ip());
+
+        return $this->renderAuth('auth/verify_result', 'Verificación de correo', [
+            'verified' => $result['ok'],
+            'message' => $result['message'],
+        ], $result['ok'] ? 200 : 400);
+    }
+
+    public function showResendVerification(): Response
+    {
+        $cooldown = $this->remainingMailCooldown('verify_resend');
+        return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
+            'message' => $cooldown > 0 ? "Ya hemos procesado un envío reciente. Espera {$cooldown} segundos antes de volver a intentarlo." : null,
+            'sent' => false,
+            'cooldownSeconds' => $cooldown,
+            'email' => '',
+            'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+        ]);
+    }
+
+    public function resendVerification(Request $request): Response
+    {
+        $email = $request->postString('email');
+        if (!$this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
+            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
+                'message' => 'La sesión del formulario ha caducado. Vuelve a intentarlo.',
+                'sent' => false,
+                'cooldownSeconds' => $this->remainingMailCooldown('verify_resend'),
+                'email' => $email,
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 419);
+        }
+
+        $sessionCooldown = $this->remainingMailCooldown('verify_resend');
+        if ($sessionCooldown > 0) {
+            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
+                'message' => "Ya se ha enviado un correo recientemente. Espera {$sessionCooldown} segundos antes de solicitar otro.",
+                'sent' => false,
+                'cooldownSeconds' => $sessionCooldown,
+                'email' => $email,
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 429);
+        }
+
+        $ip = $request->ip();
+        $rlCooldown = $this->rateLimiter->checkAndHit('verify_resend_cooldown', $ip . '|' . mb_strtolower(trim($email)));
+        if (!$rlCooldown['allowed']) {
+            $this->setMailCooldown('verify_resend', (int) $rlCooldown['retry_after']);
+            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
+                'message' => "Ya se ha enviado un correo recientemente. Espera {$rlCooldown['retry_after']} segundos antes de solicitar otro.",
+                'sent' => false,
+                'cooldownSeconds' => (int) $rlCooldown['retry_after'],
+                'email' => $email,
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 429);
+        }
+
+        $rl = $this->rateLimiter->checkAndHit('verify_resend', $ip . '|' . mb_strtolower(trim($email)));
+        if (!$rl['allowed']) {
+            $this->setMailCooldown('verify_resend', (int) $rl['retry_after']);
+            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
+                'message' => "Has solicitado demasiados reenvíos. Inténtalo de nuevo en {$rl['retry_after']} segundos.",
+                'sent' => false,
+                'cooldownSeconds' => (int) $rl['retry_after'],
+                'email' => $email,
+                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+            ], 429);
+        }
+
+        $this->auth->resendVerification($email, $ip);
+        $this->setMailCooldown('verify_resend', 120);
+
+        return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
+            'message' => '¡Correo enviado! Si existe una cuenta pendiente de verificación asociada a esa dirección, revisa tu bandeja de entrada y correo no deseado. Podrás solicitar otro envío pasados 2 minutos.',
+            'sent' => true,
+            'cooldownSeconds' => 120,
+            'email' => $email,
+            'mailConfigured' => (bool) $this->config->get('mail.configured', false),
+        ]);
+    }
+
+    public function showLogin(Request $request): Response
+    {
+        if ($this->auth->currentUser() !== null) {
+            return Response::redirect('/worlds/tenerife');
+        }
+
+        return $this->renderAuth('auth/login', 'Iniciar sesión', [
+            'errors' => [],
+            'email' => '',
+            'requiresVerification' => false,
+            'registeredNotice' => $request->query('registered') === '1',
+        ]);
+    }
+
+    public function login(Request $request): Response
+    {
+        if ($this->auth->currentUser() !== null) {
+            return Response::redirect('/worlds/tenerife');
+        }
+
+        $email = $request->postString('email');
+        $password = $request->postString('password');
+
+        if (!$this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
+            return $this->renderAuth('auth/login', 'Iniciar sesión', [
+                'errors' => ['La sesión del formulario ha caducado. Vuelve a intentarlo.'],
+                'email' => $email,
+                'requiresVerification' => false,
+                'registeredNotice' => false,
+            ], 419);
+        }
+
+        $ip = $request->ip();
+        $rl = $this->rateLimiter->checkAndHit('login', $ip . '|' . mb_strtolower(trim($email)));
+        if (!$rl['allowed']) {
+            return $this->renderAuth('auth/login', 'Iniciar sesión', [
+                'errors' => ["Demasiados intentos fallidos. Espera {$rl['retry_after']} segundos antes de intentarlo de nuevo."],
+                'email' => $email,
+                'requiresVerification' => false,
+                'registeredNotice' => false,
+            ], 429);
+        }
+
+        $result = $this->auth->login($email, $password, $ip);
+        if (!$result['ok']) {
+            return $this->renderAuth('auth/login', 'Iniciar sesión', [
+                'errors' => [(string) ($result['error'] ?? 'No se ha podido iniciar sesión.')],
+                'email' => $email,
+                'requiresVerification' => (bool) ($result['requires_verification'] ?? false),
+                'registeredNotice' => false,
+            ], 401);
+        }
+
+        return Response::redirect('/worlds/tenerife');
+    }
+
+    public function logout(Request $request): Response
+    {
+        if ($this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
+            $this->auth->logout($request->ip());
+        }
+        return Response::redirect('/login');
+    }
+
+    public function showForgotPassword(): Response
+    {
+        $cooldown = $this->remainingMailCooldown('password_forgot');
+        return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
+            'message' => $cooldown > 0 ? "Ya hemos procesado una solicitud reciente. Espera {$cooldown} segundos antes de volver a intentarlo." : null,
+            'sent' => false,
+            'cooldownSeconds' => $cooldown,
+            'email' => '',
+        ]);
+    }
+
+    public function forgotPassword(Request $request): Response
+    {
+        $email = $request->postString('email');
+        if (!$this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
+            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
+                'message' => 'La sesión del formulario ha caducado. Vuelve a intentarlo.',
+                'sent' => false,
+                'cooldownSeconds' => $this->remainingMailCooldown('password_forgot'),
+                'email' => $email,
+            ], 419);
+        }
+
+        $sessionCooldown = $this->remainingMailCooldown('password_forgot');
+        if ($sessionCooldown > 0) {
+            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
+                'message' => "Ya se ha enviado un correo de recuperación recientemente. Espera {$sessionCooldown} segundos antes de solicitar otro.",
+                'sent' => false,
+                'cooldownSeconds' => $sessionCooldown,
+                'email' => $email,
+            ], 429);
+        }
+
+        $ip = $request->ip();
+        $rlCooldown = $this->rateLimiter->checkAndHit('password_forgot_cooldown', $ip . '|' . mb_strtolower(trim($email)));
+        if (!$rlCooldown['allowed']) {
+            $this->setMailCooldown('password_forgot', (int) $rlCooldown['retry_after']);
+            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
+                'message' => "Ya se ha enviado un correo de recuperación recientemente. Espera {$rlCooldown['retry_after']} segundos antes de solicitar otro.",
+                'sent' => false,
+                'cooldownSeconds' => (int) $rlCooldown['retry_after'],
+                'email' => $email,
+            ], 429);
+        }
+
+        $rl = $this->rateLimiter->checkAndHit('password_forgot', $ip . '|' . mb_strtolower(trim($email)));
+        if (!$rl['allowed']) {
+            $this->setMailCooldown('password_forgot', (int) $rl['retry_after']);
+            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
+                'message' => "Has realizado demasiadas solicitudes. Espera {$rl['retry_after']} segundos.",
+                'sent' => false,
+                'cooldownSeconds' => (int) $rl['retry_after'],
+                'email' => $email,
+            ], 429);
+        }
+
+        $this->auth->requestPasswordReset($email, $ip);
+        $this->setMailCooldown('password_forgot', 120);
+
+        return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
+            'message' => '¡Correo enviado! Si esa dirección está asociada a una cuenta registrada, recibirás un enlace de recuperación en unos instantes (revisa también la carpeta de spam). Podrás solicitar otro envío pasados 2 minutos.',
+            'sent' => true,
+            'cooldownSeconds' => 120,
+            'email' => $email,
+        ]);
+    }
+
+    public function showResetPassword(Request $request): Response
+    {
+        $token = $request->queryString('token');
+        return $this->renderAuth('auth/reset_password', 'Restablecer contraseña', [
+            'token' => $token,
+            'errors' => [],
+            'completed' => false,
+        ]);
+    }
+
+    public function resetPassword(Request $request): Response
+    {
+        $token = $request->postString('token');
+        if (!$this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
+            return $this->renderAuth('auth/reset_password', 'Restablecer contraseña', [
+                'token' => $token,
+                'errors' => ['La sesión del formulario ha caducado. Vuelve a intentarlo.'],
+                'completed' => false,
+            ], 419);
+        }
+
+        $res = $this->auth->resetPassword(
+            $token,
+            $request->postString('password'),
+            $request->postString('password_confirmation'),
+            $request->ip()
+        );
+
+        if (!$res['ok']) {
+            return $this->renderAuth('auth/reset_password', 'Restablecer contraseña', [
+                'token' => $token,
+                'errors' => $res['errors'] ?? ['No se ha podido restablecer la contraseña.'],
+                'completed' => false,
+            ], 422);
+        }
+
+        return $this->renderAuth('auth/reset_password', 'Restablecer contraseña', [
+            'token' => '',
+            'errors' => [],
+            'completed' => true,
+        ]);
+    }
+
+    private function setMailCooldown(string $key, int $seconds): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        if (!isset($_SESSION['_smw_mail_cooldown']) || !is_array($_SESSION['_smw_mail_cooldown'])) {
+            $_SESSION['_smw_mail_cooldown'] = [];
+        }
+        $_SESSION['_smw_mail_cooldown'][$key] = time() + max(10, $seconds);
+    }
+
+    private function remainingMailCooldown(string $key): int
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return 0;
+        }
+        $until = (int) ($_SESSION['_smw_mail_cooldown'][$key] ?? 0);
+        return max(0, $until - time());
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function renderAuth(string $template, string $title, array $data, int $status = 200): Response
+    {
+        $html = $this->view->render($template, array_merge($data, [
+            'pageTitle' => $title . ' — ' . (string) $this->config->get('app.name', 'Super Marta World'),
+            'csrfField' => $this->csrf->field(),
+            'currentUser' => $this->auth->currentUser(),
+            'unreadNotifications' => 0,
+        ]));
+
+        return Response::html($html, $status);
+    }
+}

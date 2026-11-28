@@ -46,6 +46,7 @@ final class Database
                 PDO::ATTR_PERSISTENT => false,
             ]);
             $this->pdo->exec("SET NAMES {$charset}");
+            $this->pdo->exec("SET time_zone = '+00:00'");
         } catch (PDOException $e) {
             $this->logger->error('Error de conexión con MySQL mediante PDO.', [
                 'code' => $e->getCode(),

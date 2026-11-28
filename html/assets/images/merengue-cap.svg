@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" shape-rendering="crispEdges">
+  <!-- Sombra inferior -->
+  <rect x="10" y="48" width="46" height="6" fill="#090d1a" opacity="0.45"/>
+  <!-- Copa roja de la gorra (contorno oscuro 16-bit) -->
+  <rect x="16" y="10" width="32" height="4" fill="#1a090d"/>
+  <rect x="12" y="14" width="40" height="4" fill="#1a090d"/>
+  <rect x="8" y="18" width="46" height="22" fill="#1a090d"/>
+  <!-- Relleno rojo vivo de la gorra -->
+  <rect x="18" y="13" width="28" height="5" fill="#ef4444"/>
+  <rect x="14" y="17" width="36" height="6" fill="#ef4444"/>
+  <rect x="11" y="22" width="40" height="16" fill="#dc2626"/>
+  <!-- Brillo superior -->
+  <rect x="18" y="14" width="12" height="3" fill="#f87171"/>
+  <rect x="14" y="18" width="6" height="4" fill="#f87171"/>
+  <!-- Visera delantera (hacia la derecha) -->
+  <rect x="8" y="38" width="52" height="10" fill="#1a090d"/>
+  <rect x="11" y="40" width="46" height="6" fill="#b91c1c"/>
+  <rect x="26" y="40" width="30" height="3" fill="#ef4444"/>
+  <!-- Emblema circular blanco delantero -->
+  <rect x="22" y="18" width="20" height="18" fill="#1a090d"/>
+  <rect x="24" y="16" width="16" height="22" fill="#1a090d"/>
+  <rect x="24" y="18" width="16" height="18" fill="#ffffff"/>
+  <rect x="22" y="20" width="20" height="14" fill="#ffffff"/>
+  <!-- Merengue pixel-art (espiral cremosa con punta) dentro del emblema -->
+  <rect x="31" y="19" width="2" height="3" fill="#d97706"/>
+  <rect x="29" y="22" width="6" height="3" fill="#fef3c7"/>
+  <rect x="30" y="22" width="4" height="2" fill="#f59e0b"/>
+  <rect x="27" y="25" width="10" height="3" fill="#fde68a"/>
+  <rect x="28" y="26" width="8" height="2" fill="#fef9c3"/>
+  <rect x="25" y="28" width="14" height="4" fill="#fcd34d"/>
+  <rect x="26" y="29" width="12" height="2" fill="#fffbeb"/>
+  <rect x="26" y="32" width="12" height="2" fill="#d97706"/>
+</svg>

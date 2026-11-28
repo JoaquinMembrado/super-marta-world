@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Plantilla de configuración centralizada para Super Marta World (Fase 1).
+ * Plantilla de configuración centralizada para Super Marta World (Fase 2).
  * Copia este archivo a config.local.php (en esta misma carpeta smw_core/config/)
  * y define los valores reales en el servidor.
  */
@@ -12,7 +12,7 @@ $coreRoot = dirname(__DIR__);
 return [
     'app' => [
         'name' => 'Super Marta World',
-        'phase' => 'Fase 1 — Infraestructura',
+        'phase' => 'Fase 3 — Mundo Tenerife y Minijuegos',
         'env' => 'production', // 'development' | 'production'
         'debug' => false,
         'url' => 'https://www.super-marta-world.com',
@@ -40,6 +40,57 @@ return [
         'collation' => 'utf8mb4_unicode_ci',
     ],
 
+    'mail' => [
+        'configured' => false,
+        'transport' => 'smtp', // 'smtp' | 'mail'
+        'smtp_host' => 'smtp.buzondecorreo.com',
+        'smtp_port' => 465,
+        'smtp_encryption' => 'ssl', // 'ssl' | 'tls' | 'none'
+        'smtp_username' => 'no-reply@super-marta-world.com',
+        'smtp_password' => 'CHANGE_ME_SMTP_PASSWORD',
+        'from_email' => 'no-reply@super-marta-world.com',
+        'from_name' => 'Super Marta World',
+        'verification_ttl_hours' => 24,
+        'password_reset_ttl_minutes' => 60,
+    ],
+
+    'invitations' => [
+        'max_active_per_user' => 10,
+        'max_total_per_user' => 25,
+        'default_max_uses' => 1,
+        'max_uses_per_code' => 5,
+        'default_ttl_days' => 14,
+        'max_ttl_days' => 90,
+        'allow_no_expiration' => true,
+        'allow_creator_revoke' => true,
+    ],
+
+    'profile' => [
+        'avatars' => [
+            'marta_explorer' => ['label' => 'Marta Exploradora', 'file' => 'avatar-marta.svg'],
+            'star_guardian' => ['label' => 'Guardián Estelar', 'file' => 'avatar-star.svg'],
+            'forest_ranger' => ['label' => 'Vigilante del Bosque', 'file' => 'avatar-forest.svg'],
+            'cloud_jumper' => ['label' => 'Saltador de Nubes', 'file' => 'avatar-cloud.svg'],
+            'crystal_mage' => ['label' => 'Sabio de Cristal', 'file' => 'avatar-crystal.svg'],
+            'ember_fox' => ['label' => 'Zorro de Brasa', 'file' => 'avatar-fox.svg'],
+        ],
+        'default_avatar' => 'marta_explorer',
+    ],
+
+    'rate_limits' => [
+        'login' => ['max_hits' => 5, 'window_seconds' => 900, 'block_seconds' => 900],
+        'register' => ['max_hits' => 6, 'window_seconds' => 3600, 'block_seconds' => 1800],
+        'verify_resend' => ['max_hits' => 3, 'window_seconds' => 1800, 'block_seconds' => 1800],
+        'verify_resend_cooldown' => ['max_hits' => 1, 'window_seconds' => 120, 'block_seconds' => 120],
+        'password_forgot' => ['max_hits' => 4, 'window_seconds' => 3600, 'block_seconds' => 1800],
+        'password_forgot_cooldown' => ['max_hits' => 1, 'window_seconds' => 120, 'block_seconds' => 120],
+        'player_search' => ['max_hits' => 20, 'window_seconds' => 300, 'block_seconds' => 600],
+        'invitation_create' => ['max_hits' => 10, 'window_seconds' => 3600, 'block_seconds' => 900],
+        'friendship_request' => ['max_hits' => 15, 'window_seconds' => 3600, 'block_seconds' => 900],
+        'game_session_start' => ['max_hits' => 40, 'window_seconds' => 600, 'block_seconds' => 300],
+        'game_session_submit' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
+    ],
+
     'security' => [
         'force_https' => true,
         'session_name' => 'SMW_SESSID',
@@ -54,6 +105,7 @@ return [
             'img-src' => "'self' data:",
             'font-src' => "'self'",
             'connect-src' => "'self'",
+            'frame-src' => "'self'",
             'frame-ancestors' => "'none'",
             'base-uri' => "'self'",
             'form-action' => "'self'",

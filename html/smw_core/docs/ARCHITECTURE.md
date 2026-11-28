@@ -1,9 +1,14 @@
-# Arquitectura — Super Marta World (Fase 1, despliegue dentro de `html/`)
+# Arquitectura — Super Marta World (PHP 8.5, despliegue dentro de `html/`)
 
-Dado que el hosting no permite crear carpetas fuera de `html/`, todo el núcleo privado se encapsula en `html/smw_core/`.
+Dado que el hosting compartido ubica todo el proyecto web dentro de `html/` sin utilizar `/data/smw`, el núcleo privado se encapsula en `html/smw_core/`.
 
-- `html/index.php` carga `html/smw_core/config` y el autoloader `SMW\` desde `html/smw_core/app/`.
-- El acceso directo vía navegador a `https://www.super-marta-world.com/smw_core/...` está bloqueado en tres niveles:
-  1. `RewriteRule ^smw_core(/|$) - [F,L]` en `html/.htaccess`.
-  2. `Require all denied` / `Deny from all` en `html/smw_core/.htaccess` y en cada subcarpeta.
-  3. `index.php` con `http_response_code(403)` en `smw_core/` y cada subcarpeta interna.
+## Flujo de peticiones
+1. `html/.htaccess` redirige las peticiones no estáticas al front-controller `html/index.php`.
+2. `html/index.php` registra el autoloader `SMW\` -> `html/smw_core/app/`, carga `Config`, inicializa `Logger`, `ErrorHandler`, `SecurityHeaders` (HSTS, CSP, `X-Frame-Options: DENY`), `SessionManager`, `Csrf` y `Database` (PDO MySQL 8 en UTC).
+3. El `Router` despacha la petición al controlador correspondiente (`HomeController`, `HealthController`, `AuthController`, `ProfileController`, `InvitationController`, `FriendshipController`, `NotificationController`, `PlaceholderController`).
+
+## Protección frente a acceso HTTP directo
+El acceso directo vía navegador a `html/smw_core/...` está bloqueado en tres niveles:
+1. `RewriteRule ^smw_core(/|$) - [F,L]` en `html/.htaccess` (además de `RewriteRule (^|/)\. - [F,L]` y `<FilesMatch>`).
+2. `Require all denied` / `Deny from all` en `html/smw_core/.htaccess` y en cada subcarpeta interna (`app/`, `config/`, `database/`, `docs/`, `games/`, `scripts/`, `storage/`, `views/`).
+3. Archivo `index.php` con `http_response_code(403)` en `smw_core/` y en cada subcarpeta interna.
