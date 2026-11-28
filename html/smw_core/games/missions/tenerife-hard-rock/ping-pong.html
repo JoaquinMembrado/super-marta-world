@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin-Pon en la Terraza — Hotel Hard Rock (Adeje)</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            font-family: system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at 50% 20%, #1d4e89 0%, #0d1b38 72%, #081024 100%);
+            color: #f8fafc;
+        }
+        .card {
+            width: 100%;
+            max-width: 620px;
+            background: #11162b;
+            border: 3px solid #f7c948;
+            border-radius: 14px;
+            padding: 1.5rem;
+            box-shadow: 0 8px 0 #050814;
+            text-align: center;
+        }
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.65rem;
+            border-radius: 999px;
+            background: rgba(247, 201, 72, 0.16);
+            border: 1px solid #f7c948;
+            color: #fde047;
+            font-family: "Courier New", monospace;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.7rem;
+        }
+        .icon {
+            font-size: 3.1rem;
+            line-height: 1;
+            margin-bottom: 0.5rem;
+        }
+        h1 {
+            margin: 0 0 0.5rem;
+            font-family: "Courier New", monospace;
+            font-size: 1.45rem;
+            color: #f7c948;
+        }
+        p {
+            margin: 0.45rem 0;
+            color: #cbd5e1;
+            line-height: 1.5;
+            font-size: 0.95rem;
+        }
+        .meta {
+            margin: 1rem 0;
+            padding: 0.85rem;
+            background: #0b0f1f;
+            border: 2px solid #2b3863;
+            border-radius: 8px;
+            text-align: left;
+            font-family: "Courier New", monospace;
+            font-size: 0.84rem;
+            color: #bae6fd;
+        }
+        .meta div { margin: 0.22rem 0; }
+        .actions {
+            margin-top: 1.1rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.65rem;
+        }
+        button {
+            padding: 0.65rem 1.1rem;
+            border-radius: 8px;
+            border: 2px solid #3b4b80;
+            background: #171e38;
+            color: #f8fafc;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        button:hover {
+            border-color: #f7c948;
+            color: #f7c948;
+        }
+        .status-err {
+            color: #fecaca;
+            margin-top: 0.65rem;
+            font-size: 0.86rem;
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="badge">MÓDULO INTEGRADO · SMW-GAME-PROTOCOL-1.0</div>
+        <div class="icon" aria-hidden="true">🏓</div>
+        <h1 id="phase-title">Pin-Pon en la Terraza</h1>
+        <p id="phase-desc">
+            Conectando con el servidor seguro de Super Marta World para preparar el torneo de pin-pon...
+        </p>
+        <div id="challenge-meta" class="meta" hidden>
+            <div id="meta-status">Estado: Reto recibido del servidor</div>
+            <div id="meta-diffs"></div>
+            <div id="meta-scores"></div>
+            <div id="meta-note">Nota: Este módulo está listo en plataforma (Parte 1). La jugabilidad completa de Pin-Pon se integrará en la Parte 2 sin simular victorias.</div>
+        </div>
+        <div id="error-box" class="status-err" hidden></div>
+        <div class="actions">
+            <button type="button" id="exit-fs-btn">✕ Salir de pantalla completa</button>
+        </div>
+    </main>
+
+    <!-- SMWGameSDK es inyectado automáticamente por GameSandboxController -->
+    <script>
+        (function () {
+            'use strict';
+            var titleEl = document.getElementById('phase-title');
+            var descEl = document.getElementById('phase-desc');
+            var metaEl = document.getElementById('challenge-meta');
+            var diffsEl = document.getElementById('meta-diffs');
+            var scoresEl = document.getElementById('meta-scores');
+            var errEl = document.getElementById('error-box');
+            var exitBtn = document.getElementById('exit-fs-btn');
+
+            if (exitBtn) {
+                exitBtn.addEventListener('click', function () {
+                    if (window.SMWGame && typeof window.SMWGame.requestExitFullscreen === 'function') {
+                        window.SMWGame.requestExitFullscreen();
+                    }
+                });
+            }
+
+            if (!window.SMWGame) {
+                if (errEl) {
+                    errEl.textContent = 'No se detectó el SDK de Super Marta World.';
+                    errEl.hidden = false;
+                }
+                return;
+            }
+
+            window.SMWGame.onInit(function (data) {
+                var challenge = (data && data.challenge) ? data.challenge : {};
+                if (titleEl) {
+                    titleEl.textContent = challenge.title || data.phase_name || 'Pin-Pon en la Terraza';
+                }
+                if (descEl) {
+                    descEl.textContent = challenge.instructions || 'Fase preparada para el torneo de pin-pon del Hotel Hard Rock.';
+                }
+                if (metaEl && diffsEl && scoresEl) {
+                    var diffs = Array.isArray(challenge.allowed_difficulties) ? challenge.allowed_difficulties.join(', ') : 'easy, normal, pro';
+                    var scores = Array.isArray(challenge.allowed_target_scores) ? challenge.allowed_target_scores.join(' / ') : '5 / 7 / 11';
+                    diffsEl.textContent = 'Niveles configurados en servidor: ' + diffs;
+                    scoresEl.textContent = 'Duraciones permitidas: ' + scores + ' puntos';
+                    metaEl.hidden = false;
+                }
+                window.SMWGame.sendStarted();
+                window.SMWGame.sendProgress('Mesa de pin-pon preparada (Parte 2 pendiente de despliegue)');
+            });
+
+            window.SMWGame.onError(function (err) {
+                if (errEl) {
+                    errEl.textContent = (err && err.message) ? err.message : 'Error al iniciar la sesión de juego.';
+                    errEl.hidden = false;
+                }
+            });
+
+            window.SMWGame.ready();
+        })();
+    </script>
+</body>
+</html>

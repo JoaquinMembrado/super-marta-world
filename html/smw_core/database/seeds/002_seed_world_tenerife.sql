@@ -44,9 +44,9 @@ INSERT INTO `missions` (
 (
     @world_tenerife_id, 'tenerife-hard-rock-adeje', 'TFN-02',
     'Hotel Hard Rock (Adeje)', 'Costa Adeje · Base',
-    'Haz el check-in musical en Costa Adeje y abre el mapa completo de excursiones por la isla.',
-    'El Hotel Hard Rock de Adeje es tu campamento base lleno de ritmo y sol. Al superar sus retos musicales abrirás las rutas hacia todas las aventuras de Tenerife.',
-    'hotel', NULL, 27.50, 73.50, 0, 1, 1, 2, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
+    'Explora el plano del Hotel Hard Rock, vence en el torneo de pin-pon y sumérgete en una aventura de snorkel.',
+    '¡Bienvenida al Hotel Hard Rock de Adeje! Recorre el plano interactivo del resort para elegir tus retos: demuestra tu habilidad en el torneo de pin-pon de la terraza y bucea en el arcade submarino de snorkel para conseguir tu sello y abrir todas las excursiones de Tenerife.',
+    'hotel', 'tenerife-hard-rock', 27.50, 73.50, 0, 1, 1, 2, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
 ),
 (
     @world_tenerife_id, 'tenerife-siam-park', 'TFN-03',
@@ -126,7 +126,12 @@ DELETE FROM `mission_phases`
 WHERE `mission_id` = @m_airport
   AND `phase_code` IN ('checkin-maleta', 'puerta-embarque', 'pista-aterrizaje');
 
--- 3. Fases de cada misión (Misión 1: 2 fases jugables Pilotwings SNES Mode 7)
+-- Eliminar las antiguas fases provisionales del Hotel Hard Rock para dejar las 2 fases reales (Pin-Pon + Snorkel)
+DELETE FROM `mission_phases`
+WHERE `mission_id` = @m_hardrock
+  AND `phase_code` IN ('check-in-ritmo', 'llave-suite');
+
+-- 3. Fases de cada misión (Misión 1: Pilotwings SNES Mode 7 · Misión 2: Hotel Hard Rock Adeje)
 INSERT INTO `mission_phases` (
     `mission_id`, `phase_code`, `name`, `description`, `display_order`,
     `phase_type`, `validation_type`, `config_json`, `fragment_code`, `min_duration_seconds`, `status`
@@ -135,9 +140,11 @@ INSERT INTO `mission_phases` (
 (@m_airport, 'vuelo-avioneta', 'Pilotwings · Vuelo en avioneta sobre Tenerife', 'Despega desde la pista de Tenerife Sur, atraviesa al menos 4 aros dorados entre nubes, recoge insignias de merengue y alcanza la Zona de Salto a 800 m.', 1, 'skill', 'server_challenge', JSON_OBJECT('ring_count', 6, 'min_rings', 4, 'collectible_count', 5, 'time_limit_sec', 65), 'AER-1V4', 8, 'active'),
 (@m_airport, 'salto-paracaidas', 'Pilotwings · Salto en paracaídas hacia la diana', 'Salta desde los 800 m sobre la bahía de Tenerife, atraviesa al menos 2 aros en caída libre, abre el paracaídas a tiempo y aterriza sobre la diana.', 2, 'skill', 'server_challenge', JSON_OBJECT('ring_count', 4, 'min_rings', 2), 'AER-6P9', 6, 'active'),
 
--- Misiones 2 a 9: Fases planificadas (minijuegos en preparación)
-(@m_hardrock, 'check-in-ritmo', 'Check-in musical en Adeje', 'Completa el registro en recepción siguiendo el compás de bienvenida.', 1, 'sequence', 'server_challenge', NULL, 'HRK-3B1', 3, 'active'),
-(@m_hardrock, 'llave-suite', 'Encuentra la llave de la habitación', 'Resuelve el acertijo de los discos de oro para abrir tu campamento base.', 2, 'puzzle', 'server_challenge', NULL, 'HRK-8D5', 3, 'active'),
+-- Misión 2: Hotel Hard Rock (Adeje) (Fase 1: Pin-Pon · Fase 2: Snorkel)
+(@m_hardrock, 'ping-pong', 'Pin-Pon en la Terraza', 'Elige el nivel de tu contrincante y la duración del partido (5, 7 u 11 puntos) y gana el torneo de pin-pon del hotel.', 1, 'skill', 'server_challenge', JSON_OBJECT('difficulties', JSON_ARRAY('easy', 'normal', 'pro'), 'target_scores', JSON_ARRAY(5, 7, 11), 'deuce_max_extra', 3), 'HRK-3P1', 10, 'active'),
+(@m_hardrock, 'snorkel', 'Snorkel en la Laguna Atlántica', 'Bucea al estilo arcade clásico desde la playa del hotel, esquiva la fauna marina, recoge tesoros y alcanza la boya final.', 2, 'skill', 'server_challenge', JSON_OBJECT('course_length', 3600, 'collectible_count', 12, 'min_collectibles', 6, 'checkpoint_count', 3, 'time_limit_sec', 95, 'max_hearts', 3), 'HRK-8S5', 12, 'active'),
+
+-- Misiones 3 a 9: Fases planificadas (minijuegos en preparación)
 
 (@m_siam, 'rio-lento', 'Travesía por el Mai Thai River', 'Elige la corriente adecuada y recoge flotadores dorados.', 1, 'exploration', 'server_challenge', NULL, 'SIA-4F2', 3, 'active'),
 (@m_siam, 'palacio-olas', 'El Palacio de las Olas', 'Calcula el impulso perfecto para surfear la gran ola.', 2, 'skill', 'server_challenge', NULL, 'SIA-9H7', 3, 'active'),
@@ -192,7 +199,7 @@ INSERT IGNORE INTO `mission_requirements` (`mission_id`, `requirement_type`, `re
 -- 5. Recompensas (Sellos del Cuaderno de Viaje de Tenerife y Trofeo Final)
 INSERT INTO `game_rewards` (`mission_id`, `phase_id`, `reward_type`, `reward_code`, `title`, `description`, `icon_key`, `status`) VALUES
 (@m_airport,  NULL, 'stamp',  'STAMP-TFN-AIRPORT',  'Sello de Llegada · Tenerife Sur',     'Aterrizaste con éxito en la isla de Tenerife.',                         'plane',   'active'),
-(@m_hardrock, NULL, 'stamp',  'STAMP-TFN-HARDROCK', 'Sello Musical · Hard Rock Adeje',     'Instalaste tu campamento base lleno de ritmo en Costa Adeje.',          'hotel',   'active'),
+(@m_hardrock, NULL, 'stamp',  'STAMP-TFN-HARDROCK', 'Sello del Resort · Hard Rock Adeje',  'Superaste el torneo de pin-pon y la aventura de snorkel en el Hotel Hard Rock de Adeje.', 'hotel',   'active'),
 (@m_siam,     NULL, 'stamp',  'STAMP-TFN-SIAM',     'Sello Acuático · Siam Park',          'Superaste las olas y toboganes de Siam Park.',                          'wave',    'active'),
 (@m_parasail, NULL, 'stamp',  'STAMP-TFN-PARASAIL', 'Sello Celeste · Parasailing',         'Volaste sobre la costa sur de Tenerife.',                               'parasail','active'),
 (@m_kayak,    NULL, 'stamp',  'STAMP-TFN-KAYAK',    'Sello Marino · Los Gigantes',         'Remaste junto a los delfines y los acantilados de Los Gigantes.',       'dolphin', 'active'),

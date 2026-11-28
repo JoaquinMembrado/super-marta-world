@@ -40,6 +40,12 @@ $phaseBadgeIcon = static function (array $phase): string {
     $code = strtolower((string) ($phase['phase_code'] ?? ''));
     $type = strtolower((string) ($phase['phase_type'] ?? ''));
 
+    if (str_contains($code, 'ping-pong') || str_contains($code, 'pin-pon') || str_contains($code, 'pong')) {
+        return '🏓';
+    }
+    if (str_contains($code, 'snorkel') || str_contains($code, 'snorkle') || str_contains($code, 'buceo')) {
+        return '🤿';
+    }
     if (str_contains($code, 'avion') || str_contains($code, 'vuelo') || str_contains($code, 'plane')) {
         return '✈️';
     }
@@ -67,8 +73,21 @@ $phaseBadgeIcon = static function (array $phase): string {
         default => '🎮',
     };
 };
+
+// Selectores visuales personalizados por slug de misión o módulo (extensible sin romper el selector genérico)
+$customSelectorPartials = [
+    'tenerife-hard-rock-adeje' => __DIR__ . '/partials/hard_rock_map.php',
+    'tenerife-hard-rock' => __DIR__ . '/partials/hard_rock_map.php',
+];
+$customSelectorPartial = $customSelectorPartials[$missionSlug] ?? $customSelectorPartials[$moduleSlug] ?? null;
+$isHardRockMission = ($missionSlug === 'tenerife-hard-rock-adeje' || $moduleSlug === 'tenerife-hard-rock');
+$backToSelectorLabel = $isHardRockMission ? '← Plano del hotel' : '← Elegir fase';
+$celebrationSelectorLabel = $isHardRockMission ? '← Volver al plano del hotel' : '← Elegir fase';
 ?>
 <?php if ($selectedPhase === null): ?>
+<?php if ($customSelectorPartial !== null && is_file($customSelectorPartial)): ?>
+    <?php require $customSelectorPartial; ?>
+<?php else: ?>
 <section class="smw-card smw-phase-selector" aria-labelledby="smw-phase-selector-title">
     <div class="smw-row-between smw-phase-selector-nav">
         <div class="smw-actions">
@@ -178,6 +197,7 @@ $phaseBadgeIcon = static function (array $phase): string {
         <?php endforeach; ?>
     </div>
 </section>
+<?php endif; ?>
 <?php else: ?>
 <?php
 $phaseCode = (string) ($selectedPhase['phase_code'] ?? '');
@@ -188,7 +208,7 @@ $sandboxUrl = '/games/sandbox/' . rawurlencode($moduleSlug) . '/' . rawurlencode
         <div class="smw-actions">
             <a href="<?= $e($worldUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">← Mapa de <?= $e($worldName) ?></a>
             <?php if ($hasMultiplePhases): ?>
-                <a href="<?= $e($playBaseUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">← Elegir fase</a>
+                <a href="<?= $e($playBaseUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm"><?= $e($backToSelectorLabel) ?></a>
             <?php endif; ?>
             <a href="<?= $e($missionUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">Ficha</a>
         </div>
@@ -205,7 +225,8 @@ $sandboxUrl = '/games/sandbox/' . rawurlencode($moduleSlug) . '/' . rawurlencode
          data-mission-url="<?= $e($missionUrl) ?>"
          data-world-url="<?= $e($worldUrl) ?>"
          data-play-url="<?= $e($playBaseUrl) ?>"
-         data-has-multiple-phases="<?= $hasMultiplePhases ? '1' : '0' ?>">
+         data-has-multiple-phases="<?= $hasMultiplePhases ? '1' : '0' ?>"
+         data-selector-label="<?= $e($celebrationSelectorLabel) ?>">
 
         <div class="smw-game-topbar">
             <span style="font-family:var(--smw-font-pixel);color:#f7c948;font-size:0.86rem;">
@@ -214,7 +235,7 @@ $sandboxUrl = '/games/sandbox/' . rawurlencode($moduleSlug) . '/' . rawurlencode
             <div class="smw-actions">
                 <?php if ($hasMultiplePhases): ?>
                     <a href="<?= $e($playBaseUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">
-                        ← Elegir fase
+                        <?= $e($backToSelectorLabel) ?>
                     </a>
                 <?php endif; ?>
                 <button type="button" id="smw-game-fullscreen-btn" class="smw-btn smw-btn-secondary smw-btn-sm">

@@ -164,9 +164,10 @@ final class WorldController
             $selectedPhase = $phases[0];
         }
 
+        $isHardRock = (string) ($mission['slug'] ?? '') === 'tenerife-hard-rock-adeje';
         $pageTitle = $selectedPhase !== null
             ? 'Jugar: ' . (string) $mission['name']
-            : 'Elegir fase: ' . (string) $mission['name'];
+            : ($isHardRock ? 'Plano del hotel: ' : 'Elegir fase: ') . (string) $mission['name'];
 
         return $this->renderPage($user, 'missions/play', $pageTitle, [
             'world' => $detail['world'],

@@ -21,6 +21,7 @@ final class GameChallengeRegistry
     {
         return match ($gameModule) {
             'tenerife-airport' => $this->createTenerifeAirportChallenge($phaseCode, $phaseConfig),
+            'tenerife-hard-rock' => $this->createTenerifeHardRockChallenge($phaseCode, $phaseConfig),
             default => throw new RuntimeException("No existe un generador de retos registrado para el módulo '{$gameModule}'."),
         };
     }
@@ -40,6 +41,7 @@ final class GameChallengeRegistry
     ): array {
         return match ($gameModule) {
             'tenerife-airport' => $this->validateTenerifeAirportSubmission($phaseCode, $serverSecret, $submission),
+            'tenerife-hard-rock' => $this->validateTenerifeHardRockSubmission($phaseCode, $serverSecret, $submission),
             default => ['ok' => false, 'score' => 0, 'feedback' => 'Módulo de validación no reconocido.'],
         };
     }
@@ -423,5 +425,532 @@ final class GameChallengeRegistry
         }
 
         return ['ok' => false, 'score' => 0, 'feedback' => 'Fase desconocida.'];
+    }
+
+    /**
+     * Generador de retos en servidor para la misión Hotel Hard Rock (Adeje):
+     * - Fase 1 ('ping-pong'): Torneo de Pin-Pon en la Terraza
+     * - Fase 2 ('snorkel'): Arcade submarino Snorkel en la Laguna Atlántica
+     *
+     * @param array<string, mixed> $phaseConfig
+     * @return array{client_payload: array<string, mixed>, server_secret: array<string, mixed>}
+     */
+    private function createTenerifeHardRockChallenge(string $phaseCode, array $phaseConfig): array
+    {
+        if ($phaseCode === 'ping-pong') {
+            $validDifficulties = ['easy', 'normal', 'pro'];
+            $cfgDiffs = is_array($phaseConfig['difficulties'] ?? null) ? $phaseConfig['difficulties'] : $validDifficulties;
+            $allowedDifficulties = array_values(array_intersect(
+                $validDifficulties,
+                array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $cfgDiffs)
+            ));
+            if ($allowedDifficulties === []) {
+                $allowedDifficulties = $validDifficulties;
+            }
+
+            $validTargetScores = [5, 7, 11];
+            $cfgTargets = is_array($phaseConfig['target_scores'] ?? null) ? $phaseConfig['target_scores'] : $validTargetScores;
+            $allowedTargetScores = array_values(array_intersect(
+                $validTargetScores,
+                array_map(static fn (mixed $v): int => (int) $v, $cfgTargets)
+            ));
+            if ($allowedTargetScores === []) {
+                $allowedTargetScores = $validTargetScores;
+            }
+
+            $deuceMaxExtra = max(1, min(5, (int) ($phaseConfig['deuce_max_extra'] ?? 3)));
+            $matchSeed = random_int(100000, 999999999);
+
+            return [
+                'client_payload' => [
+                    'mode' => 'ping-pong',
+                    'title' => 'Pin-Pon en la Terraza',
+                    'instructions' => 'Elige tu contrincante del resort (Fácil, Normal o Pro) y la duración del partido (5, 7 u 11 puntos). ¡Gana el encuentro para conseguir tu fragmento!',
+                    'allowed_difficulties' => $allowedDifficulties,
+                    'allowed_target_scores' => $allowedTargetScores,
+                    'deuce_max_extra' => $deuceMaxExtra,
+                    'match_seed' => $matchSeed,
+                ],
+                'server_secret' => [
+                    'match_seed' => $matchSeed,
+                    'allowed_difficulties' => $allowedDifficulties,
+                    'allowed_target_scores' => $allowedTargetScores,
+                    'deuce_max_extra' => $deuceMaxExtra,
+                ],
+            ];
+        }
+
+        if ($phaseCode === 'snorkel') {
+            $courseLength = max(2400, min(6000, (int) ($phaseConfig['course_length'] ?? 3600)));
+            $collectibleCount = max(6, min(20, (int) ($phaseConfig['collectible_count'] ?? 12)));
+            $minCollectibles = max(3, min($collectibleCount, (int) ($phaseConfig['min_collectibles'] ?? 6)));
+            $checkpointCount = max(2, min(5, (int) ($phaseConfig['checkpoint_count'] ?? 3)));
+            $timeLimitSec = max(45, min(180, (int) ($phaseConfig['time_limit_sec'] ?? 95)));
+            $maxHearts = max(2, min(5, (int) ($phaseConfig['max_hearts'] ?? 3)));
+            $courseSeed = random_int(100000, 999999999);
+
+            $checkpoints = [];
+            for ($i = 0; $i < $checkpointCount; $i++) {
+                $cx = (int) round(($courseLength * ($i + 1)) / ($checkpointCount + 1));
+                $checkpoints[] = [
+                    'id' => 'chk-' . ($i + 1),
+                    'x' => $cx,
+                    'y' => random_int(145, 275),
+                    'radius' => 60,
+                ];
+            }
+
+            $kinds = ['star', 'shell', 'merengue'];
+            $collectibles = [];
+            $colStartX = 320;
+            $colEndX = $courseLength - 320;
+            $colStepX = $collectibleCount > 1 ? (($colEndX - $colStartX) / ($collectibleCount - 1)) : 0.0;
+            for ($c = 0; $c < $collectibleCount; $c++) {
+                $baseX = (int) round($colStartX + ($c * $colStepX));
+                $cx = max(260, min($courseLength - 240, $baseX + random_int(-36, 36)));
+                $arcBand = ($c % 3 === 0) ? 135 : (($c % 3 === 1) ? 215 : 285);
+                $cy = max(105, min(320, $arcBand + random_int(-25, 25)));
+
+                $collectibles[] = [
+                    'id' => 'col-' . ($c + 1),
+                    'kind' => $kinds[$c % count($kinds)],
+                    'x' => $cx,
+                    'y' => $cy,
+                    'radius' => 30,
+                ];
+            }
+
+            $ventCount = 5;
+            $bubbleVents = [];
+            $ventStartX = 520;
+            $ventEndX = $courseLength - 420;
+            $ventStepX = ($ventEndX - $ventStartX) / ($ventCount - 1);
+            for ($v = 0; $v < $ventCount; $v++) {
+                $bubbleVents[] = [
+                    'id' => 'vent-' . ($v + 1),
+                    'x' => (int) round($ventStartX + ($v * $ventStepX) + random_int(-40, 40)),
+                    'width' => 54,
+                ];
+            }
+
+            $hazardTypes = ['jellyfish', 'puffer', 'urchin'];
+            $hazards = [];
+            $hazardSlots = 10;
+            $hazStartX = 480;
+            $hazEndX = $courseLength - 300;
+            $hazStepX = ($hazEndX - $hazStartX) / max(1, $hazardSlots - 1);
+            for ($h = 0; $h < $hazardSlots; $h++) {
+                $hx = (int) round($hazStartX + ($h * $hazStepX) + random_int(-28, 28));
+                // Evitar colocar obstáculos justo encima de una boya de control
+                foreach ($checkpoints as $chk) {
+                    if (abs($hx - (int) $chk['x']) < 110) {
+                        $hx += ($hx < (int) $chk['x']) ? -115 : 115;
+                    }
+                }
+                $hx = max(440, min($courseLength - 260, $hx));
+                $hType = $hazardTypes[$h % count($hazardTypes)];
+                $hy = match ($hType) {
+                    'urchin' => 352,
+                    'jellyfish' => random_int(145, 265),
+                    default => random_int(130, 290),
+                };
+
+                $hazards[] = [
+                    'id' => 'haz-' . ($h + 1),
+                    'kind' => $hType,
+                    'x' => $hx,
+                    'y' => $hy,
+                    'amp' => $hType === 'urchin' ? 0 : random_int(28, 54),
+                    'speed' => $hType === 'urchin' ? 0 : round(random_int(12, 22) / 10.0, 1),
+                    'radius' => $hType === 'urchin' ? 22 : 24,
+                ];
+            }
+
+            $finishGate = [
+                'x' => $courseLength - 80,
+                'y' => 210,
+                'radius' => 90,
+            ];
+
+            return [
+                'client_payload' => [
+                    'mode' => 'snorkel',
+                    'title' => 'Snorkel en la Laguna Atlántica',
+                    'instructions' => "Bucea desde la playa del hotel, pasa por las {$checkpointCount} boyas de control, recoge al menos {$minCollectibles} de los {$collectibleCount} tesoros marinos y llega a la boya final antes de {$timeLimitSec} s.",
+                    'course_seed' => $courseSeed,
+                    'course_length' => $courseLength,
+                    'min_collectibles' => $minCollectibles,
+                    'time_limit_sec' => $timeLimitSec,
+                    'max_hearts' => $maxHearts,
+                    'checkpoints' => $checkpoints,
+                    'collectibles' => $collectibles,
+                    'bubble_vents' => $bubbleVents,
+                    'hazards' => $hazards,
+                    'finish_gate' => $finishGate,
+                ],
+                'server_secret' => [
+                    'course_seed' => $courseSeed,
+                    'course_length' => $courseLength,
+                    'min_collectibles' => $minCollectibles,
+                    'time_limit_sec' => $timeLimitSec,
+                    'max_hearts' => $maxHearts,
+                    'checkpoints' => $checkpoints,
+                    'collectibles' => $collectibles,
+                    'finish_gate' => $finishGate,
+                ],
+            ];
+        }
+
+        throw new RuntimeException("Fase no soportada en tenerife-hard-rock: {$phaseCode}");
+    }
+
+    /**
+     * Validación en servidor de los resultados enviados por las fases de Hotel Hard Rock (Adeje).
+     *
+     * @param array<string, mixed> $serverSecret
+     * @param array<string, mixed> $submission
+     * @return array{ok: bool, score: int, feedback: string}
+     */
+    private function validateTenerifeHardRockSubmission(
+        string $phaseCode,
+        array $serverSecret,
+        array $submission
+    ): array {
+        if ($phaseCode === 'ping-pong') {
+            $expectedSeed = (int) ($serverSecret['match_seed'] ?? 0);
+            $submittedSeed = (int) ($submission['match_seed'] ?? -1);
+            if ($expectedSeed <= 0 || $submittedSeed !== $expectedSeed) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'La sesión del partido no coincide con el reto actual. Reinicia el encuentro para intentarlo de nuevo.',
+                ];
+            }
+
+            $allowedDifficulties = is_array($serverSecret['allowed_difficulties'] ?? null)
+                ? $serverSecret['allowed_difficulties']
+                : ['easy', 'normal', 'pro'];
+            $allowedTargetScores = is_array($serverSecret['allowed_target_scores'] ?? null)
+                ? $serverSecret['allowed_target_scores']
+                : [5, 7, 11];
+            $deuceMaxExtra = max(1, (int) ($serverSecret['deuce_max_extra'] ?? 3));
+
+            $difficulty = strtolower(trim((string) ($submission['difficulty'] ?? '')));
+            if (!in_array($difficulty, $allowedDifficulties, true)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El nivel de contrincante seleccionado no es válido.',
+                ];
+            }
+
+            $targetScore = (int) ($submission['target_score'] ?? 0);
+            if (!in_array($targetScore, $allowedTargetScores, true)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'La duración del partido debe ser de 5, 7 u 11 puntos.',
+                ];
+            }
+
+            $playerScore = (int) ($submission['player_score'] ?? 0);
+            $cpuScore = (int) ($submission['cpu_score'] ?? -1);
+            if ($cpuScore < 0 || $playerScore < $targetScore || $playerScore <= $cpuScore) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Necesitas ganar el partido alcanzando la puntuación objetivo para superar la fase.',
+                ];
+            }
+
+            $maxAllowedScore = $targetScore + $deuceMaxExtra;
+            if ($cpuScore >= ($targetScore - 1)) {
+                $wonByTwo = (($playerScore - $cpuScore) === 2) && ($playerScore <= $maxAllowedScore);
+                $wonAtCap = ($playerScore === $maxAllowedScore) && ($playerScore > $cpuScore);
+                if (!$wonByTwo && !$wonAtCap) {
+                    return [
+                        'ok' => false,
+                        'score' => 0,
+                        'feedback' => 'El marcador de empate/ventaja no cumple las reglas del torneo de pin-pon.',
+                    ];
+                }
+            } elseif ($playerScore !== $targetScore) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El marcador final del partido no coincide con la puntuación objetivo elegida.',
+                ];
+            }
+
+            $totalPoints = $playerScore + $cpuScore;
+            $durationMs = (int) ($submission['duration_ms'] ?? 0);
+            $minDurationMs = max(9000, $totalPoints * 1400);
+            $maxDurationMs = 40 * 60 * 1000;
+            if ($durationMs < $minDurationMs || $durationMs > $maxDurationMs) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'La duración registrada del partido no es coherente. Juega el encuentro completo en la mesa.',
+                ];
+            }
+
+            $pointLog = is_array($submission['point_log'] ?? null) ? $submission['point_log'] : [];
+            if (count($pointLog) !== $totalPoints) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El historial de puntos del partido está incompleto.',
+                ];
+            }
+
+            $logPlayer = 0;
+            $logCpu = 0;
+            $sumHits = 0;
+            $prevT = -1;
+            $lastWinner = '';
+
+            foreach ($pointLog as $entry) {
+                if (!is_array($entry)) {
+                    return [
+                        'ok' => false,
+                        'score' => 0,
+                        'feedback' => 'Formato de historial de puntos no válido.',
+                    ];
+                }
+                $winner = strtolower(trim((string) ($entry['winner'] ?? '')));
+                if ($winner === 'player') {
+                    $logPlayer++;
+                } elseif ($winner === 'cpu') {
+                    $logCpu++;
+                } else {
+                    return [
+                        'ok' => false,
+                        'score' => 0,
+                        'feedback' => 'El historial contiene un punto con ganador no reconocido.',
+                    ];
+                }
+                $lastWinner = $winner;
+
+                $hits = (int) ($entry['hits'] ?? 0);
+                if ($hits < 1 || $hits > 200) {
+                    return [
+                        'ok' => false,
+                        'score' => 0,
+                        'feedback' => 'El número de golpes registrado en un punto no es válido.',
+                    ];
+                }
+                $sumHits += $hits;
+
+                $tMs = (int) ($entry['t_ms'] ?? -1);
+                if ($tMs <= $prevT || $tMs > ($durationMs + 2000)) {
+                    return [
+                        'ok' => false,
+                        'score' => 0,
+                        'feedback' => 'Los tiempos del historial de puntos no son coherentes con el partido.',
+                    ];
+                }
+                $prevT = $tMs;
+            }
+
+            if ($logPlayer !== $playerScore || $logCpu !== $cpuScore || $lastWinner !== 'player') {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El marcador final no coincide con el historial del encuentro.',
+                ];
+            }
+
+            $totalHits = (int) ($submission['total_hits'] ?? 0);
+            if ($totalHits < $totalPoints || abs($totalHits - $sumHits) > max(4, $totalPoints)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El recuento total de golpes no coincide con los peloteos del partido.',
+                ];
+            }
+
+            $longestRally = max(1, (int) ($submission['longest_rally'] ?? 1));
+
+            $diffBonus = match ($difficulty) {
+                'pro' => 24,
+                'normal' => 16,
+                default => 8,
+            };
+            $lengthBonus = match ($targetScore) {
+                11 => 10,
+                7 => 7,
+                default => 4,
+            };
+            $marginPts = (int) round((($playerScore - $cpuScore) / max(1, $targetScore)) * 4);
+            $rallyPts = $longestRally >= 7 ? 2 : ($longestRally >= 4 ? 1 : 0);
+            $extraBonus = min(6, max(0, $marginPts + $rallyPts));
+            $score = min(100, 60 + $diffBonus + $lengthBonus + $extraBonus);
+
+            $rivalLabel = match ($difficulty) {
+                'pro' => 'Rocco el Campeón (Pro)',
+                'normal' => 'Lola la DJ (Normal)',
+                default => 'Toby el Socorrista (Fácil)',
+            };
+
+            return [
+                'ok' => true,
+                'score' => $score,
+                'feedback' => "¡VICTORIA EN LA TERRAZA! Ganaste {$playerScore} - {$cpuScore} frente a {$rivalLabel} (partido a {$targetScore} pts) · Puntuación: {$score}/100.",
+            ];
+        }
+
+        if ($phaseCode === 'snorkel') {
+            $expectedSeed = (int) ($serverSecret['course_seed'] ?? 0);
+            $submittedSeed = (int) ($submission['course_seed'] ?? -1);
+            if ($expectedSeed <= 0 || $submittedSeed !== $expectedSeed) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'La inmersión no coincide con el recorrido activo del servidor. Reinicia la fase para volver a bucear.',
+                ];
+            }
+
+            $timeLimitSec = max(45, (int) ($serverSecret['time_limit_sec'] ?? 95));
+            $maxHearts = max(1, (int) ($serverSecret['max_hearts'] ?? 3));
+            $minCollectibles = max(1, (int) ($serverSecret['min_collectibles'] ?? 6));
+            $expectedCheckpoints = is_array($serverSecret['checkpoints'] ?? null) ? $serverSecret['checkpoints'] : [];
+            $expectedCols = is_array($serverSecret['collectibles'] ?? null) ? $serverSecret['collectibles'] : [];
+            $finishGate = is_array($serverSecret['finish_gate'] ?? null) ? $serverSecret['finish_gate'] : [];
+
+            $durationMs = (int) ($submission['duration_ms'] ?? 0);
+            if ($durationMs < 12000 || $durationMs > ($timeLimitSec + 4) * 1000) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El tiempo de inmersión no está dentro de los límites permitidos. Completa el recorrido antes de que termine la cuenta atrás.',
+                ];
+            }
+
+            $heartsLeft = (int) ($submission['hearts_left'] ?? 0);
+            if ($heartsLeft < 1 || $heartsLeft > $maxHearts) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Debes llegar a la boya final con al menos 1 corazón disponible.',
+                ];
+            }
+
+            // Validar todos los checkpoints obligatorios en orden creciente
+            $chkMap = [];
+            foreach ($expectedCheckpoints as $chk) {
+                if (is_array($chk) && isset($chk['id'])) {
+                    $chkMap[(string) $chk['id']] = $chk;
+                }
+            }
+
+            $passedChkRaw = is_array($submission['checkpoints_passed'] ?? null) ? $submission['checkpoints_passed'] : [];
+            $validChkIds = [];
+            $lastChkX = -1.0;
+            $lastChkT = -1;
+
+            foreach ($passedChkRaw as $entry) {
+                if (!is_array($entry) || !is_string($entry['id'] ?? null)) {
+                    continue;
+                }
+                $cid = trim((string) $entry['id']);
+                if (!isset($chkMap[$cid]) || isset($validChkIds[$cid])) {
+                    continue;
+                }
+                $ref = $chkMap[$cid];
+                $px = (float) ($entry['x'] ?? 99999);
+                $py = (float) ($entry['y'] ?? 99999);
+                $tMs = (int) ($entry['t_ms'] ?? -1);
+                $refX = (float) ($ref['x'] ?? 0);
+                $refY = (float) ($ref['y'] ?? 210);
+                $tol = ((float) ($ref['radius'] ?? 60)) + 55.0;
+
+                if (
+                    hypot($px - $refX, $py - $refY) <= $tol
+                    && $refX > $lastChkX
+                    && $tMs > $lastChkT
+                    && $tMs <= ($durationMs + 2000)
+                ) {
+                    $validChkIds[$cid] = true;
+                    $lastChkX = $refX;
+                    $lastChkT = $tMs;
+                }
+            }
+
+            if (count($validChkIds) < count($chkMap)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Asegúrate de atravesar en orden todas las boyas de control de la laguna antes de cruzar la meta.',
+                ];
+            }
+
+            // Validar coleccionables recogidos
+            $colMap = [];
+            foreach ($expectedCols as $col) {
+                if (is_array($col) && isset($col['id'])) {
+                    $colMap[(string) $col['id']] = $col;
+                }
+            }
+
+            $colsRaw = is_array($submission['collectibles_grabbed'] ?? null) ? $submission['collectibles_grabbed'] : [];
+            $validColIds = [];
+            foreach ($colsRaw as $entry) {
+                if (!is_array($entry) || !is_string($entry['id'] ?? null)) {
+                    continue;
+                }
+                $cid = trim((string) $entry['id']);
+                if (!isset($colMap[$cid]) || isset($validColIds[$cid])) {
+                    continue;
+                }
+                $ref = $colMap[$cid];
+                $px = (float) ($entry['x'] ?? 99999);
+                $py = (float) ($entry['y'] ?? 99999);
+                $tol = ((float) ($ref['radius'] ?? 30)) + 40.0;
+
+                if (hypot($px - (float) $ref['x'], $py - (float) $ref['y']) <= $tol) {
+                    $validColIds[$cid] = true;
+                }
+            }
+
+            $colCount = count($validColIds);
+            if ($colCount < $minCollectibles) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => "¡Llegaste a la boya final! Pero recogiste {$colCount} tesoros y necesitas al menos {$minCollectibles} para completar la inmersión.",
+                ];
+            }
+
+            // Validar llegada a la boya / cofre final
+            $goal = is_array($submission['goal'] ?? null) ? $submission['goal'] : [];
+            $gx = (float) ($goal['x'] ?? 0);
+            $gy = (float) ($goal['y'] ?? 99999);
+            $finishX = (float) ($finishGate['x'] ?? 3520);
+            $finishY = (float) ($finishGate['y'] ?? 210);
+            $finishTol = ((float) ($finishGate['radius'] ?? 90)) + 65.0;
+
+            if ($gx < ($finishX - 80.0) || hypot($gx - $finishX, $gy - $finishY) > $finishTol) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Aún no has alcanzado la Boya / Cofre Final de Costa Adeje. ¡Sigue nadando hasta la meta!',
+                ];
+            }
+
+            $totalCols = max(1, count($expectedCols));
+            $colBonus = (int) round(($colCount / $totalCols) * 25);
+            $heartsBonus = (int) round(($heartsLeft / $maxHearts) * 12);
+            $remainingSec = max(0.0, $timeLimitSec - ($durationMs / 1000.0));
+            $timeBonus = (int) round(min(1.0, ($remainingSec / max(1.0, (float) $timeLimitSec)) * 1.6) * 8);
+            $score = min(100, 55 + $colBonus + $heartsBonus + $timeBonus);
+
+            return [
+                'ok' => true,
+                'score' => $score,
+                'feedback' => "¡INMERSIÓN COMPLETADA! Tesoros: {$colCount}/{$totalCols} · Corazones: {$heartsLeft}/{$maxHearts} · Puntuación: {$score}/100.",
+            ];
+        }
+
+        return ['ok' => false, 'score' => 0, 'feedback' => 'Fase desconocida en Hotel Hard Rock.'];
     }
 }

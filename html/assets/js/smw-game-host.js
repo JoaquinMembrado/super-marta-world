@@ -170,6 +170,7 @@
     var worldUrl = hostEl.getAttribute('data-world-url') || '/worlds';
     var playUrl = hostEl.getAttribute('data-play-url') || (missionUrl + '/play');
     var hasMultiplePhases = hostEl.getAttribute('data-has-multiple-phases') === '1';
+    var selectorLabel = hostEl.getAttribute('data-selector-label') || '← Elegir fase';
 
     var activeSession = null;
     var processedEvents = Object.create(null);
@@ -380,7 +381,7 @@
             var selectorLink = document.createElement('a');
             selectorLink.className = 'smw-btn smw-btn-secondary';
             selectorLink.href = playUrl;
-            selectorLink.textContent = '← Elegir fase';
+            selectorLink.textContent = selectorLabel;
             celebrationActions.appendChild(selectorLink);
         }
 
