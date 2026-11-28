@@ -5,7 +5,41 @@
     var initListeners = [];
     var validationListeners = [];
     var errorListeners = [];
+    var hostStateListeners = [];
+    var lastHostState = null;
     var seqCounter = 0;
+
+    function cloneHostState(raw) {
+        if (!raw || typeof raw !== 'object') {
+            return null;
+        }
+        return {
+            fullscreen: !!raw.fullscreen,
+            mobile_immersive: !!raw.mobile_immersive,
+            orientation: raw.orientation === 'portrait' ? 'portrait' : 'landscape'
+        };
+    }
+
+    function isSameHostState(a, b) {
+        return !!(a && b
+            && a.fullscreen === b.fullscreen
+            && a.mobile_immersive === b.mobile_immersive
+            && a.orientation === b.orientation);
+    }
+
+    function handleHostState(raw) {
+        var nextState = cloneHostState(raw);
+        if (!nextState) {
+            return;
+        }
+        if (isSameHostState(lastHostState, nextState)) {
+            return;
+        }
+        lastHostState = nextState;
+        hostStateListeners.forEach(function (fn) {
+            fn(cloneHostState(lastHostState));
+        });
+    }
 
     function nextEventId() {
         seqCounter += 1;
@@ -40,7 +74,12 @@
         var payload = (msg.payload && typeof msg.payload === 'object') ? msg.payload : {};
 
         if (type === 'SMW_INIT') {
+            if (payload.host_state && typeof payload.host_state === 'object') {
+                handleHostState(payload.host_state);
+            }
             initListeners.forEach(function (fn) { fn(payload); });
+        } else if (type === 'SMW_HOST_STATE') {
+            handleHostState(payload);
         } else if (type === 'SMW_VALIDATION_RESULT') {
             validationListeners.forEach(function (fn) { fn(payload); });
         } else if (type === 'SMW_ERROR') {
@@ -50,8 +89,24 @@
 
     global.SMWGame = {
         protocolVersion: PROTOCOL,
-        ready: function () {
-            postToHost('GAME_READY', {}, false);
+        ready: function (options) {
+            var payload = {};
+            if (options && typeof options === 'object') {
+                if (options.capabilities && typeof options.capabilities === 'object') {
+                    payload.capabilities = options.capabilities;
+                }
+            }
+            postToHost('GAME_READY', payload, false);
+        },
+        setCapabilities: function (capabilities) {
+            var caps = (capabilities && typeof capabilities === 'object') ? capabilities : {};
+            postToHost('GAME_CAPABILITIES', { capabilities: caps }, false);
+        },
+        requestExitFullscreen: function () {
+            postToHost('GAME_REQUEST_EXIT_FULLSCREEN', {}, false);
+        },
+        requestRestart: function () {
+            postToHost('GAME_REQUEST_RESTART', {}, false);
         },
         sendStarted: function () {
             postToHost('GAME_STARTED', {}, false);
@@ -72,6 +127,17 @@
             if (typeof fn === 'function') {
                 initListeners.push(fn);
             }
+        },
+        onHostState: function (fn) {
+            if (typeof fn === 'function') {
+                hostStateListeners.push(fn);
+                if (lastHostState) {
+                    fn(cloneHostState(lastHostState));
+                }
+            }
+        },
+        getHostState: function () {
+            return cloneHostState(lastHostState);
         },
         onValidationResult: function (fn) {
             if (typeof fn === 'function') {

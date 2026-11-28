@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Aeropuerto de Tenerife — Pilotwings</title>
     <style>
         * { box-sizing: border-box; }
@@ -28,6 +28,19 @@
             margin: 0 auto;
             padding: 0.45rem;
             gap: 0.42rem;
+        }
+        .pw-top-bar {
+            display: block;
+            flex-shrink: 0;
+        }
+        .pw-top-tools {
+            display: none;
+            align-items: center;
+            gap: 0.3rem;
+            flex-shrink: 0;
+        }
+        .pw-top-tools[hidden] {
+            display: none;
         }
         .pw-hud {
             display: grid;
@@ -248,20 +261,321 @@
             .btn-action { min-height: 48px; font-size: 0.86rem; padding: 0.45rem 0.65rem; }
             .pw-tip { display: none; }
         }
+
+        /* =====================================================================
+           MODO PANTALLA COMPLETA INMERSIVO EN MÓVIL (100% VIEWPORT + OVERLAYS)
+           ===================================================================== */
+        body.is-mobile-immersive .game-shell {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            gap: 0;
+            overflow: hidden;
+        }
+        body.is-mobile-immersive .pw-canvas-wrap {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            border: 0;
+            border-radius: 0;
+        }
+        body.is-mobile-immersive .pw-canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: fill;
+        }
+        body.is-mobile-immersive .pw-top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 30;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.4rem;
+            padding: max(0.35rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right)) 0 max(0.5rem, env(safe-area-inset-left));
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .pw-hud {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 0.28rem;
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .pw-hud-box {
+            background: rgba(9, 13, 26, 0.56);
+            border: 1.5px solid rgba(59, 75, 128, 0.78);
+            border-radius: 7px;
+            padding: 0.18rem 0.42rem;
+            min-width: 58px;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            box-shadow: 0 2px 6px rgba(5, 8, 20, 0.35);
+        }
+        body.is-mobile-immersive .pw-hud-box small {
+            font-size: 0.54rem;
+            line-height: 1.05;
+            color: #cbd5e1;
+        }
+        body.is-mobile-immersive .pw-hud-box strong {
+            font-size: 0.78rem;
+            line-height: 1.15;
+            white-space: nowrap;
+        }
+        body.is-mobile-immersive .pw-top-tools {
+            display: flex;
+            align-items: center;
+            gap: 0.28rem;
+            pointer-events: auto;
+        }
+        body.is-mobile-immersive .pw-top-tools[hidden] {
+            display: none;
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.22rem;
+            min-height: 34px;
+            padding: 0.22rem 0.5rem;
+            border-radius: 7px;
+            border: 1.5px solid rgba(100, 116, 139, 0.78);
+            background: rgba(9, 13, 26, 0.62);
+            color: #f8fafc;
+            font-size: 0.7rem;
+            line-height: 1;
+            white-space: nowrap;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            box-shadow: 0 2px 6px rgba(5, 8, 20, 0.38);
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-pill:active {
+            transform: translateY(1px);
+            border-color: #f7c948;
+            color: #fef08a;
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-sys-btn--exit {
+            border-color: rgba(248, 113, 113, 0.78);
+            background: rgba(127, 29, 29, 0.68);
+            color: #fee2e2;
+        }
+        body.is-mobile-immersive .pw-top-tools .pw-sys-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        /* En móvil vertical: barra de sistema arriba + fila HUD compacta debajo */
+        body.is-mobile-immersive.is-portrait .pw-top-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.3rem;
+            padding: max(0.4rem, env(safe-area-inset-top)) max(0.45rem, env(safe-area-inset-right)) 0 max(0.45rem, env(safe-area-inset-left));
+        }
+        body.is-mobile-immersive.is-portrait .pw-top-tools {
+            order: -1;
+            width: 100%;
+            justify-content: flex-end;
+        }
+        body.is-mobile-immersive.is-portrait #btn-restart {
+            margin-left: auto;
+        }
+        body.is-mobile-immersive.is-portrait .pw-hud {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.24rem;
+            width: 100%;
+        }
+        body.is-mobile-immersive.is-portrait .pw-hud-box {
+            min-width: 0;
+            padding: 0.18rem 0.2rem;
+        }
+        body.is-mobile-immersive.is-portrait .pw-hud-box strong {
+            font-size: 0.74rem;
+        }
+
+        body.is-mobile-immersive .banner {
+            position: absolute;
+            top: var(--pw-top-safe-y, 52px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 28;
+            max-width: calc(100% - 1.2rem);
+            padding: 0.34rem 0.72rem;
+            font-size: 0.78rem;
+            background: rgba(9, 13, 26, 0.84);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .banner.ok {
+            background: rgba(5, 46, 22, 0.86);
+        }
+        body.is-mobile-immersive .banner.warn {
+            background: rgba(66, 32, 6, 0.88);
+        }
+
+        body.is-mobile-immersive .pw-overlay {
+            z-index: 25;
+            padding: max(3.6rem, calc(env(safe-area-inset-top) + 3rem)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+        }
+        body.is-mobile-immersive.is-portrait .pw-overlay {
+            padding-top: max(5.6rem, calc(env(safe-area-inset-top) + 5rem));
+        }
+
+        /* Controles táctiles translúcidos integrados sobre el lienzo */
+        body.is-mobile-immersive .pw-controls {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 15;
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            padding: 0 max(0.65rem, env(safe-area-inset-right)) max(0.65rem, env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-left));
+            align-items: flex-end;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .pw-dpad {
+            pointer-events: none;
+            grid-template-columns: repeat(3, 48px);
+            grid-template-rows: repeat(2, 44px);
+            gap: 0.28rem;
+        }
+        body.is-mobile-immersive .pw-key {
+            pointer-events: auto;
+            width: 48px;
+            height: 44px;
+            font-size: 1.05rem;
+            border-radius: 10px;
+            border: 1.5px solid rgba(203, 213, 225, 0.52);
+            background: rgba(15, 23, 42, 0.48);
+            color: rgba(248, 250, 252, 0.94);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            box-shadow: 0 3px 0 rgba(9, 13, 26, 0.58);
+        }
+        body.is-mobile-immersive .pw-key:active,
+        body.is-mobile-immersive .pw-key.pressed {
+            background: rgba(247, 201, 72, 0.88);
+            color: #11162b;
+            border-color: #b48312;
+        }
+        body.is-mobile-immersive .pw-action-col {
+            flex: 0 0 auto;
+            pointer-events: none;
+        }
+        body.is-mobile-immersive .btn-action {
+            pointer-events: auto;
+            width: auto;
+            min-width: 130px;
+            max-width: 196px;
+            min-height: 54px;
+            padding: 0.5rem 0.9rem;
+            font-size: 0.88rem;
+            border-radius: 12px;
+            background: linear-gradient(180deg, rgba(74, 222, 128, 0.82) 0%, rgba(34, 197, 94, 0.86) 100%);
+            border-color: rgba(21, 128, 61, 0.92);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            box-shadow: 0 4px 0 rgba(20, 83, 45, 0.72);
+        }
+        body.is-mobile-immersive .btn-action.turbo-mode {
+            background: linear-gradient(180deg, rgba(253, 224, 71, 0.84) 0%, rgba(249, 115, 22, 0.88) 100%);
+            border-color: rgba(194, 65, 12, 0.92);
+            box-shadow: 0 4px 0 rgba(124, 45, 18, 0.72);
+        }
+        body.is-mobile-immersive .btn-action.turbo-mode.pressed,
+        body.is-mobile-immersive .btn-action:active {
+            opacity: 1;
+        }
+        body.is-mobile-immersive .pw-mini-tools,
+        body.is-mobile-immersive .pw-tip {
+            display: none;
+        }
+
+        @media (max-width: 680px) {
+            body.is-mobile-immersive #btn-mute .pw-btn-lbl,
+            body.is-mobile-immersive #btn-restart .pw-btn-lbl {
+                display: none;
+            }
+        }
+        @media (max-width: 350px) {
+            body.is-mobile-immersive #btn-exit-fs .pw-btn-lbl {
+                display: none;
+            }
+        }
+        @media (max-height: 410px) {
+            body.is-mobile-immersive .pw-overlay {
+                gap: 0.42rem;
+            }
+            body.is-mobile-immersive .pw-overlay p {
+                font-size: 0.8rem;
+                line-height: 1.32;
+            }
+            body.is-mobile-immersive .pw-dpad {
+                grid-template-columns: repeat(3, 44px);
+                grid-template-rows: repeat(2, 40px);
+                gap: 0.24rem;
+            }
+            body.is-mobile-immersive .pw-key {
+                width: 44px;
+                height: 40px;
+                font-size: 0.96rem;
+            }
+            body.is-mobile-immersive .btn-action {
+                min-width: 118px;
+                min-height: 48px;
+                font-size: 0.82rem;
+                padding: 0.42rem 0.72rem;
+            }
+        }
+        @media (max-width: 400px) {
+            body.is-mobile-immersive.is-portrait .pw-dpad {
+                grid-template-columns: repeat(3, 44px);
+                grid-template-rows: repeat(2, 42px);
+            }
+            body.is-mobile-immersive.is-portrait .pw-key {
+                width: 44px;
+                height: 42px;
+            }
+            body.is-mobile-immersive.is-portrait .btn-action {
+                min-width: 116px;
+                max-width: 158px;
+                min-height: 50px;
+                font-size: 0.8rem;
+                padding: 0.42rem 0.6rem;
+            }
+        }
     </style>
 </head>
 <body>
     <main class="game-shell">
-        <div class="pw-hud">
-            <div class="pw-hud-box"><small id="hud-lbl-1">Altitud</small><strong id="hud-val-1">0 m</strong></div>
-            <div class="pw-hud-box"><small id="hud-lbl-2">Aros</small><strong id="hud-val-2">0 / 6</strong></div>
-            <div class="pw-hud-box"><small id="hud-lbl-3">Merengues</small><strong id="hud-val-3">0 / 5</strong></div>
-            <div class="pw-hud-box"><small id="hud-lbl-4">Tiempo</small><strong id="hud-val-4">65 s</strong></div>
-        </div>
+        <header class="pw-top-bar" id="pw-top-bar">
+            <div class="pw-hud">
+                <div class="pw-hud-box"><small id="hud-lbl-1">Altitud</small><strong id="hud-val-1">0 m</strong></div>
+                <div class="pw-hud-box"><small id="hud-lbl-2">Aros</small><strong id="hud-val-2">0 / 6</strong></div>
+                <div class="pw-hud-box"><small id="hud-lbl-3">Merengues</small><strong id="hud-val-3">0 / 5</strong></div>
+                <div class="pw-hud-box"><small id="hud-lbl-4">Tiempo</small><strong id="hud-val-4">65 s</strong></div>
+            </div>
+            <div class="pw-top-tools" id="pw-top-tools" hidden>
+                <button type="button" id="btn-restart" class="pw-pill pw-sys-btn" aria-label="Reiniciar fase" title="Reiniciar fase">↻<span class="pw-btn-lbl"> Reiniciar</span></button>
+                <button type="button" id="btn-exit-fs" class="pw-pill pw-sys-btn pw-sys-btn--exit" aria-label="Salir de pantalla completa" title="Salir de pantalla completa">✕<span class="pw-btn-lbl"> Salir</span></button>
+            </div>
+        </header>
 
         <div class="banner" id="feedback-banner" role="status" aria-live="polite"></div>
 
-        <div class="pw-canvas-wrap">
+        <div class="pw-canvas-wrap" id="pw-canvas-wrap">
             <canvas id="sky-canvas" class="pw-canvas" width="740" height="420"></canvas>
             <div id="sky-overlay" class="pw-overlay">
                 <h2 id="ov-title">Pilotwings · Aeropuerto de Tenerife</h2>
@@ -282,9 +596,9 @@
 
             <div class="pw-action-col">
                 <button type="button" id="btn-action" class="btn btn-action">⚡ TURBO</button>
-                <div class="pw-mini-tools">
+                <div class="pw-mini-tools" id="pw-mini-tools">
                     <button type="button" id="btn-invert-y" class="pw-pill" hidden>↕ Eje Y: ▼ Sube</button>
-                    <button type="button" id="btn-mute" class="pw-pill">🔊 Audio</button>
+                    <button type="button" id="btn-mute" class="pw-pill" aria-label="Silenciar o activar audio" title="Audio">🔊<span class="pw-btn-lbl"> Audio</span></button>
                 </div>
                 <span class="pw-tip" id="pw-tip">Móvil: cruceta o arrastra el dedo · PC: Flechas/WASD + Espacio</span>
             </div>
@@ -305,6 +619,10 @@
             var hudVal4 = document.getElementById('hud-val-4');
 
             var bannerEl = document.getElementById('feedback-banner');
+            var topBarEl = document.getElementById('pw-top-bar');
+            var topToolsEl = document.getElementById('pw-top-tools');
+            var miniToolsEl = document.getElementById('pw-mini-tools');
+            var canvasWrap = document.getElementById('pw-canvas-wrap');
             var canvas = document.getElementById('sky-canvas');
             var ctx = canvas.getContext('2d');
             var overlay = document.getElementById('sky-overlay');
@@ -314,10 +632,18 @@
             var actionBtn = document.getElementById('btn-action');
             var invertBtn = document.getElementById('btn-invert-y');
             var muteBtn = document.getElementById('btn-mute');
+            var restartBtn = document.getElementById('btn-restart');
+            var exitFsBtn = document.getElementById('btn-exit-fs');
             var tipEl = document.getElementById('pw-tip');
 
+            var BASE_W = 740;
+            var BASE_H = 420;
             var W = canvas.width;
             var H = canvas.height;
+            var isMobileImmersive = false;
+            var hostOrientation = 'landscape';
+            var hudInsetTop = 10;
+            var restartUnlockTimer = null;
 
             // Controles compartidos
             var keys = { left: false, right: false, up: false, down: false, turbo: false };
@@ -495,8 +821,125 @@
                 }
             }
 
+            function clearAllInputs() {
+                keys.left = false;
+                keys.right = false;
+                keys.up = false;
+                keys.down = false;
+                keys.turbo = false;
+                dragVec.active = false;
+                dragVec.pointerId = null;
+                dragVec.dx = 0;
+                dragVec.dy = 0;
+                ['key-up', 'key-down', 'key-left', 'key-right'].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) { el.classList.remove('pressed'); }
+                });
+                actionBtn.classList.remove('pressed');
+            }
+
             function updateInvertButtonLabel() {
-                invertBtn.textContent = invertedY ? '↕ Eje Y: ▼ Sube' : '↕ Eje Y: ▲ Sube';
+                var fullText = invertedY ? '↕ Eje Y: ▼ Sube' : '↕ Eje Y: ▲ Sube';
+                var compactText = invertedY ? '↕ ▼Sube' : '↕ ▲Sube';
+                invertBtn.textContent = isMobileImmersive ? compactText : fullText;
+                invertBtn.setAttribute('aria-label', fullText);
+                invertBtn.setAttribute('title', fullText);
+            }
+
+            function updateMuteButtonLabel() {
+                var icon = soundMuted ? '🔇' : '🔊';
+                var label = soundMuted ? ' Mute' : ' Audio';
+                muteBtn.textContent = '';
+                muteBtn.appendChild(document.createTextNode(icon));
+                var span = document.createElement('span');
+                span.className = 'pw-btn-lbl';
+                span.textContent = label;
+                muteBtn.appendChild(span);
+                var aria = soundMuted ? 'Activar audio' : 'Silenciar audio';
+                muteBtn.setAttribute('aria-label', aria);
+                muteBtn.setAttribute('title', aria);
+            }
+
+            function placeUtilityButtons() {
+                if (isMobileImmersive && topToolsEl && restartBtn) {
+                    if (invertBtn.parentNode !== topToolsEl) {
+                        topToolsEl.insertBefore(invertBtn, restartBtn);
+                    }
+                    if (muteBtn.parentNode !== topToolsEl) {
+                        topToolsEl.insertBefore(muteBtn, restartBtn);
+                    }
+                } else if (miniToolsEl) {
+                    if (invertBtn.parentNode !== miniToolsEl) {
+                        miniToolsEl.appendChild(invertBtn);
+                    }
+                    if (muteBtn.parentNode !== miniToolsEl) {
+                        miniToolsEl.appendChild(muteBtn);
+                    }
+                }
+            }
+
+            function syncCanvasSize() {
+                if (!isMobileImmersive) {
+                    if (canvas.width !== BASE_W || canvas.height !== BASE_H) {
+                        canvas.width = BASE_W;
+                        canvas.height = BASE_H;
+                    }
+                    W = BASE_W;
+                    H = BASE_H;
+                    hudInsetTop = 10;
+                    document.documentElement.style.removeProperty('--pw-top-safe-y');
+                    return;
+                }
+
+                var rect = canvasWrap ? canvasWrap.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+                var cssW = Math.max(280, Math.round(rect.width || window.innerWidth || BASE_W));
+                var cssH = Math.max(220, Math.round(rect.height || window.innerHeight || BASE_H));
+
+                var shortSide = Math.min(cssW, cssH);
+                var longSide = Math.max(cssW, cssH);
+                var ratio = 1;
+                if (shortSide > 460) {
+                    ratio = 460 / shortSide;
+                } else if (shortSide < 340) {
+                    ratio = 340 / shortSide;
+                }
+                if (longSide * ratio > 940) {
+                    ratio = 940 / longSide;
+                }
+
+                var targetW = Math.max(320, Math.round(cssW * ratio));
+                var targetH = Math.max(300, Math.round(cssH * ratio));
+                if (canvas.width !== targetW || canvas.height !== targetH) {
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                }
+                W = targetW;
+                H = targetH;
+
+                var topBarCssH = topBarEl ? Math.ceil(topBarEl.getBoundingClientRect().height) : 44;
+                document.documentElement.style.setProperty('--pw-top-safe-y', (topBarCssH + 8) + 'px');
+                hudInsetTop = Math.max(12, Math.ceil((topBarCssH + 8) * (H / cssH)));
+            }
+
+            function applyHostState(hostState) {
+                if (!hostState || typeof hostState !== 'object') {
+                    return;
+                }
+                isMobileImmersive = !!hostState.mobile_immersive;
+                hostOrientation = hostState.orientation === 'portrait' ? 'portrait' : 'landscape';
+
+                document.body.classList.toggle('is-mobile-immersive', isMobileImmersive);
+                document.body.classList.toggle('is-portrait', hostOrientation === 'portrait');
+                document.body.classList.toggle('is-landscape', hostOrientation !== 'portrait');
+
+                if (topToolsEl) {
+                    topToolsEl.hidden = !isMobileImmersive;
+                }
+                placeUtilityButtons();
+                updateInvertButtonLabel();
+                updateMuteButtonLabel();
+                syncCanvasSize();
+                window.requestAnimationFrame(syncCanvasSize);
             }
 
             invertBtn.addEventListener('click', function () {
@@ -515,13 +958,41 @@
 
             muteBtn.addEventListener('click', function () {
                 soundMuted = !soundMuted;
-                muteBtn.textContent = soundMuted ? '🔇 Mute' : '🔊 Audio';
+                updateMuteButtonLabel();
                 if (soundMuted) {
                     stopEngineHum();
                 } else if (activeMode === 'vuelo-avioneta' && state === 'playing') {
                     startEngineHum();
                 }
             });
+
+            if (exitFsBtn) {
+                exitFsBtn.addEventListener('click', function () {
+                    if (window.SMWGame && typeof window.SMWGame.requestExitFullscreen === 'function') {
+                        window.SMWGame.requestExitFullscreen();
+                    }
+                });
+            }
+
+            if (restartBtn) {
+                restartBtn.addEventListener('click', function () {
+                    if (busy || restartBtn.disabled) { return; }
+                    stopEngineHum();
+                    clearAllInputs();
+                    restartBtn.disabled = true;
+                    if (restartUnlockTimer) {
+                        window.clearTimeout(restartUnlockTimer);
+                    }
+                    restartUnlockTimer = window.setTimeout(function () {
+                        restartBtn.disabled = false;
+                    }, 3000);
+                    if (window.SMWGame && typeof window.SMWGame.requestRestart === 'function') {
+                        window.SMWGame.requestRestart();
+                    }
+                });
+            }
+
+            window.addEventListener('blur', clearAllInputs);
 
             function bindHoldButton(id, keyName) {
                 var btn = document.getElementById(id);
@@ -549,6 +1020,9 @@
             // Botón principal dinámico: TURBO (mantener) en avioneta · ABRIR PARACAÍDAS (pulsar) en salto
             actionBtn.addEventListener('pointerdown', function (ev) {
                 ev.preventDefault();
+                if (actionBtn.setPointerCapture) {
+                    try { actionBtn.setPointerCapture(ev.pointerId); } catch (e) {}
+                }
                 if (activeMode === 'vuelo-avioneta') {
                     keys.turbo = true;
                     actionBtn.classList.add('pressed');
@@ -562,8 +1036,8 @@
                 actionBtn.classList.remove('pressed');
             }
             actionBtn.addEventListener('pointerup', releaseActionBtn);
-            actionBtn.addEventListener('pointerleave', releaseActionBtn);
             actionBtn.addEventListener('pointercancel', releaseActionBtn);
+            actionBtn.addEventListener('lostpointercapture', releaseActionBtn);
 
             // Control táctil arrastrando sobre el canvas
             canvas.addEventListener('pointerdown', function (ev) {
@@ -1003,9 +1477,13 @@
                 }
             }
 
-            function drawFlightPlaneSprite(cx, cy, roll, pitch, propPhase, turboActive) {
+            function drawFlightPlaneSprite(cx, cy, roll, pitch, propPhase, turboActive, spriteScale) {
+                var sc = spriteScale || 1;
                 ctx.save();
                 ctx.translate(cx, cy);
+                if (sc !== 1) {
+                    ctx.scale(sc, sc);
+                }
                 ctx.rotate(roll * 0.9);
                 var pitchShift = -pitch * 26;
 
@@ -1104,9 +1582,13 @@
             function drawFlightScene() {
                 var p = plane || { x: 0, alt: 0, z: 0, roll: 0, pitch: 0, propPhase: 0, cloudMist: 0, speed: 60, airborne: false, boostTimer: 0 };
                 var goal = flightGoal || { z: 4200, x: 0, alt: 760, radius: 135 };
-                var horizonY = H * 0.42 + p.pitch * 68;
+                var isPortraitCanvas = isMobileImmersive && H > W;
+                var horizonY = H * (isPortraitCanvas ? 0.44 : 0.42) + p.pitch * (isMobileImmersive ? Math.min(76, H * 0.16) : 68);
                 var camAlt = p.alt + 28;
-                var focal = 340;
+                var focal = isMobileImmersive
+                    ? Math.round(340 * Math.max(0.64, Math.min(1.12, Math.min(W / 680, H / 390))))
+                    : 340;
+                var rotPad = Math.max(160, Math.ceil(Math.hypot(W, H) * 0.35));
 
                 function project(wx, wAlt, wz) {
                     var dz = wz - p.z;
@@ -1149,7 +1631,7 @@
 
                 // Silueta pixel-art de Tenerife y el Pico del Teide al fondo
                 var teideX = W * 0.48 - p.x * 0.14;
-                var teideScale = 0.92 + (p.z / goal.z) * 0.25;
+                var teideScale = Math.max(0.92, W / 780) + (p.z / goal.z) * 0.25;
                 ctx.save();
                 ctx.translate(teideX, horizonY + 2);
                 ctx.scale(teideScale, teideScale);
@@ -1157,7 +1639,8 @@
                 // Cordillera verde-azul lejana de la isla
                 ctx.fillStyle = '#1e5078';
                 ctx.beginPath();
-                ctx.moveTo(-420, 0);
+                ctx.moveTo(-640, 0);
+                ctx.lineTo(-420, -10);
                 ctx.lineTo(-270, -24);
                 ctx.lineTo(-140, -44);
                 ctx.lineTo(-40, -68);
@@ -1165,7 +1648,8 @@
                 ctx.lineTo(44, -66);
                 ctx.lineTo(160, -40);
                 ctx.lineTo(310, -18);
-                ctx.lineTo(430, 0);
+                ctx.lineTo(450, -8);
+                ctx.lineTo(660, 0);
                 ctx.closePath();
                 ctx.fill();
 
@@ -1194,23 +1678,23 @@
 
                 // Costa verde y playa dorada al pie de la isla
                 ctx.fillStyle = '#257a44';
-                ctx.fillRect(-350, -12, 700, 9);
+                ctx.fillRect(-520, -12, 1040, 9);
                 ctx.fillStyle = '#e5be67';
-                ctx.fillRect(-310, -4, 620, 5);
+                ctx.fillRect(-460, -4, 920, 5);
                 ctx.restore();
 
                 // Plano oceánico Mode 7 con franjas de profundidad en perspectiva
-                var oceanH = H + 220;
+                var oceanH = H + rotPad;
                 ctx.fillStyle = '#0c4f8a';
-                ctx.fillRect(-160, horizonY, W + 320, oceanH);
+                ctx.fillRect(-rotPad, horizonY, W + rotPad * 2, oceanH);
 
                 var bandScroll = (p.z * 0.045) % 2;
-                for (var bi = 0; bi < 16; bi++) {
+                for (var bi = 0; bi < 22; bi++) {
                     var d0 = Math.pow(1.29, bi - bandScroll) * 3.2;
                     var d1 = Math.pow(1.29, bi + 0.55 - bandScroll) * 3.2;
                     if (d0 > oceanH) { break; }
                     ctx.fillStyle = (bi % 2 === 0) ? '#1366ad' : '#0a4478';
-                    ctx.fillRect(-160, horizonY + d0, W + 320, Math.max(1.5, d1 - d0));
+                    ctx.fillRect(-rotPad, horizonY + d0, W + rotPad * 2, Math.max(1.5, d1 - d0));
                 }
 
                 // Brillos solares sobre el Atlántico
@@ -1461,12 +1945,25 @@
                 }
 
                 // Avioneta de Marta en primer plano
-                drawFlightPlaneSprite(W / 2, H * 0.67, p.roll, p.pitch, p.propPhase, keys.turbo || p.boostTimer > 0);
+                var planeY = isPortraitCanvas ? H * 0.64 : H * 0.67;
+                var planeSpriteScale = (isMobileImmersive && W < 420) ? 0.84 : 1;
+                drawFlightPlaneSprite(W / 2, planeY, p.roll, p.pitch, p.propPhase, keys.turbo || p.boostTimer > 0, planeSpriteScale);
 
-                // Barra vertical de altitud estilo instrumento retro (lado izquierdo)
+                // Barra vertical de altitud estilo instrumento retro (lado izquierdo, libre de HUD y cruceta)
                 var barX = 14;
                 var barY = 50;
                 var barH = H - 102;
+                var guideY = isMobileImmersive ? hudInsetTop : 10;
+                var guideH = (isMobileImmersive && W < 440) ? 22 : 26;
+
+                if (isMobileImmersive) {
+                    var barTop = isPortraitCanvas ? (guideY + guideH + 34) : (hudInsetTop + 16);
+                    var barBottom = H - (isPortraitCanvas ? 156 : 124);
+                    var availH = Math.max(76, barBottom - barTop);
+                    barH = Math.min(isPortraitCanvas ? 300 : 230, availH);
+                    barY = Math.round(barTop + (availH - barH) * 0.5);
+                }
+
                 ctx.fillStyle = 'rgba(9, 13, 26, 0.72)';
                 ctx.fillRect(barX, barY, 18, barH);
                 ctx.strokeStyle = '#3b4b80';
@@ -1483,10 +1980,19 @@
                 ctx.textAlign = 'left';
                 ctx.fillText('800m', barX, barY - 4);
 
-                // Barra de progreso de recorrido (parte inferior)
+                // Barra de progreso de recorrido (sin solaparse con controles táctiles)
                 var progW = 240;
-                var progX = (W - progW) / 2;
                 var progY = H - 18;
+                if (isMobileImmersive) {
+                    if (isPortraitCanvas) {
+                        progW = Math.min(200, W - 44);
+                        progY = guideY + guideH + 6;
+                    } else {
+                        progW = Math.max(110, Math.min(230, W - 360));
+                        progY = H - 18;
+                    }
+                }
+                var progX = (W - progW) / 2;
                 var progRatio = Math.min(1, Math.max(0, p.z / goal.z));
                 ctx.fillStyle = 'rgba(9, 13, 26, 0.78)';
                 ctx.fillRect(progX, progY, progW, 9);
@@ -1521,15 +2027,16 @@
                         isUrgent = p.timeLeft <= 10;
                     }
 
-                    ctx.fillStyle = isUrgent ? 'rgba(220, 38, 38, 0.92)' : 'rgba(9, 13, 26, 0.82)';
-                    ctx.fillRect(W / 2 - 210, 10, 420, 26);
+                    var guideW = Math.min(W - 24, 420);
+                    ctx.fillStyle = isUrgent ? 'rgba(220, 38, 38, 0.92)' : 'rgba(9, 13, 26, 0.8)';
+                    ctx.fillRect(W / 2 - guideW / 2, guideY, guideW, guideH);
                     ctx.strokeStyle = nextRing ? '#f7c948' : '#4ade80';
                     ctx.lineWidth = 1.5;
-                    ctx.strokeRect(W / 2 - 210, 10, 420, 26);
+                    ctx.strokeRect(W / 2 - guideW / 2, guideY, guideW, guideH);
                     ctx.fillStyle = '#ffffff';
-                    ctx.font = 'bold 13px "Courier New", monospace';
+                    ctx.font = (W < 440 ? 'bold 11px' : 'bold 13px') + ' "Courier New", monospace';
                     ctx.textAlign = 'center';
-                    ctx.fillText(guideMsg, W / 2, 27);
+                    ctx.fillText(guideMsg, W / 2, guideY + Math.round(guideH * 0.66), guideW - 12);
                 }
             }
 
@@ -1768,7 +2275,8 @@
                 var px = jumper ? jumper.x : 0;
                 var py = jumper ? jumper.y : 0;
                 var pad = (challengeCfg && challengeCfg.target_pad) || { x: 0, y: 0, outer_radius: 105, mid_radius: 62, bullseye_radius: 28 };
-                var zoom = 205 / (alt + 105);
+                var jumpScale = isMobileImmersive ? Math.max(0.76, Math.min(1.18, Math.min(W, H) / 420)) : 1;
+                var zoom = (205 * jumpScale) / (alt + 105);
 
                 // Océano Atlántico
                 ctx.fillStyle = '#0e4c85';
@@ -1823,7 +2331,7 @@
                     if (r.hit || dAlt < -8 || dAlt > 380) {
                         continue;
                     }
-                    var rZoom = 220 / (Math.max(12, dAlt) + 65);
+                    var rZoom = (220 * jumpScale) / (Math.max(12, dAlt) + 65);
                     var sx = W / 2 + (r.x - px) * rZoom;
                     var sy = H / 2 + (r.y - py) * rZoom;
                     var sr = Math.max(8, r.radius * rZoom);
@@ -1851,15 +2359,18 @@
                                 + (ddy < -15 ? '▲ ' : (ddy > 15 ? '▼ ' : ''))
                                 + (ddx < -15 ? '◀' : (ddx > 15 ? '▶' : ''))));
 
-                    ctx.fillStyle = urgentOpen ? 'rgba(220, 38, 38, 0.92)' : 'rgba(9, 13, 26, 0.82)';
-                    ctx.fillRect(W / 2 - 190, 10, 380, 26);
+                    var jGuideY = isMobileImmersive ? hudInsetTop : 10;
+                    var jGuideH = (isMobileImmersive && W < 440) ? 22 : 26;
+                    var jGuideW = Math.min(W - 24, 380);
+                    ctx.fillStyle = urgentOpen ? 'rgba(220, 38, 38, 0.92)' : 'rgba(9, 13, 26, 0.8)';
+                    ctx.fillRect(W / 2 - jGuideW / 2, jGuideY, jGuideW, jGuideH);
                     ctx.strokeStyle = '#f7c948';
                     ctx.lineWidth = 1.5;
-                    ctx.strokeRect(W / 2 - 190, 10, 380, 26);
+                    ctx.strokeRect(W / 2 - jGuideW / 2, jGuideY, jGuideW, jGuideH);
                     ctx.fillStyle = '#ffffff';
-                    ctx.font = 'bold 13px "Courier New", monospace';
+                    ctx.font = (W < 440 ? 'bold 11px' : 'bold 13px') + ' "Courier New", monospace';
                     ctx.textAlign = 'center';
-                    ctx.fillText(guideMsg, W / 2, 27);
+                    ctx.fillText(guideMsg, W / 2, jGuideY + Math.round(jGuideH * 0.66), jGuideW - 12);
                 }
 
                 var shOff = Math.min(30, alt * 0.05);
@@ -1948,6 +2459,14 @@
             window.SMWGame.onInit(function (data) {
                 completed = false;
                 busy = false;
+                if (restartUnlockTimer) {
+                    window.clearTimeout(restartUnlockTimer);
+                    restartUnlockTimer = null;
+                }
+                if (restartBtn) {
+                    restartBtn.disabled = false;
+                }
+                clearAllInputs();
                 clearBanner();
                 stopEngineHum();
                 challengeCfg = data.challenge || {};
@@ -1955,6 +2474,7 @@
 
                 var detectedMode = (challengeCfg && challengeCfg.mode) || data.phase_code || 'salto-paracaidas';
                 configureModeUi(detectedMode);
+                syncCanvasSize();
 
                 if (activeMode === 'vuelo-avioneta') {
                     resetFlight();
@@ -2013,12 +2533,34 @@
 
             window.SMWGame.onError(function (err) {
                 busy = false;
+                if (restartUnlockTimer) {
+                    window.clearTimeout(restartUnlockTimer);
+                    restartUnlockTimer = null;
+                }
+                if (restartBtn) {
+                    restartBtn.disabled = false;
+                }
                 stopEngineHum();
                 showBanner((err && err.message) ? err.message : 'Error de comunicación con la plataforma.', 'warn');
             });
 
+            window.SMWGame.onHostState(applyHostState);
+            window.addEventListener('resize', syncCanvasSize);
+            window.addEventListener('orientationchange', syncCanvasSize);
+            if (typeof window.ResizeObserver === 'function' && canvasWrap) {
+                var ro = new window.ResizeObserver(function () {
+                    syncCanvasSize();
+                });
+                ro.observe(canvasWrap);
+            }
+
+            updateMuteButtonLabel();
             window.requestAnimationFrame(loop);
-            window.SMWGame.ready();
+            window.SMWGame.ready({
+                capabilities: {
+                    integrated_fullscreen_ui: true
+                }
+            });
         })();
     </script>
 </body>

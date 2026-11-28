@@ -59,7 +59,10 @@ Todos los mensajes siguen este formato común:
 
 | Método SDK | Evento `type` | Cuándo se envía | Payload |
 |---|---|---|---|
-| `SMWGame.ready()` | `GAME_READY` | Al terminar de cargar el DOM del minijuego | `{}` |
+| `SMWGame.ready(options?)` | `GAME_READY` | Al terminar de cargar el DOM del minijuego | `{}` o `{ capabilities: { integrated_fullscreen_ui: true } }` |
+| `SMWGame.setCapabilities(capabilities)` | `GAME_CAPABILITIES` | Opcional, para declarar capacidades del minijuego después de `ready()` | `{ capabilities: { integrated_fullscreen_ui: bool } }` |
+| `SMWGame.requestExitFullscreen()` | `GAME_REQUEST_EXIT_FULLSCREEN` | Cuando el jugador pulsa el botón integrado de salir de pantalla completa | `{}` |
+| `SMWGame.requestRestart()` | `GAME_REQUEST_RESTART` | Cuando el jugador pulsa el botón integrado de reiniciar fase | `{}` |
 | `SMWGame.sendStarted()` | `GAME_STARTED` + `PHASE_STARTED` | Al recibir `SMW_INIT` y mostrar la fase | `{}` |
 | `SMWGame.sendProgress(label, extra)` | `GAME_PROGRESS` | Opcional, durante la partida (ej. `"3/5 objetos"`) | `{ label, ... }` |
 | `SMWGame.submitPhase(submission)` | `PHASE_FINISHED` | Cuando el jugador envía su solución | `{ submission: {...} }` (incluye `event_id` único) |
@@ -69,9 +72,35 @@ Todos los mensajes siguen este formato común:
 
 | Listener SDK | Evento `type` | Payload recibido |
 |---|---|---|
-| `SMWGame.onInit(fn)` | `SMW_INIT` | `{ world_slug, mission_slug, mission_name, phase_code, phase_name, phase_order, total_phases, challenge }` |
-| `SMWGame.onValidationResult(fn)` | `SMW_VALIDATION_RESULT` | `{ validated: bool, feedback: string, score: int, fragment_code: string|null, mission_completed: bool }` |
+| `SMWGame.onInit(fn)` | `SMW_INIT` | `{ world_slug, mission_slug, mission_name, phase_code, phase_name, phase_order, total_phases, challenge, host_state }` |
+| `SMWGame.onHostState(fn)` | `SMW_HOST_STATE` | `{ fullscreen: bool, mobile_immersive: bool, orientation: "landscape"\|"portrait" }` |
+| `SMWGame.onValidationResult(fn)` | `SMW_VALIDATION_RESULT` | `{ validated: bool, feedback: string, score: int, fragment_code: string\|null, mission_completed: bool }` |
 | `SMWGame.onError(fn)` | `SMW_ERROR` | `{ message: string }` |
+
+### 3.3. Modo pantalla completa inmersivo en móvil (opt-in retrocompatible)
+
+Por defecto, la plataforma mantiene siempre visibles la barra superior (`.smw-game-topbar` con *Salir pantalla completa* y *Reiniciar*) y la barra inferior de estado (`.smw-game-status-bar`) para garantizar que cualquier minijuego antiguo o plantilla nunca pierda los controles del host.
+
+Un minijuego puede acogerse al **modo pantalla completa inmersivo en móvil** (100% del viewport sin marcos del host) declarando la capacidad `integrated_fullscreen_ui: true`:
+
+```js
+window.SMWGame.onHostState(function (hostState) {
+    // hostState = { fullscreen: true, mobile_immersive: true, orientation: 'landscape' | 'portrait' }
+    // Cuando mobile_immersive === true, el minijuego debe mostrar sus propios botones de Salir y Reiniciar.
+});
+
+window.SMWGame.ready({
+    capabilities: {
+        integrated_fullscreen_ui: true
+    }
+});
+```
+
+Reglas de comportamiento:
+- `SMWGame.onHostState(fn)` recuerda el último estado recibido por el SDK y lo entrega inmediatamente si el listener se registra después de recibir `SMW_HOST_STATE` o `SMW_INIT`. También está disponible `SMWGame.getHostState()`.
+- El host solo activa `mobile_immersive: true` (y oculta `.smw-game-topbar` y `.smw-game-status-bar`) cuando **se cumplen simultáneamente**: pantalla completa activa, dispositivo/viewport móvil y `integrated_fullscreen_ui === true`.
+- El host reenvía `SMW_HOST_STATE` automáticamente en cada cambio de pantalla completa, redimensionado u orientación.
+- En este modo, el minijuego debe invocar `SMWGame.requestExitFullscreen()` y `SMWGame.requestRestart()` desde su propia interfaz integrada.
 
 ---
 

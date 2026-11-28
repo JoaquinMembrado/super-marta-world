@@ -15,28 +15,101 @@
     var restartBtn = document.getElementById('smw-game-restart-btn');
     var fullscreenBtn = document.getElementById('smw-game-fullscreen-btn');
     var isCssFullscreen = true;
+    var gameCapabilities = {
+        integrated_fullscreen_ui: false
+    };
+    var gameReadyReceived = false;
+    var lastSentHostStateKey = '';
 
     function isInFullscreen() {
         return !!(document.fullscreenElement || document.webkitFullscreenElement || isCssFullscreen);
     }
 
-    function updateFullscreenUi() {
-        var active = isInFullscreen();
-        hostEl.classList.toggle('is-fullscreen', active);
-        document.body.classList.toggle('smw-fullscreen-active', active);
-        if (fullscreenBtn) {
-            fullscreenBtn.textContent = active ? '✕ Salir pantalla completa' : '⛶ Pantalla completa';
+    function getViewportOrientation() {
+        var width = window.innerWidth || document.documentElement.clientWidth || 0;
+        var height = window.innerHeight || document.documentElement.clientHeight || 0;
+        return width >= height ? 'landscape' : 'portrait';
+    }
+
+    function isMobileImmersiveViewport() {
+        var width = window.innerWidth || document.documentElement.clientWidth || 0;
+        var height = window.innerHeight || document.documentElement.clientHeight || 0;
+        var minDim = Math.min(width, height);
+        var maxDim = Math.max(width, height);
+
+        var coarsePointer = false;
+        var noHover = false;
+        if (window.matchMedia) {
+            coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+            noHover = window.matchMedia('(hover: none)').matches;
         }
+        var hasTouch = (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0) ||
+            ('ontouchstart' in window);
+
+        // Dispositivos móviles y tablets táctiles
+        if ((coarsePointer || (noHover && hasTouch)) && maxDim <= 1366 && minDim <= 1024) {
+            return true;
+        }
+        // Respaldo para viewports estrictamente móviles (ej. ventanas compactas o emulación responsive)
+        if (minDim > 0 && minDim <= 540 && maxDim <= 960) {
+            return true;
+        }
+        return false;
+    }
+
+    function getHostState() {
+        var fullscreen = isInFullscreen();
+        var mobileImmersive = !!(fullscreen && gameCapabilities.integrated_fullscreen_ui && isMobileImmersiveViewport());
+        return {
+            fullscreen: fullscreen,
+            mobile_immersive: mobileImmersive,
+            orientation: getViewportOrientation()
+        };
+    }
+
+    function syncHostStateToGame(force) {
+        if (!gameReadyReceived && !force) {
+            return;
+        }
+        var state = getHostState();
+        var key = (state.fullscreen ? '1' : '0') + '|' + (state.mobile_immersive ? '1' : '0') + '|' + state.orientation;
+        if (!force && key === lastSentHostStateKey) {
+            return;
+        }
+        lastSentHostStateKey = key;
+        sendToGame('SMW_HOST_STATE', state);
+    }
+
+    function updateFullscreenUi(forceNotify) {
+        var state = getHostState();
+        hostEl.classList.toggle('is-fullscreen', state.fullscreen);
+        hostEl.classList.toggle('is-mobile-immersive', state.mobile_immersive);
+        document.body.classList.toggle('smw-fullscreen-active', state.fullscreen);
+        document.body.classList.toggle('smw-mobile-immersive-active', state.mobile_immersive);
+        if (fullscreenBtn) {
+            fullscreenBtn.textContent = state.fullscreen ? '✕ Salir pantalla completa' : '⛶ Pantalla completa';
+        }
+        syncHostStateToGame(!!forceNotify);
+    }
+
+    function applyGameCapabilities(rawCaps) {
+        if (!rawCaps || typeof rawCaps !== 'object') {
+            return;
+        }
+        if (typeof rawCaps.integrated_fullscreen_ui === 'boolean') {
+            gameCapabilities.integrated_fullscreen_ui = rawCaps.integrated_fullscreen_ui;
+        }
+        updateFullscreenUi(true);
     }
 
     function exitFullscreenMode() {
         isCssFullscreen = false;
         if (document.fullscreenElement && document.exitFullscreen) {
-            document.exitFullscreen().catch(function () { updateFullscreenUi(); });
+            document.exitFullscreen().catch(function () { updateFullscreenUi(false); });
         } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
             document.webkitExitFullscreen();
         }
-        updateFullscreenUi();
+        updateFullscreenUi(false);
     }
 
     function toggleFullscreenMode() {
@@ -47,38 +120,46 @@
         // Intentar Fullscreen API nativa (Android/Chrome/Desktop) y respaldar con modo viewport fijo (iOS Safari/iPad)
         if (hostEl.requestFullscreen) {
             hostEl.requestFullscreen().then(function () {
-                updateFullscreenUi();
+                isCssFullscreen = false;
+                updateFullscreenUi(false);
             }).catch(function () {
                 isCssFullscreen = true;
-                updateFullscreenUi();
+                updateFullscreenUi(false);
             });
         } else if (hostEl.webkitRequestFullscreen) {
             try {
                 hostEl.webkitRequestFullscreen();
                 if (!document.webkitFullscreenElement) {
                     isCssFullscreen = true;
+                } else {
+                    isCssFullscreen = false;
                 }
             } catch (e) {
                 isCssFullscreen = true;
             }
-            updateFullscreenUi();
+            updateFullscreenUi(false);
         } else {
             isCssFullscreen = true;
-            updateFullscreenUi();
+            updateFullscreenUi(false);
         }
     }
 
     if (fullscreenBtn) {
         fullscreenBtn.addEventListener('click', toggleFullscreenMode);
     }
-    document.addEventListener('fullscreenchange', updateFullscreenUi);
-    document.addEventListener('webkitfullscreenchange', updateFullscreenUi);
+    document.addEventListener('fullscreenchange', function () { updateFullscreenUi(false); });
+    document.addEventListener('webkitfullscreenchange', function () { updateFullscreenUi(false); });
+    window.addEventListener('resize', function () { updateFullscreenUi(false); });
+    window.addEventListener('orientationchange', function () { updateFullscreenUi(false); });
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === 'function') {
+        window.screen.orientation.addEventListener('change', function () { updateFullscreenUi(false); });
+    }
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && isCssFullscreen) {
             exitFullscreenMode();
         }
     });
-    updateFullscreenUi();
+    updateFullscreenUi(false);
 
     var worldSlug = hostEl.getAttribute('data-world-slug') || '';
     var missionSlug = hostEl.getAttribute('data-mission-slug') || '';
@@ -148,6 +229,9 @@
                 activeSession = result.json.data;
                 setStatus('Partida activa · Fase ' + activeSession.phase_order + ' de ' + activeSession.total_phases + ': ' + activeSession.phase_name, false);
 
+                var hostState = getHostState();
+                lastSentHostStateKey = (hostState.fullscreen ? '1' : '0') + '|' + (hostState.mobile_immersive ? '1' : '0') + '|' + hostState.orientation;
+
                 sendToGame('SMW_INIT', {
                     world_slug: activeSession.world_slug,
                     mission_slug: activeSession.mission_slug,
@@ -157,7 +241,8 @@
                     phase_order: activeSession.phase_order,
                     total_phases: activeSession.total_phases,
                     session_id: 'active',
-                    challenge: activeSession.challenge
+                    challenge: activeSession.challenge,
+                    host_state: hostState
                 });
             })
             .catch(function () {
@@ -321,7 +406,21 @@
         var payload = (msg.payload && typeof msg.payload === 'object') ? msg.payload : {};
 
         if (type === 'GAME_READY') {
+            gameReadyReceived = true;
+            if (payload.capabilities && typeof payload.capabilities === 'object') {
+                applyGameCapabilities(payload.capabilities);
+            } else {
+                updateFullscreenUi(true);
+            }
             startPhaseSession();
+        } else if (type === 'GAME_CAPABILITIES') {
+            applyGameCapabilities(payload.capabilities || payload);
+        } else if (type === 'GAME_REQUEST_EXIT_FULLSCREEN') {
+            exitFullscreenMode();
+        } else if (type === 'GAME_REQUEST_RESTART') {
+            if (!isSubmitting) {
+                startPhaseSession();
+            }
         } else if (type === 'GAME_STARTED' || type === 'PHASE_STARTED') {
             setStatus('Jugando fase en entorno aislado...', false);
         } else if (type === 'GAME_PROGRESS') {

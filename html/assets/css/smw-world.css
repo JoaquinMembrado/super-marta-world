@@ -429,6 +429,31 @@ body:has(.smw-game-shell.is-fullscreen) .smw-main {
     font-size: 0.8rem;
 }
 
+/* Modo pantalla completa inmersivo en móvil (solo opt-in vía SMW-GAME-PROTOCOL-1.0) */
+body.smw-mobile-immersive-active .smw-header,
+body.smw-mobile-immersive-active .smw-footer {
+    display: none;
+}
+
+.smw-game-shell.is-fullscreen.is-mobile-immersive .smw-game-topbar,
+.smw-game-shell:fullscreen.is-mobile-immersive .smw-game-topbar,
+.smw-game-shell:-webkit-full-screen.is-mobile-immersive .smw-game-topbar,
+.smw-game-shell.is-fullscreen.is-mobile-immersive .smw-game-status-bar,
+.smw-game-shell:fullscreen.is-mobile-immersive .smw-game-status-bar,
+.smw-game-shell:-webkit-full-screen.is-mobile-immersive .smw-game-status-bar {
+    display: none;
+}
+
+.smw-game-shell.is-fullscreen.is-mobile-immersive .smw-game-iframe,
+.smw-game-shell:fullscreen.is-mobile-immersive .smw-game-iframe,
+.smw-game-shell:-webkit-full-screen.is-mobile-immersive .smw-game-iframe {
+    width: 100%;
+    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+}
+
 .smw-celebration-box {
     margin-top: 1rem;
     padding: 1.15rem;
