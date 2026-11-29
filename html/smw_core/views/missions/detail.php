@@ -42,6 +42,9 @@ $stateLabel = static fn (string $st): string => match ($st) {
         <?php else: ?>
             <span class="smw-pill smw-pill-soon">Minijuego en preparación</span>
         <?php endif; ?>
+        <?php if (!empty($mission['manually_unlocked']) && empty($mission['naturally_unlocked']) && $state !== 'completed'): ?>
+            <span class="smw-pill smw-pill-available">✨ Ruta abierta especialmente para ti</span>
+        <?php endif; ?>
     </div>
 
     <?php if (!$unlocked): ?>

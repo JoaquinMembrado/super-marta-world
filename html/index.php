@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use SMW\Controllers\AdminAuthController;
+use SMW\Controllers\AdminLevelsController;
 use SMW\Controllers\AdminNotificationController;
 use SMW\Controllers\AdminSuggestionsController;
 use SMW\Controllers\AdminUsersController;
@@ -32,6 +33,7 @@ use SMW\Security\SessionManager;
 use SMW\Services\AdminAccountModerationService;
 use SMW\Services\AdminAnalyticsService;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminLevelUnlockService;
 use SMW\Services\AdminNotificationService;
 use SMW\Services\AdminUserManagementService;
 use SMW\Services\AdminWebPushClient;
@@ -124,6 +126,7 @@ $adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $s
 $adminAnalyticsService = new AdminAnalyticsService($database, $config, $profileService, $worldService);
 $adminUserManagementService = new AdminUserManagementService($database, $profileService, $adminAnalyticsService, $auditLogger, $adminNotificationService);
 $adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config, $adminNotificationService);
+$adminLevelUnlockService = new AdminLevelUnlockService($database, $worldService, $notificationService, $auditLogger, $config);
 $suggestionService = new SuggestionService($database, $config, $worldService, $notificationService, $auditLogger, $adminNotificationService);
 
 $homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
@@ -137,7 +140,8 @@ $worldController = new WorldController($config, $view, $csrf, $authService, $wor
 $gameSandboxController = new GameSandboxController($config, $authService);
 $gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
 $adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager, $adminNotificationService);
-$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService, $suggestionService, $adminNotificationService);
+$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService, $suggestionService, $adminNotificationService, $adminLevelUnlockService);
+$adminLevelsController = new AdminLevelsController($config, $view, $csrf, $adminAuthService, $adminLevelUnlockService, $auditLogger, $rateLimiter, $sessionManager, $suggestionService, $adminNotificationService);
 $adminSuggestionsController = new AdminSuggestionsController($config, $view, $csrf, $adminAuthService, $suggestionService, $rateLimiter, $sessionManager, $adminNotificationService);
 $adminNotificationController = new AdminNotificationController($config, $view, $csrf, $adminAuthService, $adminNotificationService, $rateLimiter, $sessionManager, $suggestionService);
 
@@ -226,6 +230,13 @@ $router->post('/merengue/users/{id}/suspend', static fn (Request $req, array $pa
 $router->post('/merengue/users/{id}/unsuspend', static fn (Request $req, array $params): Response => $adminUsersController->unsuspend($req, $params));
 $router->get('/merengue/users/{id}/delete', static fn (Request $req, array $params): Response => $adminUsersController->showDelete($req, $params));
 $router->post('/merengue/users/{id}/delete', static fn (Request $req, array $params): Response => $adminUsersController->delete($req, $params));
+$router->post('/merengue/users/{id}/levels/unlock', static fn (Request $req, array $params): Response => $adminLevelsController->unlockMission($req, $params));
+$router->post('/merengue/users/{id}/levels/revoke', static fn (Request $req, array $params): Response => $adminLevelsController->revokeMission($req, $params));
+$router->post('/merengue/users/{id}/levels/unlock-world', static fn (Request $req, array $params): Response => $adminLevelsController->unlockWorld($req, $params));
+$router->post('/merengue/users/{id}/levels/revoke-world', static fn (Request $req, array $params): Response => $adminLevelsController->revokeWorld($req, $params));
+$router->get('/merengue/levels', static fn (Request $req): Response => $adminLevelsController->index($req));
+$router->post('/merengue/levels/bulk-unlock', static fn (Request $req): Response => $adminLevelsController->bulkUnlock($req));
+$router->post('/merengue/levels/bulk-revoke', static fn (Request $req): Response => $adminLevelsController->bulkRevoke($req));
 $router->get('/merengue/api/users/{id}/invitation-graph', static fn (Request $req, array $params): Response => $adminUsersController->invitationGraph($req, $params));
 $router->get('/merengue/api/users/{id}/friendship-graph', static fn (Request $req, array $params): Response => $adminUsersController->friendshipGraph($req, $params));
 $router->get('/merengue/suggestions', static fn (Request $req): Response => $adminSuggestionsController->index($req));

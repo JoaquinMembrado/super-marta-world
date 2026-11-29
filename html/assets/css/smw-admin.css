@@ -2630,3 +2630,247 @@ code {
         flex-direction: column;
     }
 }
+
+/* ============================================================================
+   Desbloqueo administrativo de niveles (/merengue/levels y #tab-progress)
+   ============================================================================ */
+.adm-kpi-grid--levels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.adm-level-bulk-disclosure {
+    margin: 0.25rem 0 1rem;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-sm);
+    background: var(--adm-surface-alt);
+}
+
+.adm-level-bulk-disclosure > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.adm-level-bulk-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.adm-level-world-panel {
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--adm-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.adm-level-world-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.adm-level-world-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+}
+
+.adm-level-world-revoke {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--adm-border-strong);
+}
+
+.adm-mission-item--manual {
+    border-color: #fcd34d;
+    background: #fffdf5;
+}
+
+.adm-mission-unlock-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin-top: 0.55rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--adm-border);
+    font-size: 0.82rem;
+}
+
+.adm-mission-unlock-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    color: var(--adm-ink-muted);
+    line-height: 1.4;
+}
+
+.adm-mission-unlock-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+}
+
+.adm-inline-form {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+}
+
+.adm-mission-unlock-more {
+    display: inline-block;
+}
+
+.adm-mission-unlock-more[open] {
+    width: 100%;
+}
+
+.adm-mission-unlock-more-toggle {
+    cursor: pointer;
+    color: var(--adm-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    list-style: none;
+}
+
+.adm-mission-unlock-more-toggle:hover {
+    text-decoration: underline;
+}
+
+.adm-mission-unlock-more-toggle::-webkit-details-marker {
+    display: none;
+}
+
+.adm-mission-unlock-more-form {
+    margin-top: 0.6rem;
+    padding: 0.75rem;
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-border-strong);
+    border-radius: var(--adm-radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.adm-mission-unlock-more-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.adm-level-soon-note {
+    font-size: 0.78rem;
+    margin-left: auto;
+}
+
+.adm-input-sm,
+.adm-select-sm {
+    padding: 0.35rem 0.6rem;
+    font-size: 0.84rem;
+}
+
+.adm-levels-bulk-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+    align-items: start;
+}
+
+.adm-bulk-users-panel {
+    padding: 0.8rem;
+    border: 1px solid var(--adm-border-strong);
+    border-radius: var(--adm-radius-sm);
+    background: var(--adm-surface-alt);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.adm-bulk-users-panel[hidden] {
+    display: none;
+}
+
+.adm-bulk-users-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.adm-bulk-users-tools {
+    display: inline-flex;
+    gap: 0.35rem;
+}
+
+.adm-bulk-users-list {
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.45rem;
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-sm);
+}
+
+.adm-bulk-user-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.32rem 0.45rem;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    cursor: pointer;
+}
+
+.adm-bulk-user-item[hidden] {
+    display: none;
+}
+
+.adm-bulk-user-item:hover {
+    background: var(--adm-primary-soft);
+}
+
+.adm-bulk-user-name {
+    font-weight: 600;
+    color: var(--adm-ink);
+}
+
+.adm-level-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 0.35rem;
+}
+
+@media (max-width: 980px) {
+    .adm-levels-bulk-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .adm-mission-unlock-more-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 720px) {
+    .adm-kpi-grid--levels {
+        grid-template-columns: 1fr;
+    }
+
+    .adm-level-soon-note {
+        margin-left: 0;
+    }
+}

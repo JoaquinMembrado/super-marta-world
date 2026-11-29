@@ -142,6 +142,9 @@ $remainingInvitees = max(0, $directInviteesCount - count($inviteesSample));
 
                 <dt>Notificaciones propias (<code>notifications</code>)</dt>
                 <dd><?= (int) ($own['own_notifications'] ?? 0) ?></dd>
+
+                <dt>Desbloqueos manuales de niveles (<code>user_mission_unlocks</code>)</dt>
+                <dd><?= (int) ($own['manual_level_unlocks'] ?? 0) ?></dd>
             </dl>
         </article>
 

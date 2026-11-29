@@ -13,6 +13,7 @@ use SMW\Security\SessionManager;
 use SMW\Services\AdminAccountModerationService;
 use SMW\Services\AdminAnalyticsService;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminLevelUnlockService;
 use SMW\Services\AdminNotificationService;
 use SMW\Services\AdminUserManagementService;
 use SMW\Services\AuditLogger;
@@ -57,7 +58,8 @@ final class AdminUsersController
         private readonly SessionManager $sessionManager,
         private readonly AdminAccountModerationService $moderation,
         private readonly ?SuggestionService $suggestions = null,
-        private readonly ?AdminNotificationService $adminNotifications = null
+        private readonly ?AdminNotificationService $adminNotifications = null,
+        private readonly ?AdminLevelUnlockService $levelUnlocks = null
     ) {
     }
 
@@ -140,6 +142,9 @@ final class AdminUsersController
 
         $moderationContext = $this->moderation->getModerationContext($userId);
         $userSuggestionsCount = $this->suggestions !== null ? $this->suggestions->countForUser($userId) : 0;
+        $levelUnlocksContext = $this->levelUnlocks !== null
+            ? $this->levelUnlocks->getUserUnlockContext($userId)
+            : ['migration_ready' => false, 'unlocks_by_mission' => [], 'history' => []];
 
         $this->audit->logAdmin(
             (int) $admin['id'],
@@ -153,6 +158,8 @@ final class AdminUsersController
         return $this->renderAdmin($admin, 'admin/user_detail', (string) $detail['user']['nickname'] . ' · Ficha', [
             'detail' => $detail,
             'moderation' => $moderationContext,
+            'levelUnlocks' => $levelUnlocksContext,
+            'levelUnlockReasons' => AdminLevelUnlockService::reasonCodes(),
             'userSuggestionsCount' => $userSuggestionsCount,
             'suspendReasons' => AdminAccountModerationService::suspendReasonCodes(),
             'unsuspendReasons' => AdminAccountModerationService::unsuspendReasonCodes(),

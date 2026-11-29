@@ -2,6 +2,8 @@
 declare(strict_types=1);
 /** @var array<string, mixed> $detail */
 /** @var array<string, mixed>|null $moderation */
+/** @var array<string, mixed>|null $levelUnlocks */
+/** @var array<string, string>|null $levelUnlockReasons */
 /** @var array<string, string> $suspendReasons */
 /** @var array<string, string> $unsuspendReasons */
 /** @var array<string, mixed>|null $moderationOld */
@@ -45,6 +47,17 @@ $modOld = is_array($moderationOld ?? null) ? $moderationOld : [];
 $modOldAction = (string) ($modOld['action'] ?? '');
 $modOldReasonCode = (string) ($modOld['reason_code'] ?? '');
 $modOldReasonNote = (string) ($modOld['reason_note'] ?? '');
+
+$lvlCtx = is_array($levelUnlocks ?? null) ? $levelUnlocks : [
+    'migration_ready' => false,
+    'unlocks_by_mission' => [],
+    'history' => [],
+];
+$lvlMigrationReady = !empty($lvlCtx['migration_ready']);
+$lvlUnlocksByMission = is_array($lvlCtx['unlocks_by_mission'] ?? null) ? $lvlCtx['unlocks_by_mission'] : [];
+$lvlHistory = is_array($lvlCtx['history'] ?? null) ? $lvlCtx['history'] : [];
+$lvlReasons = is_array($levelUnlockReasons ?? null) ? $levelUnlockReasons : [];
+$userAccountStatus = (string) ($u['account_status'] ?? 'active');
 
 $statusBadge = match ((string) $u['account_status']) {
     'active' => ['label' => 'Activo', 'class' => 'adm-badge-success'],
@@ -511,11 +524,46 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
 
 <!-- TAB 2: NIVEL DE AVANCE DETALLADO -->
 <section id="tab-progress" class="adm-tab-panel" role="tabpanel" hidden data-tab-panel="tab-progress">
+    <?php if (!$lvlMigrationReady): ?>
+        <div class="adm-alert adm-alert-warning" role="alert">
+            <strong>Desbloqueo de niveles pendiente de migración:</strong>
+            <p>
+                Importa <code>html/smw_core/database/migrations/011_admin_mission_unlocks.sql</code> en phpMyAdmin para habilitar el desbloqueo manual y reversible de misiones desde esta pestaña.
+            </p>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($userAccountStatus === 'suspended' || $userAccountStatus === 'pending_verification'): ?>
+        <div class="adm-alert adm-alert-info" role="status">
+            <strong>Aviso sobre el estado de la cuenta:</strong>
+            <p>
+                Esta cuenta está actualmente en estado <strong><?= $e($statusBadge['label']) ?></strong>.
+                Puedes registrar o retirar desbloqueos de niveles igualmente (se guardarán en la base de datos), pero el participante solo podrá acceder a jugarlos cuando su cuenta vuelva a estar activa.
+            </p>
+        </div>
+    <?php endif; ?>
+
     <?php foreach ($prog['worlds'] as $wData): ?>
         <?php
         $world = $wData['world'];
+        $worldId = (int) ($world['id'] ?? 0);
         $wStats = $wData['stats'];
         $wPct = (int) ($wStats['progress_percent'] ?? 0);
+
+        $wLockedAllCount = 0;
+        $wLockedPlayableCount = 0;
+        $wManualUnlocksCount = 0;
+        foreach ($wData['missions'] as $wm) {
+            if ((string) ($wm['state'] ?? '') === 'locked') {
+                $wLockedAllCount++;
+                if (!empty($wm['playable'])) {
+                    $wLockedPlayableCount++;
+                }
+            }
+            if (!empty($wm['manually_unlocked'])) {
+                $wManualUnlocksCount++;
+            }
+        }
         ?>
         <article class="adm-card adm-mb-md">
             <div class="adm-world-head">
@@ -527,16 +575,123 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
                     <strong><?= (int) $wStats['completed_missions'] ?>/<?= (int) $wStats['total_missions'] ?> misiones</strong>
                     <span>· <?= (int) $wStats['completed_phases'] ?>/<?= (int) $wStats['total_phases'] ?> fases</span>
                     <span>· <?= (int) $wStats['rewards_earned'] ?>/<?= (int) $wStats['rewards_total'] ?> sellos</span>
+                    <?php if ($wManualUnlocksCount > 0): ?>
+                        <span>· <strong><?= $wManualUnlocksCount ?></strong> <?= $wManualUnlocksCount === 1 ? 'desbloqueo admin' : 'desbloqueos admin' ?></span>
+                    <?php endif; ?>
                     <div class="adm-progress-track adm-mt-xs">
                         <div class="adm-progress-fill" style="width: <?= $wPct ?>%;"></div>
                     </div>
                 </div>
             </div>
 
+            <?php if ($lvlMigrationReady && ($wLockedAllCount > 0 || $wManualUnlocksCount > 0)): ?>
+                <details class="adm-level-bulk-disclosure">
+                    <summary class="adm-btn adm-btn-ghost adm-btn-sm">
+                        🔓 Acciones de desbloqueo del mundo…
+                    </summary>
+                    <div class="adm-level-world-panel">
+                        <?php if ($wLockedAllCount > 0): ?>
+                            <form method="post"
+                                  action="/merengue/users/<?= $uid ?>/levels/unlock-world"
+                                  class="adm-form adm-level-world-form"
+                                  data-level-unlock-form>
+                                <?= $csrfField ?>
+                                <input type="hidden" name="world_id" value="<?= $worldId ?>">
+
+                                <div class="adm-moderation-form-grid">
+                                    <div class="adm-field">
+                                        <label for="world_reason_<?= $worldId ?>" class="adm-label">Motivo</label>
+                                        <select id="world_reason_<?= $worldId ?>" name="reason_code" class="adm-select" required>
+                                            <?php foreach ($lvlReasons as $rCode => $rLabel): ?>
+                                                <option value="<?= $e($rCode) ?>"<?= $rCode === 'free_exploration' ? ' selected' : '' ?>>
+                                                    <?= $e($rLabel) ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="adm-field">
+                                        <label for="world_note_<?= $worldId ?>" class="adm-label">Nota breve opcional</label>
+                                        <input type="text"
+                                               id="world_note_<?= $worldId ?>"
+                                               name="reason_note"
+                                               class="adm-input"
+                                               maxlength="240"
+                                               placeholder="Contexto breve para auditoría…">
+                                        <span class="adm-help">Máx. 240 caracteres. No introduzcas datos personales de menores.</span>
+                                    </div>
+                                </div>
+
+                                <label class="adm-check-row">
+                                    <input type="checkbox" name="notify_player" value="1" checked>
+                                    <span>Avisar al participante en <code>/notifications</code> (no envía correos).</span>
+                                </label>
+
+                                <div class="adm-level-world-actions">
+                                    <?php if ($wLockedPlayableCount > 0): ?>
+                                        <button type="submit"
+                                                name="scope"
+                                                value="playable_only"
+                                                class="adm-btn adm-btn-primary adm-btn-sm"
+                                                data-level-unlock-submit
+                                                data-submitting-label="Desbloqueando jugables…">
+                                            🔓 Desbloquear jugables (<?= $wLockedPlayableCount ?>)
+                                        </button>
+                                    <?php endif; ?>
+                                    <button type="submit"
+                                            name="scope"
+                                            value="all_published"
+                                            class="adm-btn adm-btn-ghost adm-btn-sm"
+                                            data-level-unlock-submit
+                                            data-submitting-label="Desbloqueando mundo…">
+                                        🔓 Desbloquear todo el mundo (<?= $wLockedAllCount ?>)
+                                    </button>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+
+                        <?php if ($wManualUnlocksCount > 0): ?>
+                            <form method="post"
+                                  action="/merengue/users/<?= $uid ?>/levels/revoke-world"
+                                  class="adm-level-world-revoke"
+                                  data-level-unlock-form>
+                                <?= $csrfField ?>
+                                <input type="hidden" name="world_id" value="<?= $worldId ?>">
+                                <button type="submit"
+                                        class="adm-btn adm-btn-warning-ghost adm-btn-sm"
+                                        data-level-unlock-submit
+                                        data-submitting-label="Restaurando progresión…">
+                                    🔒 Restaurar progresión natural (<?= $wManualUnlocksCount ?>)
+                                </button>
+                                <span class="adm-help">Retira todos los desbloqueos manuales de este mundo sin borrar fases completadas ni sellos.</span>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </details>
+            <?php endif; ?>
+
             <div class="adm-missions-list">
                 <?php foreach ($wData['missions'] as $m): ?>
-                    <?php $mState = $missionStateMeta((string) $m['state']); ?>
-                    <div class="adm-mission-item">
+                    <?php
+                    $mid = (int) $m['id'];
+                    $mStateKey = (string) ($m['state'] ?? 'locked');
+                    $mState = $missionStateMeta($mStateKey);
+                    $isPlayable = !empty($m['playable']);
+                    $isNaturallyUnlocked = !empty($m['naturally_unlocked']);
+                    $isManuallyUnlocked = !empty($m['manually_unlocked']);
+                    $hasReqs = !empty($m['has_requirements']);
+                    $unlockInfo = is_array($lvlUnlocksByMission[$mid] ?? null) ? $lvlUnlocksByMission[$mid] : null;
+                    $unlockTooltip = '';
+                    if ($unlockInfo !== null) {
+                        $unlockTooltip = sprintf(
+                            'Desbloqueada el %s por %s · Motivo: %s%s',
+                            (string) ($unlockInfo['created_at_formatted'] ?? '—'),
+                            (string) ($unlockInfo['admin_display_name'] ?? 'Administrador'),
+                            (string) ($unlockInfo['reason_label'] ?? '—'),
+                            !empty($unlockInfo['reason_note']) ? (' · Nota: ' . (string) $unlockInfo['reason_note']) : ''
+                        );
+                    }
+                    ?>
+                    <div class="adm-mission-item<?= $isManuallyUnlocked ? ' adm-mission-item--manual' : '' ?>">
                         <div class="adm-mission-top">
                             <div>
                                 <span class="adm-mission-code"><?= $e($m['code']) ?></span>
@@ -547,12 +702,133 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
                             </div>
                             <div class="adm-mission-badges">
                                 <span class="adm-badge <?= $e($mState['class']) ?>"><?= $e($mState['label']) ?></span>
+                                <?php if ($isPlayable): ?>
+                                    <span class="adm-badge adm-badge-info">Jugable</span>
+                                <?php else: ?>
+                                    <span class="adm-mini-badge">En preparación</span>
+                                <?php endif; ?>
+                                <?php if ($isManuallyUnlocked): ?>
+                                    <span class="adm-badge adm-badge-gold"<?= $unlockTooltip !== '' ? ' title="' . $e($unlockTooltip) . '"' : '' ?>>
+                                        🔓 Desbloqueo admin
+                                    </span>
+                                <?php endif; ?>
                                 <span class="adm-mini-badge"><?= (int) $m['completed_phases'] ?>/<?= (int) $m['total_phases'] ?> fases</span>
                                 <span class="adm-mini-badge"><?= (int) ($m['attempts_count'] ?? 0) ?> intentos</span>
                                 <?php if ($m['best_score'] !== null): ?>
                                     <span class="adm-mini-badge adm-mini-badge--ok">Mejor: <?= (int) $m['best_score'] ?> pts</span>
                                 <?php endif; ?>
                             </div>
+                        </div>
+
+                        <div class="adm-mission-unlock-bar">
+                            <?php if ($isManuallyUnlocked): ?>
+                                <div class="adm-mission-unlock-meta">
+                                    <?php if ($unlockInfo !== null): ?>
+                                        <span>
+                                            Abierta manualmente el <strong><?= $e($unlockInfo['created_at_formatted']) ?></strong>
+                                            por <strong><?= $e($unlockInfo['admin_display_name']) ?></strong>
+                                            · <?= $e($unlockInfo['reason_label']) ?>
+                                        </span>
+                                        <?php if (!empty($unlockInfo['reason_note'])): ?>
+                                            <span class="adm-muted">· Nota: «<?= $e($unlockInfo['reason_note']) ?>»</span>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span>Desbloqueo manual administrativo vigente.</span>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ($lvlMigrationReady): ?>
+                                    <form method="post"
+                                          action="/merengue/users/<?= $uid ?>/levels/revoke"
+                                          class="adm-inline-form"
+                                          data-level-unlock-form>
+                                        <?= $csrfField ?>
+                                        <input type="hidden" name="mission_id" value="<?= $mid ?>">
+                                        <button type="submit"
+                                                class="adm-btn adm-btn-warning-ghost adm-btn-xs"
+                                                data-level-unlock-submit
+                                                data-submitting-label="Retirando…">
+                                            Retirar desbloqueo
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php elseif ($mStateKey === 'locked'): ?>
+                                <?php if ($lvlMigrationReady): ?>
+                                    <div class="adm-mission-unlock-controls">
+                                        <form method="post"
+                                              action="/merengue/users/<?= $uid ?>/levels/unlock"
+                                              class="adm-inline-form"
+                                              data-level-unlock-form>
+                                            <?= $csrfField ?>
+                                            <input type="hidden" name="mission_id" value="<?= $mid ?>">
+                                            <input type="hidden" name="reason_code" value="free_exploration">
+                                            <input type="hidden" name="notify_player" value="1">
+                                            <button type="submit"
+                                                    class="adm-btn adm-btn-primary adm-btn-xs"
+                                                    data-level-unlock-submit
+                                                    data-submitting-label="Desbloqueando…">
+                                                🔓 Desbloquear
+                                            </button>
+                                        </form>
+
+                                        <details class="adm-mission-unlock-more">
+                                            <summary class="adm-mission-unlock-more-toggle">Opciones / motivo…</summary>
+                                            <form method="post"
+                                                  action="/merengue/users/<?= $uid ?>/levels/unlock"
+                                                  class="adm-form adm-mission-unlock-more-form"
+                                                  data-level-unlock-form>
+                                                <?= $csrfField ?>
+                                                <input type="hidden" name="mission_id" value="<?= $mid ?>">
+
+                                                <div class="adm-mission-unlock-more-grid">
+                                                    <div class="adm-field">
+                                                        <label for="m_reason_<?= $mid ?>" class="adm-label">Motivo</label>
+                                                        <select id="m_reason_<?= $mid ?>" name="reason_code" class="adm-select adm-select-sm" required>
+                                                            <?php foreach ($lvlReasons as $rCode => $rLabel): ?>
+                                                                <option value="<?= $e($rCode) ?>"<?= $rCode === 'free_exploration' ? ' selected' : '' ?>>
+                                                                    <?= $e($rLabel) ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </div>
+                                                    <div class="adm-field">
+                                                        <label for="m_note_<?= $mid ?>" class="adm-label">Nota opcional (sin datos personales)</label>
+                                                        <input type="text"
+                                                               id="m_note_<?= $mid ?>"
+                                                               name="reason_note"
+                                                               class="adm-input adm-input-sm"
+                                                               maxlength="240"
+                                                               placeholder="Motivo breve…">
+                                                    </div>
+                                                </div>
+
+                                                <label class="adm-check-row">
+                                                    <input type="checkbox" name="notify_player" value="1" checked>
+                                                    <span>Avisar en <code>/notifications</code></span>
+                                                </label>
+
+                                                <div class="adm-mt-xs">
+                                                    <button type="submit"
+                                                            class="adm-btn adm-btn-primary adm-btn-xs"
+                                                            data-level-unlock-submit
+                                                            data-submitting-label="Desbloqueando…">
+                                                        Confirmar desbloqueo
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        </details>
+
+                                        <?php if (!$isPlayable): ?>
+                                            <span class="adm-muted adm-level-soon-note">Minijuego todavía en preparación</span>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php else: ?>
+                                    <span class="adm-muted">Bloqueada (importa migración 011 para desbloquear manualmente)</span>
+                                <?php endif; ?>
+                            <?php elseif ($isNaturallyUnlocked): ?>
+                                <span class="adm-muted">
+                                    <?= $hasReqs ? 'Abierta por progresión' : 'Nivel inicial' ?>
+                                </span>
+                            <?php endif; ?>
                         </div>
 
                         <?php if (!empty($m['phases'])): ?>
@@ -585,7 +861,7 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
         </article>
     <?php endforeach; ?>
 
-    <article class="adm-card">
+    <article class="adm-card adm-mb-md">
         <h2 class="adm-h2">Sellos y recompensas obtenidas (<?= count($prog['earned_rewards']) ?>)</h2>
         <?php if (empty($prog['earned_rewards'])): ?>
             <p class="adm-muted">Todavía no ha obtenido ningún sello o recompensa.</p>
@@ -599,6 +875,54 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
                         <small class="adm-muted">Obtenido: <?= $e($rw['obtained_at_formatted']) ?></small>
                     </div>
                 <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </article>
+
+    <article id="level-unlocks" class="adm-card" aria-labelledby="level-unlocks-history-title">
+        <h2 id="level-unlocks-history-title" class="adm-h2">Historial reciente de desbloqueos de niveles</h2>
+        <?php if ($lvlHistory === []): ?>
+            <p class="adm-muted">Sin desbloqueos manuales ni retiradas registradas para este participante.</p>
+        <?php else: ?>
+            <div class="adm-table-wrap">
+                <table class="adm-table adm-table--compact">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Acción</th>
+                            <th>Nivel(es)</th>
+                            <th>Motivo y nota</th>
+                            <th>Administrador</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($lvlHistory as $ev): ?>
+                            <tr>
+                                <td data-label="Fecha"><?= $e($ev['created_at_formatted'] ?? '—') ?></td>
+                                <td data-label="Acción">
+                                    <span class="adm-badge <?= !empty($ev['is_unlock']) ? 'adm-badge-gold' : 'adm-badge-neutral' ?>">
+                                        <?= $e($ev['action_label'] ?? '—') ?>
+                                    </span>
+                                </td>
+                                <td data-label="Nivel(es)">
+                                    <strong><?= $e($ev['target_summary'] ?? '—') ?></strong>
+                                    <?php if (!empty($ev['invalidated_sessions'])): ?>
+                                        <div class="adm-cell-sub">
+                                            <?= (int) $ev['invalidated_sessions'] ?> <?= ((int) $ev['invalidated_sessions']) === 1 ? 'sesión invalidada' : 'sesiones invalidadas' ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Motivo y nota">
+                                    <strong><?= $e($ev['reason_label'] ?? '—') ?></strong>
+                                    <?php if (!empty($ev['reason_note'])): ?>
+                                        <div class="adm-cell-sub"><?= $e($ev['reason_note']) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Administrador"><?= $e($ev['admin_display_name'] ?? 'Administrador') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
             </div>
         <?php endif; ?>
     </article>

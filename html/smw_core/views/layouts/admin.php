@@ -67,6 +67,9 @@ $flashRole = in_array($flashType, ['danger', 'warning'], true) ? 'alert' : 'stat
                     <a href="/merengue/users" class="adm-nav-link<?= $navActive === 'users' ? ' is-active' : '' ?>">
                         Usuarios y analítica
                     </a>
+                    <a href="/merengue/levels" class="adm-nav-link<?= $navActive === 'levels' ? ' is-active' : '' ?>">
+                        🔓 Niveles
+                    </a>
                     <a href="/merengue/suggestions" class="adm-nav-link<?= $navActive === 'suggestions' ? ' is-active' : '' ?>">
                         💡 Buzón de ideas<?php if ($pendingIdeasCount > 0): ?> <span class="adm-nav-badge" title="<?= $pendingIdeasCount ?> sin leer"><?= $pendingIdeasCount ?></span><?php endif; ?>
                     </a>

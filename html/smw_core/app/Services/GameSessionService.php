@@ -652,6 +652,31 @@ final class GameSessionService
         }
         $compStmt->closeCursor();
 
+        // Excluir misiones ya abiertas manualmente por administración para evitar notificaciones duplicadas
+        $manualUnlockedSet = [];
+        try {
+            $pdo->exec('SAVEPOINT smw_manual_unlocks_check');
+            $umuStmt = $pdo->prepare(
+                'SELECT mission_id FROM user_mission_unlocks WHERE user_id = :uid'
+            );
+            $umuStmt->execute(['uid' => $userId]);
+            foreach ($umuStmt->fetchAll(PDO::FETCH_COLUMN) as $umid) {
+                $manualUnlockedSet[(int) $umid] = true;
+            }
+            $umuStmt->closeCursor();
+            $pdo->exec('RELEASE SAVEPOINT smw_manual_unlocks_check');
+        } catch (\PDOException $e) {
+            try {
+                $pdo->exec('ROLLBACK TO SAVEPOINT smw_manual_unlocks_check');
+                $pdo->exec('RELEASE SAVEPOINT smw_manual_unlocks_check');
+            } catch (\Throwable) {
+                // Ignorar si no existe el savepoint
+            }
+            if (!$this->isMissingSchemaError($e)) {
+                throw $e;
+            }
+        }
+
         $reqCheck = $pdo->prepare(
             'SELECT requirement_type, required_mission_id, required_count FROM mission_requirements WHERE mission_id = :mid'
         );
@@ -659,7 +684,7 @@ final class GameSessionService
         $unlocked = [];
         foreach ($candidates as $cand) {
             $cid = (int) $cand['id'];
-            if (isset($completedSet[$cid])) {
+            if (isset($completedSet[$cid]) || isset($manualUnlockedSet[$cid])) {
                 continue;
             }
             $reqCheck->execute(['mid' => $cid]);

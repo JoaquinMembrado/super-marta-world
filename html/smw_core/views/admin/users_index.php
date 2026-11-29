@@ -93,6 +93,9 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
            class="adm-pill-btn<?= ($currentSort === 'progress' && $currentDir === 'desc') ? ' is-active' : '' ?>">
             ★ Mayor avance
         </a>
+        <a href="/merengue/levels" class="adm-pill-btn">
+            🔓 Gestionar niveles en bloque
+        </a>
     </div>
 </section>
 
@@ -393,6 +396,9 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                 <div class="adm-row-actions">
                                     <a href="/merengue/users/<?= $uid ?>" class="adm-btn adm-btn-primary adm-btn-xs">
                                         Ficha
+                                    </a>
+                                    <a href="/merengue/users/<?= $uid ?>#tab-progress" class="adm-btn adm-btn-ghost adm-btn-xs" title="Gestionar desbloqueos de niveles y progreso">
+                                        🔓 Niveles
                                     </a>
                                     <a href="/merengue/users/<?= $uid ?>#tab-invitations" class="adm-btn adm-btn-ghost adm-btn-xs" title="Ver grafo de origen e invitaciones">
                                         🌳 Invitaciones

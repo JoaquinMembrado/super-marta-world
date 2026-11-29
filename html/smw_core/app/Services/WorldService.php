@@ -255,6 +255,27 @@ final class WorldService
         }
         $completedWorldCount = count($completedMissionIds);
 
+        // Desbloqueos administrativos manuales (degradación segura si la migración 011 aún no está aplicada)
+        $manualUnlocksMap = [];
+        try {
+            $umuStmt = $pdo->prepare(
+                "SELECT mission_id, unlocked_by_admin_id, reason_code, created_at
+                 FROM user_mission_unlocks
+                 WHERE user_id = ? AND mission_id IN ({$placeholders})"
+            );
+            $umuStmt->execute(array_merge([$userId], $missionIds));
+            foreach ($umuStmt->fetchAll(PDO::FETCH_ASSOC) as $umuRow) {
+                $manualUnlocksMap[(int) $umuRow['mission_id']] = [
+                    'unlocked_by_admin_id' => $umuRow['unlocked_by_admin_id'] !== null ? (int) $umuRow['unlocked_by_admin_id'] : null,
+                    'reason_code' => (string) ($umuRow['reason_code'] ?? 'free_exploration'),
+                    'created_at' => is_string($umuRow['created_at'] ?? null) ? $umuRow['created_at'] : null,
+                ];
+            }
+            $umuStmt->closeCursor();
+        } catch (PDOException) {
+            $manualUnlocksMap = [];
+        }
+
         // Construir misiones enriquecidas + coordenadas para aristas del mapa
         $missions = [];
         $missionCoordById = [];
@@ -282,7 +303,9 @@ final class WorldService
                 }
             }
 
-            $unlocked = $missingReqs === [];
+            $naturallyUnlocked = $missingReqs === [];
+            $manuallyUnlocked = isset($manualUnlocksMap[$mid]);
+            $unlocked = $naturallyUnlocked || $manuallyUnlocked;
             $prog = $missionProgressMap[$mid] ?? null;
 
             if ($prog !== null && (string) $prog['status'] === 'completed') {
@@ -345,6 +368,10 @@ final class WorldService
                 'is_repeatable' => (bool) $m['is_repeatable'],
                 'state' => $state,
                 'unlocked' => $unlocked,
+                'naturally_unlocked' => $naturallyUnlocked,
+                'manually_unlocked' => $manuallyUnlocked,
+                'manual_unlock' => $manualUnlocksMap[$mid] ?? null,
+                'has_requirements' => $reqs !== [],
                 'playable' => $playable,
                 'missing_requirements' => $missingReqs,
                 'phases' => $enrichedPhases,
@@ -382,7 +409,7 @@ final class WorldService
                     'y1' => $from['map_y'],
                     'x2' => $to['map_x'],
                     'y2' => $to['map_y'],
-                    'active' => $from['state'] === 'completed',
+                    'active' => $from['state'] === 'completed' || !empty($to['manually_unlocked']),
                     'completed' => $from['state'] === 'completed' && $to['state'] === 'completed',
                 ];
             }

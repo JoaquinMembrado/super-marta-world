@@ -126,6 +126,17 @@ final class AdminUserManagementService
         $ownRow = $ownStmt->fetch(PDO::FETCH_ASSOC) ?: [];
         $ownStmt->closeCursor();
 
+        // Desbloqueos administrativos de niveles (degradación segura si la migración 011 aún no existe)
+        $manualLevelUnlocks = 0;
+        try {
+            $umuStmt = $pdo->prepare('SELECT COUNT(*) FROM user_mission_unlocks WHERE user_id = :uid');
+            $umuStmt->execute(['uid' => $userId]);
+            $manualLevelUnlocks = (int) $umuStmt->fetchColumn();
+            $umuStmt->closeCursor();
+        } catch (PDOException) {
+            $manualLevelUnlocks = 0;
+        }
+
         // Conteos de impacto en terceros
         $impactStmt = $pdo->prepare(
             "SELECT
@@ -249,6 +260,7 @@ final class AdminUserManagementService
                 'playtime_days' => (int) ($ownRow['playtime_days'] ?? 0),
                 'active_refresh_tokens' => (int) ($ownRow['active_refresh_tokens'] ?? 0),
                 'own_notifications' => (int) ($ownRow['own_notifications'] ?? 0),
+                'manual_level_unlocks' => $manualLevelUnlocks,
             ],
             'third_party_impact' => [
                 'direct_invitees_count' => $directInviteesCount,

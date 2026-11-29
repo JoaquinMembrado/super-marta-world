@@ -170,6 +170,7 @@ final class NotificationService
             'phase_completed' => "Has superado la fase «{$phaseName}» en {$missionName}" . ($fragmentCode !== '' ? " (fragmento {$fragmentCode})." : '.'),
             'mission_completed' => "¡Misión completada! Has terminado «{$missionName}» y ganado su sello de viaje.",
             'mission_unlocked' => "¡Nueva ruta abierta en el mapa! Ya puedes explorar «{$missionName}».",
+            'mission_admin_unlocked' => "✨ ¡Sorpresa en el mapa! Se ha abierto para ti la misión «{$missionName}». ¡Ya puedes explorarla!",
             default => 'Tienes una actualización en tu cuenta de Super Marta World.',
         };
     }

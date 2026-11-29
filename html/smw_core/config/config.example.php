@@ -83,6 +83,7 @@ return [
         'admin_setup' => ['max_hits' => 5, 'window_seconds' => 3600, 'block_seconds' => 1800],
         'admin_user_delete' => ['max_hits' => 10, 'window_seconds' => 600, 'block_seconds' => 900],
         'admin_user_moderation' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
+        'admin_level_unlock' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
         'admin_suggestion_update' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
         'admin_notification_action' => ['max_hits' => 60, 'window_seconds' => 300, 'block_seconds' => 300],
         'admin_push_subscribe' => ['max_hits' => 20, 'window_seconds' => 600, 'block_seconds' => 300],

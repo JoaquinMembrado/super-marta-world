@@ -84,6 +84,16 @@
                 focusModerationSection();
                 return;
             }
+            if (hash === 'level-unlocks') {
+                activateTab('tab-progress', false);
+                var unlocksSection = document.getElementById('level-unlocks');
+                if (unlocksSection && typeof unlocksSection.scrollIntoView === 'function') {
+                    window.requestAnimationFrame(function () {
+                        unlocksSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                }
+                return;
+            }
             if (hash && document.querySelector('[data-tab-panel="' + hash + '"]')) {
                 activateTab(hash, false);
             }
@@ -308,4 +318,132 @@
             });
         }
     }
+
+    // 5. Desbloqueo administrativo de niveles: protección anti-doble envío y selector masivo filtrable
+    document.querySelectorAll('[data-level-unlock-form]').forEach(function (lvlForm) {
+        lvlForm.addEventListener('submit', function (event) {
+            if (lvlForm.getAttribute('data-submitting') === '1') {
+                event.preventDefault();
+                return;
+            }
+            lvlForm.setAttribute('data-submitting', '1');
+
+            var submitter = event.submitter || null;
+            // Conservar name/value del botón pulsado (ej. scope=playable_only|all_published) antes de deshabilitarlo
+            if (submitter && submitter.name) {
+                var hiddenInput = document.createElement('input');
+                hiddenInput.type = 'hidden';
+                hiddenInput.name = submitter.name;
+                hiddenInput.value = submitter.value || '';
+                lvlForm.appendChild(hiddenInput);
+            }
+
+            lvlForm.querySelectorAll('[data-level-unlock-submit]').forEach(function (btn) {
+                btn.disabled = true;
+                if (submitter === btn || !submitter) {
+                    var label = btn.getAttribute('data-submitting-label');
+                    if (label) {
+                        btn.textContent = label;
+                    }
+                }
+            });
+        });
+    });
+
+    document.querySelectorAll('[data-bulk-level-form]').forEach(function (bulkForm) {
+        var segmentRadios = Array.prototype.slice.call(bulkForm.querySelectorAll('[data-bulk-segment-radio]'));
+        var segmentCards = Array.prototype.slice.call(bulkForm.querySelectorAll('[data-segment-card]'));
+        var usersPanel = bulkForm.querySelector('[data-bulk-users-panel]');
+        var filterInput = bulkForm.querySelector('[data-bulk-users-filter]');
+        var countLabel = bulkForm.querySelector('[data-bulk-users-count]');
+        var userItems = Array.prototype.slice.call(bulkForm.querySelectorAll('[data-bulk-user-haystack]'));
+        var selectVisibleBtn = bulkForm.querySelector('[data-bulk-users-select-visible]');
+        var clearBtn = bulkForm.querySelector('[data-bulk-users-clear]');
+
+        function getSegment() {
+            for (var i = 0; i < segmentRadios.length; i++) {
+                if (segmentRadios[i].checked) {
+                    return segmentRadios[i].value;
+                }
+            }
+            return 'all_active';
+        }
+
+        function syncSegmentPanel() {
+            var seg = getSegment();
+            var isManual = seg === 'selected_users';
+            if (usersPanel) {
+                usersPanel.hidden = !isManual;
+            }
+            segmentCards.forEach(function (card) {
+                card.classList.toggle('is-selected', card.getAttribute('data-segment-card') === seg);
+            });
+        }
+
+        function updateFilterAndCount() {
+            var query = filterInput ? (filterInput.value || '').trim().toLowerCase() : '';
+            var visibleCount = 0;
+            var checkedCount = 0;
+
+            userItems.forEach(function (item) {
+                var haystack = item.getAttribute('data-bulk-user-haystack') || '';
+                var matches = query === '' || haystack.indexOf(query) !== -1;
+                item.hidden = !matches;
+                if (matches) {
+                    visibleCount++;
+                }
+                var cb = item.querySelector('input[type="checkbox"]');
+                if (cb && cb.checked) {
+                    checkedCount++;
+                }
+            });
+
+            if (countLabel) {
+                var base = query === ''
+                    ? (userItems.length + ' participante(s) disponible(s)')
+                    : ('Mostrando ' + visibleCount + ' de ' + userItems.length + ' participante(s)');
+                countLabel.textContent = base + ' · ' + checkedCount + ' seleccionado(s).';
+            }
+        }
+
+        segmentRadios.forEach(function (radio) {
+            radio.addEventListener('change', syncSegmentPanel);
+        });
+        if (filterInput) {
+            filterInput.addEventListener('input', updateFilterAndCount);
+        }
+        userItems.forEach(function (item) {
+            var cb = item.querySelector('input[type="checkbox"]');
+            if (cb) {
+                cb.addEventListener('change', updateFilterAndCount);
+            }
+        });
+        if (selectVisibleBtn) {
+            selectVisibleBtn.addEventListener('click', function () {
+                userItems.forEach(function (item) {
+                    if (!item.hidden) {
+                        var cb = item.querySelector('input[type="checkbox"]');
+                        if (cb && !cb.disabled) {
+                            cb.checked = true;
+                        }
+                    }
+                });
+                updateFilterAndCount();
+            });
+        }
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                userItems.forEach(function (item) {
+                    var cb = item.querySelector('input[type="checkbox"]');
+                    if (cb && !cb.disabled) {
+                        cb.checked = false;
+                    }
+                });
+                updateFilterAndCount();
+            });
+        }
+
+        syncSegmentPanel();
+        updateFilterAndCount();
+    });
 })();

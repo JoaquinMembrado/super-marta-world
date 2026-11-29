@@ -66,7 +66,7 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
   - `X-Robots-Tag: noindex, nofollow`
 - **Service Worker (`html/sw.js`):** `/merengue` y `/merengue/*` están excluidos explícitamente en `isExcludedPath()`. Ninguna vista ni JSON administrativo pasa por caché del Service Worker.
 - **CSP estricta (`script-src 'self'`):** sin scripts inline, sin manejadores `onclick="..."` y sin librerías externas desde CDN. Toda la interfaz y los grafos SVG interactivos residen en `html/assets/js/smw-admin.js` y `html/assets/js/smw-admin-graphs.js`.
-- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed` y `admin_push_test_sent` quedan registrados en `audit_logs` mediante `actor_admin_id`.
+- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed`, `admin_push_test_sent`, `admin_mission_unlocked`, `admin_mission_unlock_revoked`, `admin_world_levels_unlocked`, `admin_world_levels_revoked`, `admin_bulk_levels_unlocked`, `admin_bulk_levels_revoked` y `admin_level_unlock_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
 
 ---
 
@@ -268,7 +268,53 @@ El texto redactado por el menor en el Taller de Ideas se consulta **exclusivamen
 
 ---
 
-## 9. Privacidad de menores y uso responsable
+## 9. Desbloqueo administrativo de niveles (`/merengue/levels` y `/merengue/users/{id}#tab-progress`)
+
+El panel `/merengue` permite conceder y retirar acceso manual a niveles (misiones) concretos de cada mundo —tanto de forma individual por participante como en bloque— sin falsificar el progreso real ni regalar sellos que el jugador no haya completado todavía.
+
+### 9.1. Migración SQL (`011`) y degradación segura
+
+Antes de activar los controles de desbloqueo en producción (Arsys / phpMyAdmin), importa en MySQL 8:
+
+```text
+html/smw_core/database/migrations/011_admin_mission_unlocks.sql
+```
+
+- La migración es **100% idempotente** (`CREATE TABLE IF NOT EXISTS`, InnoDB, `utf8mb4_unicode_ci`) y crea la tabla `user_mission_unlocks` con `UNIQUE(user_id, mission_id)` y claves foráneas `ON DELETE CASCADE` hacia `users` y `missions` (y `ON DELETE SET NULL` hacia `admins`).
+- **Degradación controlada:** si la tabla todavía no se ha importado, `WorldService::getWorldMapData()` sigue operando con normalidad (tratando la ausencia como cero desbloqueos manuales), y las vistas `/merengue/levels` y `/merengue/users/{id}#tab-progress` muestran un aviso claro indicando importar `011_admin_mission_unlocks.sql` en lugar de lanzar un error 500.
+- **Eliminación de cuentas:** al eliminar una cuenta desde `AdminUserManagementService`, `ON DELETE CASCADE` elimina automáticamente sus filas en `user_mission_unlocks` sin errores de clave foránea (y la pantalla de impacto muestra el conteo).
+
+### 9.2. Separación estricta frente al progreso real
+
+- **Desbloquear un nivel ≠ completarlo:** un desbloqueo administrativo nunca inserta ni altera filas en `user_mission_progress`, `user_phase_progress`, `user_rewards` ni `user_playtime_daily`. Los porcentajes globales de avance, KPIs y sellos siguen reflejando exclusivamente lo completado por mérito propio.
+- **Único punto de verdad (`WorldService::getWorldMapData()`):** cada misión evalúa `naturally_unlocked` (`mission_requirements` cumplidos), `manually_unlocked` (fila en `user_mission_unlocks`) y `unlocked = $naturallyUnlocked || $manuallyUnlocked`.
+  - Si el jugador ya completó la misión, prevalece `'completed'`.
+  - Al desbloquearse manualmente, las fases activas pasan automáticamente a `'available'` (o conservan `'in_progress'`/`'completed'`), se ilumina la arista correspondiente en el mapa SVG, `/play` y `POST /api/v1/game-sessions/start` permiten jugar normalmente y la ficha de misión muestra el distintivo amigable `✨ Ruta abierta especialmente para ti`.
+  - En `GameSessionService::findNewlyUnlockedMissions()` se excluyen las misiones ya abiertas manualmente para no duplicar notificaciones `mission_unlocked`.
+- **Niveles `Jugable` vs. `En preparación`:** las vistas de `/merengue` etiquetan cada misión según tenga módulo instalado (`WorldService::isModuleInstalled()`), ofreciendo el atajo específico **«Desbloquear jugables»** (`scope=playable_only`) separado de **«Desbloquear todo el mundo»** (`scope=all_published`).
+
+### 9.3. Alcances, reversibilidad y notificaciones
+
+- **Por participante (`/merengue/users/{id}#tab-progress`):**
+  - `POST /merengue/users/{id}/levels/unlock`: abre una misión bloqueada (botón rápido o desplegable con motivo, nota breve y aviso).
+  - `POST /merengue/users/{id}/levels/revoke`: retira un desbloqueo manual vigente.
+  - `POST /merengue/users/{id}/levels/unlock-world`: abre todas las misiones jugables o todas las publicadas bloqueadas de un mundo en una transacción atómica.
+  - `POST /merengue/users/{id}/levels/revoke-world`: retira todos los desbloqueos manuales del participante en ese mundo.
+- **En bloque (`/merengue/levels`):**
+  - `GET /merengue/levels`: muestra el estado agregado por mundo/misión (completadas, overrides manuales y jugadores activos bloqueados).
+  - `POST /merengue/levels/bulk-unlock` y `POST /merengue/levels/bulk-revoke`: operan sobre **todos los participantes activos** (`all_active`) o una **selección manual filtrable** (`selected_users`).
+- **Reversibilidad segura:** al retirar un desbloqueo manual, si la misión no estaba completada ni cumple requisitos naturales, vuelve a `'locked'` y en la misma transacción se invalidan sus sesiones activas (`UPDATE game_sessions SET status = 'invalidated' WHERE user_id = :uid AND mission_id = :mid AND status = 'active'`). Jamás se borran fases completadas, progreso ni sellos.
+- **Notificaciones y cero emails:** esta funcionalidad nunca invoca `Mailer`. Al desbloquear, si el administrador mantiene marcado `notify_player`, se registra la notificación interna `'mission_admin_unlocked'` en `/notifications`; al retirar desbloqueos nunca se envía aviso al jugador.
+
+### 9.4. Seguridad, *rate limiting* y auditoría sin PII
+
+- **Aislamiento y solo `POST`:** todas las rutas exigen sesión administrativa válida y envían `Cache-Control: no-store...` y `X-Robots-Tag: noindex, nofollow`. Las peticiones `GET` sobre endpoints de mutación devuelven `405 Method Not Allowed`.
+- **Validación y *rate limiting*:** todos los `POST` verifican token **CSRF**, IDs enteros positivos, lista blanca de motivos (`difficulty_assistance`, `free_exploration`, `event_or_celebration`, `testing_qa`, `other`), alcance (`playable_only` / `all_published`), segmento (`all_active` / `selected_users`) y *rate limiting* (`rate_limits.admin_level_unlock`: `60` operaciones / `600 s`, bloqueo `300 s`), aplicando patrón PRG con `admin_flash`.
+- **Auditoría sin PII:** los eventos `admin_mission_unlocked`, `admin_mission_unlock_revoked`, `admin_world_levels_unlocked`, `admin_world_levels_revoked`, `admin_bulk_levels_unlocked`, `admin_bulk_levels_revoked` y `admin_level_unlock_failed` se registran con `actor_admin_id` almacenando únicamente IDs técnicos, códigos de misión, motivo/nota breve (máx. 240 caracteres) y contadores — **nunca** `email`, `birth_date`, `age`, contraseñas ni tokens.
+
+---
+
+## 10. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 
