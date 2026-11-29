@@ -1,0 +1,4444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Travesía 3D en Kayak · Acantilados de Los Gigantes</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #041322;
+            color: #f8fafc;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .game-shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 0.34rem;
+            gap: 0.3rem;
+        }
+
+        body.is-mobile-immersive .game-shell {
+            max-width: none;
+            padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+            gap: 0.22rem;
+        }
+
+        /* =====================================================================
+           BARRA SUPERIOR RETRO 16-BIT (HUD COMPACTO)
+           ===================================================================== */
+        .kyk-top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.32rem;
+            flex-shrink: 0;
+            background: linear-gradient(180deg, #0b2540 0%, #051526 100%);
+            border: 2px solid #0ea5e9;
+            border-radius: 9px;
+            padding: 0.22rem 0.44rem;
+            box-shadow: 0 3px 0 #020a14;
+            font-family: "Courier New", Courier, monospace;
+        }
+
+        .kyk-stats {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            min-width: 0;
+            flex-wrap: nowrap;
+            overflow: hidden;
+        }
+
+        .kyk-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.2rem;
+            padding: 0.14rem 0.38rem;
+            border-radius: 6px;
+            border: 1.5px solid #1e4d7a;
+            background: #071b30;
+            color: #e0f2fe;
+            font-size: 0.72rem;
+            font-weight: 900;
+            white-space: nowrap;
+        }
+        .kyk-chip--caves {
+            border-color: #22d3ee;
+            color: #a5f3fc;
+        }
+        .kyk-chip--dolphins {
+            border-color: #38bdf8;
+            color: #bae6fd;
+        }
+        .kyk-chip--shells {
+            border-color: #facc15;
+            color: #fef08a;
+        }
+        .kyk-chip--time {
+            border-color: #64748b;
+            color: #e2e8f0;
+        }
+
+        .kyk-cave-dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            margin-left: 2px;
+        }
+        .kyk-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            border: 1.5px solid #94a3b8;
+            background: #0f172a;
+            display: inline-block;
+        }
+        .kyk-dot.active {
+            border-color: #22d3ee;
+            background: #06b6d4;
+            box-shadow: 0 0 6px #22d3ee;
+        }
+        .kyk-dot.done {
+            border-color: #fde047;
+            background: #22c55e;
+            box-shadow: 0 0 5px #4ade80;
+        }
+
+        .kyk-tools {
+            display: flex;
+            align-items: center;
+            gap: 0.22rem;
+            flex-shrink: 0;
+        }
+
+        .kyk-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.18rem;
+            min-height: 30px;
+            padding: 0.16rem 0.42rem;
+            border-radius: 7px;
+            border: 2px solid #1e4d7a;
+            background: #0a2038;
+            color: #f0f9ff;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.72rem;
+            font-weight: 800;
+            cursor: pointer;
+            touch-action: manipulation;
+            white-space: nowrap;
+        }
+        .kyk-pill:hover {
+            border-color: #38bdf8;
+            color: #fde047;
+        }
+        .kyk-pill:active {
+            transform: translateY(1px);
+        }
+        .kyk-pill:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .kyk-pill[hidden] {
+            display: none;
+        }
+        .kyk-pill--exit {
+            border-color: rgba(248, 113, 113, 0.9);
+            background: rgba(127, 29, 29, 0.85);
+            color: #fee2e2;
+        }
+
+        /* Banner superior de sistema */
+        .kyk-banner {
+            display: none;
+            padding: 0.26rem 0.56rem;
+            border-radius: 7px;
+            border: 2px solid #38bdf8;
+            background: rgba(14, 116, 144, 0.4);
+            color: #e0f2fe;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .kyk-banner.show { display: block; }
+        .kyk-banner.ok {
+            border-color: #4ade80;
+            background: rgba(22, 101, 52, 0.58);
+            color: #dcfce7;
+        }
+        .kyk-banner.warn {
+            border-color: #facc15;
+            background: rgba(113, 63, 18, 0.62);
+            color: #fef08a;
+        }
+
+        /* =====================================================================
+           ESCENARIO 3D + MINIMAPA FIJO ABAJO A LA DERECHA + CONTROLES TÁCTILES
+           ===================================================================== */
+        .kyk-stage {
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 210px;
+            background: #062542;
+            border: 3px solid #0284c7;
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.14);
+        }
+
+        .kyk-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            touch-action: none;
+        }
+
+        /* Indicador de objetivo contextual (parte superior central, discreto) */
+        .kyk-goal-strip {
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            max-width: calc(100% - 20px);
+            padding: 0.24rem 0.68rem;
+            border-radius: 999px;
+            border: 2px solid rgba(56, 189, 248, 0.85);
+            background: rgba(5, 22, 42, 0.84);
+            color: #e0f2fe;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            pointer-events: none;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+        }
+        .kyk-goal-strip.cave-inside {
+            border-color: #22d3ee;
+            background: rgba(8, 51, 68, 0.9);
+            color: #cffafe;
+        }
+        .kyk-goal-strip.cave-exit {
+            border-color: #fde047;
+            background: rgba(20, 83, 45, 0.92);
+            color: #fef08a;
+        }
+        .kyk-goal-strip[hidden] { display: none; }
+
+        /* Aviso flotante positivo (descubrimiento, cueva marcada, delfines) */
+        .kyk-toast {
+            position: absolute;
+            top: 44px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 12;
+            padding: 0.3rem 0.78rem;
+            border-radius: 8px;
+            border: 2px solid #fde047;
+            background: rgba(6, 36, 56, 0.92);
+            color: #fef08a;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.8rem;
+            font-weight: 900;
+            text-align: center;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            transition: opacity 0.2s ease;
+        }
+        .kyk-toast[hidden] { display: none; }
+
+        /* Botón saltar cutscene de embarque (solo en reintentos) */
+        .kyk-skip-btn {
+            position: absolute;
+            bottom: 14px;
+            right: 14px;
+            z-index: 18;
+            padding: 0.34rem 0.7rem;
+            border-radius: 8px;
+            border: 2px solid #fde047;
+            background: rgba(7, 27, 48, 0.88);
+            color: #fef08a;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.76rem;
+            font-weight: 900;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .kyk-skip-btn[hidden] { display: none; }
+
+        /* =====================================================================
+           MINIMAPA OBLIGATORIO ABAJO A LA DERECHA (100% LIBRE DE SOLAPAMIENTOS)
+           ===================================================================== */
+        .kyk-minimap-wrap {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            z-index: 15;
+            width: 164px;
+            height: 164px;
+            border-radius: 10px;
+            border: 2.5px solid #38bdf8;
+            background: rgba(4, 18, 34, 0.9);
+            box-shadow: 0 4px 0 rgba(2, 8, 18, 0.9), 0 0 16px rgba(14, 165, 233, 0.3);
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .kyk-minimap-wrap[hidden] { display: none; }
+
+        .kyk-minimap-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        .kyk-minimap-label {
+            position: absolute;
+            top: 3px;
+            left: 5px;
+            right: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.56rem;
+            font-weight: 900;
+            color: #7dd3fc;
+            text-shadow: 1px 1px 0 #020814;
+            pointer-events: none;
+        }
+
+        /* =====================================================================
+           CONTROLES TÁCTILES ERGONÓMICOS (SIN TAPAR EL MINIMAPA ABAJO DERECHA)
+           ===================================================================== */
+        .kyk-touch-left {
+            position: absolute;
+            left: 10px;
+            bottom: 12px;
+            z-index: 16;
+            display: none;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .kyk-touch-steer-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .kyk-touch-right {
+            position: absolute;
+            right: 12px;
+            bottom: 146px;
+            z-index: 16;
+            display: none;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .kyk-touch-visible .kyk-touch-left,
+        .kyk-touch-visible .kyk-touch-right {
+            display: flex;
+        }
+
+        .kyk-tbtn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.22rem;
+            min-width: 58px;
+            min-height: 54px;
+            padding: 0.35rem 0.6rem;
+            border-radius: 12px;
+            border: 2.5px solid rgba(125, 211, 252, 0.85);
+            background: rgba(6, 28, 52, 0.78);
+            color: #f0f9ff;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.86rem;
+            font-weight: 900;
+            box-shadow: 0 3px 0 rgba(2, 10, 22, 0.88);
+            touch-action: none;
+            cursor: pointer;
+        }
+        .kyk-tbtn.pressed,
+        .kyk-tbtn:active {
+            transform: translateY(2px);
+            background: rgba(14, 116, 144, 0.92);
+            border-color: #fde047;
+            color: #fef08a;
+        }
+        .kyk-tbtn--steer {
+            width: 62px;
+            height: 60px;
+            font-size: 1.25rem;
+        }
+        .kyk-tbtn--paddle {
+            min-width: 108px;
+            min-height: 58px;
+            border-color: #4ade80;
+            background: rgba(16, 86, 56, 0.84);
+            color: #dcfce7;
+            font-size: 0.85rem;
+        }
+        .kyk-tbtn--reverse {
+            min-width: 92px;
+            min-height: 40px;
+            font-size: 0.72rem;
+            border-color: #94a3b8;
+            background: rgba(15, 23, 42, 0.78);
+        }
+        .kyk-tbtn--align {
+            min-width: 44px;
+            min-height: 36px;
+            padding: 0.2rem 0.45rem;
+            font-size: 0.7rem;
+            border-color: #38bdf8;
+        }
+        .kyk-tbtn--dolphin {
+            min-width: 112px;
+            min-height: 44px;
+            border-color: #fde047;
+            background: rgba(3, 105, 161, 0.92);
+            color: #fef08a;
+            font-size: 0.78rem;
+            animation: pulseDolphin 0.9s ease-in-out infinite;
+        }
+        .kyk-tbtn[hidden] { display: none; }
+
+        @keyframes pulseDolphin {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(253, 224, 71, 0.65); }
+            50% { box-shadow: 0 0 0 6px rgba(253, 224, 71, 0); }
+        }
+
+        /* Botón contextual de avistamiento para escritorio (cuando no hay controles táctiles) */
+        .kyk-spot-prompt {
+            position: absolute;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            padding: 0.36rem 0.85rem;
+            border-radius: 999px;
+            border: 2px solid #fde047;
+            background: rgba(3, 105, 161, 0.92);
+            color: #fef08a;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.78rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            animation: pulseDolphin 1s ease-in-out infinite;
+        }
+        .kyk-spot-prompt[hidden] { display: none; }
+
+        /* =====================================================================
+           OVERLAY INICIAL DE EMBARQUE (DEJA VER EL MUELLE Y EL KAYAK EN 3D)
+           ===================================================================== */
+        .kyk-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 25;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding: 0.55rem;
+            background: linear-gradient(180deg, rgba(4, 18, 34, 0.14) 0%, rgba(4, 18, 34, 0.34) 48%, rgba(4, 18, 34, 0.72) 100%);
+            overflow-y: auto;
+            touch-action: pan-y;
+        }
+        .kyk-overlay--center {
+            align-items: center;
+            background: rgba(4, 15, 30, 0.74);
+        }
+        .kyk-overlay[hidden] { display: none; }
+
+        .kyk-card {
+            width: 100%;
+            max-width: 630px;
+            background: linear-gradient(180deg, rgba(9, 32, 58, 0.93) 0%, rgba(4, 17, 33, 0.96) 100%);
+            border: 3px solid #38bdf8;
+            border-radius: 12px;
+            padding: 0.62rem 0.8rem;
+            box-shadow: 0 7px 0 rgba(2, 8, 18, 0.9), 0 0 24px rgba(14, 165, 233, 0.28);
+            text-align: center;
+        }
+
+        .kyk-kicker {
+            display: inline-block;
+            padding: 0.12rem 0.5rem;
+            border-radius: 999px;
+            border: 1.5px solid #22d3ee;
+            background: rgba(34, 211, 238, 0.15);
+            color: #a5f3fc;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.65rem;
+            font-weight: 900;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.2rem;
+        }
+
+        .kyk-card h2 {
+            margin: 0 0 0.18rem;
+            font-family: "Courier New", Courier, monospace;
+            color: #fde047;
+            font-size: clamp(0.95rem, 2.5vw, 1.25rem);
+            line-height: 1.18;
+            text-shadow: 2px 2px 0 #082f49;
+        }
+
+        .kyk-card p {
+            margin: 0.14rem 0;
+            color: #e0f2fe;
+            font-size: 0.76rem;
+            line-height: 1.35;
+        }
+
+        .kyk-row-label {
+            margin: 0.42rem 0 0.2rem;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.68rem;
+            font-weight: 900;
+            color: #7dd3fc;
+            text-transform: uppercase;
+            text-align: left;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .kyk-kayak-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.32rem;
+        }
+
+        .kyk-opt-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.14rem;
+            padding: 0.34rem 0.26rem;
+            border-radius: 8px;
+            border: 2px solid #1e4d7a;
+            background: #071b30;
+            color: #f0f9ff;
+            cursor: pointer;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.66rem;
+            font-weight: 800;
+            touch-action: manipulation;
+        }
+        .kyk-opt-btn:hover { border-color: #38bdf8; }
+        .kyk-opt-btn.selected {
+            border-color: #fde047;
+            background: linear-gradient(180deg, rgba(14, 165, 233, 0.34) 0%, rgba(7, 27, 48, 0.96) 100%);
+            box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.28);
+        }
+        .kyk-opt-btn[hidden] { display: none; }
+
+        .kyk-swatch {
+            width: 34px;
+            height: 11px;
+            border-radius: 999px;
+            border: 1.5px solid #f8fafc;
+            display: block;
+        }
+
+        .kyk-mode-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.34rem;
+        }
+
+        .kyk-mode-sub {
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 0.62rem;
+            font-weight: 600;
+            color: #bae6fd;
+        }
+
+        .kyk-cta-row {
+            margin-top: 0.52rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+        }
+
+        .kyk-btn-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            padding: 0.52rem 1.25rem;
+            border-radius: 9px;
+            border: 2.5px solid #fde047;
+            background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+            color: #ffffff;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.92rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #022c22;
+            touch-action: manipulation;
+        }
+        .kyk-btn-primary:hover { filter: brightness(1.08); }
+        .kyk-btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 #022c22; }
+
+        .kyk-btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            padding: 0.46rem 0.9rem;
+            border-radius: 8px;
+            border: 2px solid #38bdf8;
+            background: #0c2b4a;
+            color: #e0f2fe;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.78rem;
+            font-weight: 800;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .kyk-btn-secondary[hidden] { display: none; }
+
+        .kyk-controls-hint {
+            margin-top: 0.36rem;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.64rem;
+            color: #93c5fd;
+        }
+
+        .kyk-result-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.35rem;
+            margin: 0.5rem 0;
+        }
+        .kyk-res-box {
+            padding: 0.36rem;
+            border-radius: 8px;
+            border: 1.5px solid #1e4d7a;
+            background: #06182c;
+            font-family: "Courier New", Courier, monospace;
+        }
+        .kyk-res-val {
+            font-size: 0.98rem;
+            font-weight: 900;
+            color: #fde047;
+        }
+        .kyk-res-lbl {
+            font-size: 0.62rem;
+            color: #93c5fd;
+        }
+
+        /* =====================================================================
+           ADAPTACIÓN MÓVIL Y TABLET (PORTRAIT Y LANDSCAPE SIN SOLAPAR MINIMAPA)
+           ===================================================================== */
+        @media (max-width: 720px) {
+            .kyk-chip {
+                font-size: 0.65rem;
+                padding: 0.12rem 0.3rem;
+            }
+            .kyk-cave-dots { display: none; }
+            .kyk-minimap-wrap {
+                width: 120px;
+                height: 120px;
+                right: 8px;
+                bottom: 8px;
+            }
+            .kyk-touch-left {
+                left: 8px;
+                bottom: 10px;
+            }
+            .kyk-touch-right {
+                right: 8px;
+                bottom: 138px;
+            }
+            .kyk-tbtn--steer {
+                width: 56px;
+                height: 54px;
+            }
+            .kyk-tbtn--paddle {
+                min-width: 98px;
+                min-height: 52px;
+            }
+            .kyk-kayak-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .kyk-controls-hint { display: none; }
+        }
+
+        /* Landscape compacto en móvil (altura reducida): controles a la izquierda del minimapa */
+        @media (max-height: 470px) and (orientation: landscape) {
+            .kyk-top-bar {
+                padding: 0.14rem 0.34rem;
+            }
+            .kyk-pill {
+                min-height: 26px;
+                font-size: 0.66rem;
+                padding: 0.1rem 0.34rem;
+            }
+            .kyk-minimap-wrap {
+                width: 108px;
+                height: 108px;
+                right: 8px;
+                bottom: 8px;
+            }
+            .kyk-touch-right {
+                right: 124px;
+                bottom: 10px;
+                flex-direction: row;
+                align-items: flex-end;
+            }
+            .kyk-tbtn--paddle {
+                min-width: 92px;
+                min-height: 50px;
+                font-size: 0.76rem;
+            }
+            .kyk-tbtn--reverse {
+                min-width: 54px;
+                min-height: 50px;
+                font-size: 0.7rem;
+            }
+            .kyk-card {
+                padding: 0.45rem 0.65rem;
+            }
+            .kyk-card p { font-size: 0.7rem; }
+            .kyk-kayak-grid {
+                grid-template-columns: repeat(4, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="game-shell" id="game-shell">
+    <!-- BARRA SUPERIOR COMPACTA 16-BIT -->
+    <header class="kyk-top-bar">
+        <div class="kyk-stats">
+            <span class="kyk-chip kyk-chip--caves" id="hud-caves">
+                🕳️ <span id="hud-caves-txt">0/4</span>
+                <span class="kyk-cave-dots" aria-hidden="true">
+                    <span class="kyk-dot" id="dot-cave-1"></span>
+                    <span class="kyk-dot" id="dot-cave-2"></span>
+                    <span class="kyk-dot" id="dot-cave-3"></span>
+                    <span class="kyk-dot" id="dot-cave-4"></span>
+                </span>
+            </span>
+            <span class="kyk-chip kyk-chip--dolphins" id="hud-dolphins">🐬 0/4</span>
+            <span class="kyk-chip kyk-chip--shells" id="hud-shells">🐚 0/8</span>
+            <span class="kyk-chip kyk-chip--time" id="hud-time">0:00</span>
+        </div>
+        <div class="kyk-tools">
+            <button type="button" class="kyk-pill" id="btn-align" title="Alinear con la ruta (R)">↻ Ruta</button>
+            <button type="button" class="kyk-pill" id="btn-mute" title="Sonido (M)">🔊</button>
+            <button type="button" class="kyk-pill" id="btn-pause" title="Pausa (P)">⏸</button>
+            <button type="button" class="kyk-pill" id="btn-restart" hidden title="Reiniciar sesión">↻ Reiniciar</button>
+            <button type="button" class="kyk-pill kyk-pill--exit" id="btn-exit-fs" hidden title="Salir pantalla completa">✕ Salir</button>
+        </div>
+    </header>
+
+    <div class="kyk-banner" id="kyk-banner" role="status" aria-live="polite"></div>
+
+    <!-- ESCENARIO 3D EN PRIMERA PERSONA -->
+    <main class="kyk-stage" id="kyk-stage">
+        <canvas class="kyk-canvas" id="kyk-canvas" width="480" height="270"></canvas>
+
+        <div class="kyk-goal-strip" id="kyk-goal-strip" hidden>Sigue el trazado hacia la Cueva 1</div>
+        <div class="kyk-toast" id="kyk-toast" hidden></div>
+        <button type="button" class="kyk-skip-btn" id="btn-skip-boarding" hidden>Saltar embarque ⏭</button>
+
+        <!-- BOTÓN CONTEXTUAL AVISTAR DELFINES (ESCRITORIO) -->
+        <button type="button" class="kyk-spot-prompt" id="btn-spot-desktop" hidden>🐬 ¡Delfines cerca! Pulsa ESPACIO o clic para avistar</button>
+
+        <!-- CONTROLES TÁCTILES IZQUIERDA (TIMÓN) -->
+        <div class="kyk-touch-left" id="touch-left">
+            <button type="button" class="kyk-tbtn kyk-tbtn--align" id="tbtn-align">↻ Ruta</button>
+            <div class="kyk-touch-steer-row">
+                <button type="button" class="kyk-tbtn kyk-tbtn--steer" id="tbtn-left" aria-label="Girar izquierda">◀</button>
+                <button type="button" class="kyk-tbtn kyk-tbtn--steer" id="tbtn-right" aria-label="Girar derecha">▶</button>
+            </div>
+        </div>
+
+        <!-- CONTROLES TÁCTILES DERECHA (SIN TAPAR EL MINIMAPA ABAJO DERECHA) -->
+        <div class="kyk-touch-right" id="touch-right">
+            <button type="button" class="kyk-tbtn kyk-tbtn--dolphin" id="tbtn-dolphin" hidden>🐬 AVISTAR</button>
+            <button type="button" class="kyk-tbtn kyk-tbtn--reverse" id="tbtn-reverse" aria-label="Remar atrás">▼ ATRÁS</button>
+            <button type="button" class="kyk-tbtn kyk-tbtn--paddle" id="tbtn-paddle" aria-label="Remar adelante">🛶 REMAR</button>
+        </div>
+
+        <!-- MINIMAPA PERMANENTE ABAJO A LA DERECHA -->
+        <aside class="kyk-minimap-wrap" id="minimap-wrap" hidden aria-label="Minimapa de Los Gigantes y las 4 cuevas">
+            <canvas class="kyk-minimap-canvas" id="minimap-canvas" width="164" height="164"></canvas>
+            <div class="kyk-minimap-label">
+                <span>LOS GIGANTES</span>
+                <span id="minimap-cave-badge">0/4 ✓</span>
+            </div>
+        </aside>
+
+        <!-- OVERLAY INICIAL SOBRE EL EMBARCADERO 3D -->
+        <section class="kyk-overlay" id="overlay-setup">
+            <div class="kyk-card">
+                <span class="kyk-kicker">TFN-05 · ACANTILADOS DE LOS GIGANTES · 3D 16-BIT</span>
+                <h2 id="setup-title">🛶 Travesía 3D en Kayak · 4 Cuevas y Delfines</h2>
+                <p id="setup-subtitle">Estás en el embarcadero frente a tu kayak. Sube a bordo, sigue el trazado luminoso sobre el agua y el minimapa para entrar y salir de las 4 cuevas marinas, y avista a los delfines en libertad.</p>
+
+                <div class="kyk-row-label">
+                    <span>Elige tu kayak</span>
+                    <span id="selected-kayak-label">Merengue Coral</span>
+                </div>
+                <div class="kyk-kayak-grid" id="kayak-grid">
+                    <button type="button" class="kyk-opt-btn selected" data-kayak="merengue-coral">
+                        <span class="kyk-swatch" style="background:linear-gradient(90deg,#f43f5e,#fb7185,#fff1f2);"></span>
+                        <span>Merengue Coral</span>
+                    </button>
+                    <button type="button" class="kyk-opt-btn" data-kayak="atlantico-azul">
+                        <span class="kyk-swatch" style="background:linear-gradient(90deg,#0284c7,#38bdf8,#e0f2fe);"></span>
+                        <span>Atlántico Azul</span>
+                    </button>
+                    <button type="button" class="kyk-opt-btn" data-kayak="sol-canario">
+                        <span class="kyk-swatch" style="background:linear-gradient(90deg,#eab308,#facc15,#fef9c3);"></span>
+                        <span>Sol Canario</span>
+                    </button>
+                    <button type="button" class="kyk-opt-btn" data-kayak="turquesa-wave">
+                        <span class="kyk-swatch" style="background:linear-gradient(90deg,#0d9488,#2dd4bf,#ccfbf1);"></span>
+                        <span>Turquesa Wave</span>
+                    </button>
+                </div>
+
+                <div class="kyk-row-label">
+                    <span>Modo de navegación</span>
+                    <span>Sin límite estricto</span>
+                </div>
+                <div class="kyk-mode-grid" id="mode-grid">
+                    <button type="button" class="kyk-opt-btn selected" data-mode="calm">
+                        <span>🌊 Paseo Tranquilo</span>
+                        <span class="kyk-mode-sub">Oleaje suave · Ideal para explorar</span>
+                    </button>
+                    <button type="button" class="kyk-opt-btn" data-mode="explorer">
+                        <span>🧭 Explorador Atlántico</span>
+                        <span class="kyk-mode-sub">Corrientes suaves · Bonus extra</span>
+                    </button>
+                </div>
+
+                <div class="kyk-cta-row">
+                    <button type="button" class="kyk-btn-primary" id="btn-board-kayak">🛶 ¡SUBIR AL KAYAK!</button>
+                </div>
+                <div class="kyk-controls-hint">Teclado: W/↑ Remar · A/D o ◀/▶ Girar · S/↓ Atrás · Espacio Avistar delfines · R Ruta</div>
+            </div>
+        </section>
+
+        <!-- OVERLAY PAUSA -->
+        <section class="kyk-overlay kyk-overlay--center" id="overlay-pause" hidden>
+            <div class="kyk-card" style="max-width:420px;">
+                <span class="kyk-kicker">PAUSA EN LA BAHÍA</span>
+                <h2>⏸ Travesía en pausa</h2>
+                <p>Descansa un momento junto a Los Gigantes. Tu recorrido y las cuevas ya marcadas se conservan.</p>
+                <div class="kyk-cta-row">
+                    <button type="button" class="kyk-btn-primary" id="btn-resume">▶ Continuar remando</button>
+                    <button type="button" class="kyk-btn-secondary" id="btn-pause-retry">↻ Volver al embarcadero</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- OVERLAY RESULTADO / VALIDACIÓN -->
+        <section class="kyk-overlay kyk-overlay--center" id="overlay-result" hidden>
+            <div class="kyk-card" style="max-width:500px;">
+                <span class="kyk-kicker" id="res-kicker">TRAVESÍA COMPLETADA</span>
+                <h2 id="res-title">🏆 ¡Sello Marino de Los Gigantes!</h2>
+                <p id="res-text">Validando tu travesía en el servidor...</p>
+                <div class="kyk-result-stats">
+                    <div class="kyk-res-box">
+                        <div class="kyk-res-val" id="res-caves">4/4</div>
+                        <div class="kyk-res-lbl">Cuevas ✓</div>
+                    </div>
+                    <div class="kyk-res-box">
+                        <div class="kyk-res-val" id="res-dolphins">0/4</div>
+                        <div class="kyk-res-lbl">Delfines 🐬</div>
+                    </div>
+                    <div class="kyk-res-box">
+                        <div class="kyk-res-val" id="res-time">0:00</div>
+                        <div class="kyk-res-lbl">Tiempo</div>
+                    </div>
+                </div>
+                <div class="kyk-cta-row">
+                    <button type="button" class="kyk-btn-primary" id="btn-res-retry">🛶 Volver a navegar</button>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    /* =========================================================================
+       1. CONFIG — PALETAS 16-BIT, KAYAKS, MODOS Y CONSTANTES FÍSICAS
+       ========================================================================= */
+    const CONFIG = {
+        FIXED_DT: 1 / 60,
+        NEAR_Z: 0.65,
+        WATER_Y: 0,
+        EYE_HEIGHT_KAYAK: 2.35,
+        EYE_HEIGHT_PIER: 6.1,
+        KAYAK_RADIUS: 3.6,
+        WORLD_Z_MIN: -35,
+        WORLD_Z_MAX: 1340,
+        WORLD_X_MAX: 215,
+        KAYAKS: {
+            'merengue-coral': {
+                name: 'Merengue Coral',
+                hull: '#f43f5e',
+                hullDark: '#be123c',
+                deck: '#fb7185',
+                stripe: '#fff1f2',
+                paddle: '#fda4af'
+            },
+            'atlantico-azul': {
+                name: 'Atlántico Azul',
+                hull: '#0284c7',
+                hullDark: '#075985',
+                deck: '#38bdf8',
+                stripe: '#e0f2fe',
+                paddle: '#7dd3fc'
+            },
+            'sol-canario': {
+                name: 'Sol Canario',
+                hull: '#eab308',
+                hullDark: '#a16207',
+                deck: '#facc15',
+                stripe: '#fefce8',
+                paddle: '#fde047'
+            },
+            'turquesa-wave': {
+                name: 'Turquesa Wave',
+                hull: '#0d9488',
+                hullDark: '#115e59',
+                deck: '#2dd4bf',
+                stripe: '#ccfbf1',
+                paddle: '#5eead4'
+            }
+        },
+        MODES: {
+            calm: {
+                name: 'Paseo Tranquilo',
+                waveAmp: 0.28,
+                currentStrength: 0.0,
+                paddleAccel: 38.0,
+                maxSpeed: 29.5,
+                turnRate: 1.85
+            },
+            explorer: {
+                name: 'Explorador Atlántico',
+                waveAmp: 0.48,
+                currentStrength: 4.8,
+                paddleAccel: 42.0,
+                maxSpeed: 32.0,
+                turnRate: 1.98
+            }
+        },
+        CAVE_THEMES: {
+            basalt: {
+                wallA: '#473d38',
+                wallB: '#352d29',
+                roof: '#27201e',
+                glow: '#fbbf24',
+                waterTint: '#0e4f66',
+                crystal: '#fde047'
+            },
+            turquoise: {
+                wallA: '#3b4a52',
+                wallB: '#2a3840',
+                roof: '#1b2830',
+                glow: '#22d3ee',
+                waterTint: '#0d7485',
+                crystal: '#67e8f9',
+                skylight: true
+            },
+            crystal: {
+                wallA: '#433852',
+                wallB: '#312740',
+                roof: '#21192d',
+                glow: '#c084fc',
+                waterTint: '#1b496e',
+                crystal: '#e879f9',
+                glowFish: true
+            },
+            guardian: {
+                wallA: '#3e444e',
+                wallB: '#2d333d',
+                roof: '#1c232d',
+                glow: '#38bdf8',
+                waterTint: '#0c5978',
+                crystal: '#7dd3fc',
+                mural: true
+            }
+        }
+    };
+
+    function clamp(v, lo, hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+    function lerp(a, b, t) {
+        return a + (b - a) * t;
+    }
+    function smoothstep(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+    }
+    function wrapAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+    }
+    function formatTime(ms) {
+        const sec = Math.max(0, Math.floor(ms / 1000));
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+    function seededRand(seed) {
+        let s = (seed >>> 0) || 123456;
+        return function () {
+            s = (s * 1664525 + 1013904223) >>> 0;
+            return s / 4294967296;
+        };
+    }
+
+    /* =========================================================================
+       2. WORLD GEOMETRY — MUELLE, ACANTILADOS, 4 CUEVAS 3D, RUTA SPLINE Y META
+       ========================================================================= */
+    const WorldGeometry = (() => {
+        let caves = [];
+        let cliffPolys = [];
+        let pierPolys = [];
+        let routeLegs = []; // 5 tramos: 0->cueva1, 1->cueva2, 2->cueva3, 3->cueva4, 4->meta
+        let fullRoutePoints = [];
+        let finishBuoy = { x: 76, z: 1235, radius: 22 };
+        let pierAnchor = { x: 16, z: 10 };
+        let mooredKayakPos = { x: 22, z: 22, yaw: 0.24 };
+        let routeSeed = 482910;
+
+        // Perfil suave de la línea de acantilados al Oeste (x <= cliffEdgeX(z))
+        function cliffEdgeX(z) {
+            return (
+                4
+                + Math.sin(z * 0.0085) * 9.5
+                + Math.cos(z * 0.019 + 0.6) * 4.5
+                - (z < 55 ? (55 - z) * 0.16 : 0)
+            );
+        }
+
+        function cliffHeightAt(z, colIdx) {
+            const base = 78 + Math.sin(z * 0.006 + 0.5) * 24 + Math.cos(z * 0.023) * 14;
+            const ridge = ((colIdx * 37) % 19) - 9;
+            return clamp(base + ridge, 54, 132);
+        }
+
+        function buildCatmullRom(ctrlPts, samplesPerSeg) {
+            const out = [];
+            if (ctrlPts.length < 2) return ctrlPts.slice();
+            for (let i = 0; i < ctrlPts.length - 1; i++) {
+                const p0 = ctrlPts[Math.max(0, i - 1)];
+                const p1 = ctrlPts[i];
+                const p2 = ctrlPts[i + 1];
+                const p3 = ctrlPts[Math.min(ctrlPts.length - 1, i + 2)];
+                for (let s = 0; s < samplesPerSeg; s++) {
+                    const t = s / samplesPerSeg;
+                    const t2 = t * t;
+                    const t3 = t2 * t;
+                    const x = 0.5 * (
+                        (2 * p1.x)
+                        + (-p0.x + p2.x) * t
+                        + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2
+                        + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3
+                    );
+                    const z = 0.5 * (
+                        (2 * p1.z)
+                        + (-p0.z + p2.z) * t
+                        + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2
+                        + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3
+                    );
+                    out.push({ x, z, inCave: !!(p1.inCave || p2.inCave), caveIdx: p1.caveIdx ?? p2.caveIdx ?? -1 });
+                }
+            }
+            const last = ctrlPts[ctrlPts.length - 1];
+            out.push({ x: last.x, z: last.z, inCave: !!last.inCave, caveIdx: last.caveIdx ?? -1 });
+            return out;
+        }
+
+        function buildPierGeometry() {
+            const polys = [];
+            const deckY = 2.1;
+            const x0 = 1;
+            const x1 = 23;
+            // Tablones de madera del embarcadero (z = -8..12)
+            for (let z = -8; z < 12; z += 2.0) {
+                const shade = (Math.floor(z / 2) % 2 === 0) ? '#9a6337' : '#85522c';
+                polys.push({
+                    pts: [
+                        { x: x0, y: deckY, z: z },
+                        { x: x1, y: deckY, z: z },
+                        { x: x1, y: deckY, z: z + 1.85 },
+                        { x: x0, y: deckY, z: z + 1.85 }
+                    ],
+                    color: shade,
+                    stroke: '#4e2d16',
+                    tag: 'pier'
+                });
+            }
+            // Escalón de bajada al agua en el borde (z = 12..14.5)
+            polys.push({
+                pts: [
+                    { x: 10, y: 1.15, z: 12 },
+                    { x: 22, y: 1.15, z: 12 },
+                    { x: 22, y: 1.15, z: 14.4 },
+                    { x: 10, y: 1.15, z: 14.4 }
+                ],
+                color: '#7c4c27',
+                stroke: '#3f2310',
+                tag: 'pier'
+            });
+            // Pilotes de madera y bolardos
+            const posts = [
+                { x: 4, z: 11.5 }, { x: 12, z: 11.5 }, { x: 21.5, z: 11.5 },
+                { x: 21.5, z: 3 }, { x: 21.5, z: -5 }
+            ];
+            for (const p of posts) {
+                const r = 0.65;
+                const topY = deckY + 1.65;
+                const botY = -0.2;
+                polys.push({
+                    pts: [
+                        { x: p.x - r, y: botY, z: p.z + r },
+                        { x: p.x + r, y: botY, z: p.z + r },
+                        { x: p.x + r, y: topY, z: p.z + r },
+                        { x: p.x - r, y: topY, z: p.z + r }
+                    ],
+                    color: '#5c371c',
+                    stroke: '#361e0d',
+                    tag: 'pier'
+                });
+                polys.push({
+                    pts: [
+                        { x: p.x + r, y: botY, z: p.z - r },
+                        { x: p.x + r, y: botY, z: p.z + r },
+                        { x: p.x + r, y: topY, z: p.z + r },
+                        { x: p.x + r, y: topY, z: p.z - r }
+                    ],
+                    color: '#4a2b14',
+                    stroke: '#2b1709',
+                    tag: 'pier'
+                });
+                polys.push({
+                    pts: [
+                        { x: p.x - r, y: topY, z: p.z - r },
+                        { x: p.x + r, y: topY, z: p.z - r },
+                        { x: p.x + r, y: topY, z: p.z + r },
+                        { x: p.x - r, y: topY, z: p.z + r }
+                    ],
+                    color: '#c08452',
+                    stroke: '#4a2b14',
+                    tag: 'pier'
+                });
+            }
+            // Caleta volcánica / rocas al sur del muelle
+            polys.push({
+                pts: [
+                    { x: -24, y: 0, z: -20 },
+                    { x: 18, y: 0, z: -20 },
+                    { x: 8, y: 12, z: -10 },
+                    { x: -24, y: 26, z: -10 }
+                ],
+                color: '#4b3b34',
+                stroke: '#2c221e',
+                tag: 'cliff'
+            });
+            return polys;
+        }
+
+        function buildCaveGeometry(cave) {
+            const theme = CONFIG.CAVE_THEMES[cave.theme] || CONFIG.CAVE_THEMES.basalt;
+            const polys = [];
+            const mx = cave.mouthX;
+            const cz = cave.z;
+
+            // Perfil longitudinal del túnel y cámara interior amplia:
+            // u = distancia hacia el oeste (interior del acantilado)
+            const rings = [
+                { u: -4,  hw: 22.0, h: 28.0 }, // Pórtico exterior saliente
+                { u: 6,   hw: 20.5, h: 25.5 }, // Boca de entrada
+                { u: 20,  hw: 18.5, h: 23.0 }, // Galería de acceso
+                { u: 36,  hw: 24.0, h: 25.0 }, // Ensanchamiento
+                { u: 54,  hw: 32.0, h: 28.0 }, // Gran cámara central de giro
+                { u: 72,  hw: 28.0, h: 24.5 }, // Fondo abovedado
+                { u: 85,  hw: 14.0, h: 17.0 }  // Ábside trasero
+            ];
+
+            const archSteps = 8; // 8 segmentos de arco: de pared sur (0) por techo hasta pared norte (8)
+            function ringPoint(r, k) {
+                const ang = (k / archSteps) * Math.PI; // 0 -> +hw (norte), PI -> -hw (sur)
+                const localZ = Math.cos(ang) * r.hw;
+                const localY = Math.sin(ang) * r.h;
+                return { x: mx - r.u, y: localY, z: cz + localZ };
+            }
+
+            // Paredes y bóveda interior (segmentos ordenables por profundidad)
+            for (let i = 0; i < rings.length - 1; i++) {
+                const r0 = rings[i];
+                const r1 = rings[i + 1];
+                for (let k = 0; k < archSteps; k++) {
+                    // Abertura cenital (skylight) en la Cueva 2 en lo alto de la cámara central
+                    if (theme.skylight && (i === 3 || i === 4) && (k === 3 || k === 4)) {
+                        continue;
+                    }
+                    const p00 = ringPoint(r0, k);
+                    const p01 = ringPoint(r0, k + 1);
+                    const p11 = ringPoint(r1, k + 1);
+                    const p10 = ringPoint(r1, k);
+                    const isRoof = (k >= 2 && k <= 5);
+                    let col = isRoof ? theme.roof : ((i + k) % 2 === 0 ? theme.wallA : theme.wallB);
+                    if (i === 0) col = '#57463e';
+                    polys.push({
+                        pts: [p00, p01, p11, p10],
+                        color: col,
+                        stroke: '#161b24',
+                        tag: 'cave',
+                        caveId: cave.id
+                    });
+                }
+            }
+
+            // Pared del fondo (ábside)
+            const lastR = rings[rings.length - 1];
+            const backCenter = { x: mx - (lastR.u + 4), y: lastR.h * 0.48, z: cz };
+            for (let k = 0; k < archSteps; k++) {
+                const p0 = ringPoint(lastR, k);
+                const p1 = ringPoint(lastR, k + 1);
+                polys.push({
+                    pts: [p0, p1, backCenter],
+                    color: (k % 2 === 0) ? theme.wallB : theme.roof,
+                    stroke: '#121720',
+                    tag: 'cave',
+                    caveId: cave.id
+                });
+            }
+
+            // Arco exterior de piedra (marco que une boca de cueva con el acantilado)
+            const outerR = rings[0];
+            const cliffTopY = Math.max(58, cliffHeightAt(cz, cave.order * 5));
+            const halfSpan = outerR.hw + 8;
+            for (let k = 0; k < archSteps; k++) {
+                const p0 = ringPoint(outerR, k);
+                const p1 = ringPoint(outerR, k + 1);
+                const topZ0 = lerp(cz + halfSpan, cz - halfSpan, k / archSteps);
+                const topZ1 = lerp(cz + halfSpan, cz - halfSpan, (k + 1) / archSteps);
+                polys.push({
+                    pts: [
+                        p0,
+                        p1,
+                        { x: mx + 2, y: cliffTopY, z: topZ1 },
+                        { x: mx + 2, y: cliffTopY, z: topZ0 }
+                    ],
+                    color: (k % 2 === 0) ? '#635045' : '#53433a',
+                    stroke: '#2b221e',
+                    tag: 'cliff'
+                });
+            }
+
+            // Estalactitas low-poly colgando del techo
+            const stalPos = [
+                { u: 16, dz: -6, len: 5.5 },
+                { u: 24, dz: 7, len: 6.2 },
+                { u: 44, dz: -11, len: 7.0 },
+                { u: 58, dz: 10, len: 6.5 },
+                { u: 68, dz: -5, len: 5.8 }
+            ];
+            for (const st of stalPos) {
+                if (theme.skylight && st.u >= 40 && st.u <= 60 && Math.abs(st.dz) < 12) continue;
+                const sx = mx - st.u;
+                const sz = cz + st.dz;
+                const topY = 23.5;
+                const tipY = topY - st.len;
+                polys.push({
+                    pts: [
+                        { x: sx - 1.4, y: topY, z: sz },
+                        { x: sx + 1.4, y: topY, z: sz },
+                        { x: sx, y: tipY, z: sz }
+                    ],
+                    color: theme.wallA,
+                    stroke: '#161b24',
+                    tag: 'cave',
+                    caveId: cave.id
+                });
+                polys.push({
+                    pts: [
+                        { x: sx, y: topY, z: sz - 1.4 },
+                        { x: sx, y: topY, z: sz + 1.4 },
+                        { x: sx, y: tipY, z: sz }
+                    ],
+                    color: theme.wallB,
+                    stroke: '#161b24',
+                    tag: 'cave',
+                    caveId: cave.id
+                });
+            }
+
+            // Detalles temáticos únicos por cueva
+            if (cave.theme === 'basalt') {
+                // Columnas hexagonales de basalto junto a la boca
+                const cols = [{ u: 10, dz: 17 }, { u: 10, dz: -17 }, { u: 30, dz: 16 }, { u: 30, dz: -16 }];
+                for (const c of cols) {
+                    const cx = mx - c.u;
+                    const czz = cz + c.dz;
+                    polys.push({
+                        pts: [
+                            { x: cx - 1.8, y: 0, z: czz - 1.2 },
+                            { x: cx + 1.8, y: 0, z: czz + 1.2 },
+                            { x: cx + 1.8, y: 18, z: czz + 1.2 },
+                            { x: cx - 1.8, y: 18, z: czz - 1.2 }
+                        ],
+                        color: '#5b4b42',
+                        stroke: '#29201c',
+                        tag: 'cave',
+                        caveId: cave.id
+                    });
+                }
+            } else if (cave.theme === 'crystal') {
+                // Racimos de cristales marinos violeta/aguamarina en las paredes
+                const crPos = [
+                    { u: 44, dz: 24, col: '#c084fc' },
+                    { u: 56, dz: -25, col: '#2dd4bf' },
+                    { u: 70, dz: 18, col: '#e879f9' },
+                    { u: 74, dz: -14, col: '#38bdf8' }
+                ];
+                for (const cr of crPos) {
+                    const cx = mx - cr.u;
+                    const czz = cz + cr.dz;
+                    polys.push({
+                        pts: [
+                            { x: cx - 2.2, y: 1.0, z: czz },
+                            { x: cx + 2.2, y: 1.0, z: czz },
+                            { x: cx, y: 10.5, z: czz }
+                        ],
+                        color: cr.col,
+                        stroke: '#ffffff',
+                        tag: 'crystal',
+                        caveId: cave.id
+                    });
+                }
+            } else if (cave.theme === 'guardian') {
+                // Mural natural luminoso de un delfín en la pared del fondo
+                const bx = mx - 82;
+                polys.push({
+                    pts: [
+                        { x: bx, y: 6.5, z: cz - 10 },
+                        { x: bx, y: 12.5, z: cz - 3 },
+                        { x: bx, y: 14.0, z: cz + 5 },
+                        { x: bx, y: 9.0, z: cz + 11 },
+                        { x: bx, y: 7.5, z: cz + 3 }
+                    ],
+                    color: '#38bdf8',
+                    stroke: '#e0f2fe',
+                    tag: 'crystal',
+                    caveId: cave.id
+                });
+                // Aleta dorsal luminosa del mural
+                polys.push({
+                    pts: [
+                        { x: bx + 0.3, y: 12.8, z: cz - 1 },
+                        { x: bx + 0.3, y: 16.5, z: cz + 1.5 },
+                        { x: bx + 0.3, y: 13.4, z: cz + 3.5 }
+                    ],
+                    color: '#7dd3fc',
+                    stroke: '#ffffff',
+                    tag: 'crystal',
+                    caveId: cave.id
+                });
+            }
+
+            return polys;
+        }
+
+        function build(seed, challengeCaves) {
+            routeSeed = Number(seed || 482910);
+            const rand = seededRand(routeSeed);
+            const caveMeta = Array.isArray(challengeCaves) && challengeCaves.length === 4
+                ? challengeCaves
+                : [
+                    { id: 'cave-1', order: 1, name: 'Cueva del Eco Basáltico', theme: 'basalt' },
+                    { id: 'cave-2', order: 2, name: 'Gruta de la Luz Turquesa', theme: 'turquoise' },
+                    { id: 'cave-3', order: 3, name: 'Cueva de los Cristales Marinos', theme: 'crystal' },
+                    { id: 'cave-4', order: 4, name: 'Cueva del Delfín Guardián', theme: 'guardian' }
+                ];
+
+            const caveZs = [225, 485, 755, 1025];
+            caves = caveMeta.map((m, idx) => {
+                const cz = caveZs[idx];
+                const mx = cliffEdgeX(cz);
+                return {
+                    id: String(m.id || ('cave-' + (idx + 1))),
+                    order: idx + 1,
+                    name: String(m.name || ('Cueva ' + (idx + 1))),
+                    theme: String(m.theme || ['basalt', 'turquoise', 'crystal', 'guardian'][idx]),
+                    z: cz,
+                    mouthX: mx,
+                    mouthHalfWidth: 20.5,
+                    corridorHalfWidth: 17.5,
+                    chamberCenterU: 55,
+                    chamberRadius: 31,
+                    deepX: mx - 54,
+                    deepZ: cz,
+                    deepTriggerRadius: 19,
+                    // Estado dinámico de partida
+                    state: 'pending', // 'pending' | 'entered' | 'deep_reached' | 'visited'
+                    enteredAtMs: null,
+                    deepReachedAtMs: null,
+                    exitedAtMs: null,
+                    flashTimer: 0
+                };
+            });
+
+            cliffPolys = [];
+            // Acantilados de Los Gigantes a lo largo de toda la costa Oeste (saltando las bocas de las 4 cuevas)
+            const stepZ = 22;
+            let colIdx = 0;
+            for (let z = -60; z < 1340; z += stepZ) {
+                colIdx++;
+                const z0 = z;
+                const z1 = z + stepZ;
+                const zMid = (z0 + z1) * 0.5;
+
+                // Saltar si este tramo coincide con la boca de una cueva (ya tiene arco de piedra)
+                let hitsCave = false;
+                for (const c of caves) {
+                    if (Math.abs(zMid - c.z) < (c.mouthHalfWidth + 6)) {
+                        hitsCave = true;
+                        break;
+                    }
+                }
+                if (hitsCave) continue;
+
+                const x0 = cliffEdgeX(z0);
+                const x1 = cliffEdgeX(z1);
+                const h0 = cliffHeightAt(z0, colIdx);
+                const h1 = cliffHeightAt(z1, colIdx + 1);
+                const midY0 = h0 * 0.44;
+                const midY1 = h1 * 0.44;
+                const shadePick = (colIdx + Math.floor(rand() * 2)) % 3;
+                const lowerCol = shadePick === 0 ? '#4e3f37' : (shadePick === 1 ? '#413530' : '#58483e');
+                const upperCol = shadePick === 0 ? '#6e5849' : (shadePick === 1 ? '#5e4b3f' : '#7b6352');
+
+                // Franja inferior basáltica (con ligera inclinación hacia el mar)
+                cliffPolys.push({
+                    pts: [
+                        { x: x0 + 2.5, y: -0.5, z: z0 },
+                        { x: x1 + 2.5, y: -0.5, z: z1 },
+                        { x: x1 - 4.5, y: midY1, z: z1 },
+                        { x: x0 - 4.5, y: midY0, z: z0 }
+                    ],
+                    color: lowerCol,
+                    stroke: '#241c19',
+                    tag: 'cliff'
+                });
+                // Franja superior soleada de Los Gigantes
+                cliffPolys.push({
+                    pts: [
+                        { x: x0 - 4.5, y: midY0, z: z0 },
+                        { x: x1 - 4.5, y: midY1, z: z1 },
+                        { x: x1 - 14.0, y: h1, z: z1 },
+                        { x: x0 - 14.0, y: h0, z: z0 }
+                    ],
+                    color: upperCol,
+                    stroke: '#362a24',
+                    tag: 'cliff'
+                });
+            }
+
+            // Añadir geometría 3D de las 4 cuevas navegables
+            for (const c of caves) {
+                const cPolys = buildCaveGeometry(c);
+                for (const p of cPolys) cliffPolys.push(p);
+            }
+
+            // Promontorio norte cerrando el horizonte
+            cliffPolys.push({
+                pts: [
+                    { x: -120, y: -1, z: 1350 },
+                    { x: 165, y: -1, z: 1350 },
+                    { x: 90, y: 78, z: 1390 },
+                    { x: -120, y: 112, z: 1390 }
+                ],
+                color: '#4c4654',
+                stroke: '#2c2934',
+                tag: 'cliff'
+            });
+
+            pierPolys = buildPierGeometry();
+
+            // Construir los 5 tramos del trazado luminoso sobre el agua (incluye lazo completo dentro de cada cueva!)
+            routeLegs = [];
+            const c0 = caves[0], c1 = caves[1], c2 = caves[2], c3 = caves[3];
+
+            function makeCaveLoopControls(startPt, cave, exitPt, caveIdx) {
+                const mx = cave.mouthX;
+                const cz = cave.z;
+                return [
+                    startPt,
+                    { x: mx + 36, z: cz - 40, inCave: false, caveIdx: -1 },
+                    { x: mx + 12, z: cz - 10, inCave: false, caveIdx },
+                    { x: mx - 18, z: cz - 8, inCave: true, caveIdx },
+                    { x: mx - 50, z: cz - 14, inCave: true, caveIdx },
+                    { x: mx - 66, z: cz, inCave: true, caveIdx },
+                    { x: mx - 50, z: cz + 14, inCave: true, caveIdx },
+                    { x: mx - 18, z: cz + 8, inCave: true, caveIdx },
+                    { x: mx + 14, z: cz + 12, inCave: false, caveIdx },
+                    exitPt
+                ];
+            }
+
+            const leg0Ctrl = [
+                { x: 24, z: 24, inCave: false, caveIdx: -1 },
+                { x: 54, z: 75, inCave: false, caveIdx: -1 },
+                { x: 64, z: 145, inCave: false, caveIdx: -1 },
+                ...makeCaveLoopControls(
+                    { x: 54, z: 185, inCave: false, caveIdx: -1 },
+                    c0,
+                    { x: 58, z: 270, inCave: false, caveIdx: -1 },
+                    0
+                ).slice(1)
+            ];
+            const leg1Ctrl = [
+                { x: 58, z: 270, inCave: false, caveIdx: -1 },
+                { x: 76, z: 345, inCave: false, caveIdx: -1 },
+                { x: 66, z: 420, inCave: false, caveIdx: -1 },
+                ...makeCaveLoopControls(
+                    { x: 52, z: 445, inCave: false, caveIdx: -1 },
+                    c1,
+                    { x: 60, z: 530, inCave: false, caveIdx: -1 },
+                    1
+                ).slice(1)
+            ];
+            const leg2Ctrl = [
+                { x: 60, z: 530, inCave: false, caveIdx: -1 },
+                { x: 84, z: 615, inCave: false, caveIdx: -1 },
+                { x: 68, z: 690, inCave: false, caveIdx: -1 },
+                ...makeCaveLoopControls(
+                    { x: 52, z: 715, inCave: false, caveIdx: -1 },
+                    c2,
+                    { x: 60, z: 800, inCave: false, caveIdx: -1 },
+                    2
+                ).slice(1)
+            ];
+            const leg3Ctrl = [
+                { x: 60, z: 800, inCave: false, caveIdx: -1 },
+                { x: 80, z: 885, inCave: false, caveIdx: -1 },
+                { x: 66, z: 960, inCave: false, caveIdx: -1 },
+                ...makeCaveLoopControls(
+                    { x: 52, z: 985, inCave: false, caveIdx: -1 },
+                    c3,
+                    { x: 60, z: 1072, inCave: false, caveIdx: -1 },
+                    3
+                ).slice(1)
+            ];
+            const leg4Ctrl = [
+                { x: 60, z: 1072, inCave: false, caveIdx: -1 },
+                { x: 74, z: 1125, inCave: false, caveIdx: -1 },
+                { x: 80, z: 1185, inCave: false, caveIdx: -1 },
+                { x: finishBuoy.x, z: finishBuoy.z, inCave: false, caveIdx: -1 }
+            ];
+
+            routeLegs = [
+                { id: 'leg-1', caveIdx: 0, pts: buildCatmullRom(leg0Ctrl, 7) },
+                { id: 'leg-2', caveIdx: 1, pts: buildCatmullRom(leg1Ctrl, 7) },
+                { id: 'leg-3', caveIdx: 2, pts: buildCatmullRom(leg2Ctrl, 7) },
+                { id: 'leg-4', caveIdx: 3, pts: buildCatmullRom(leg3Ctrl, 7) },
+                { id: 'leg-finish', caveIdx: -1, pts: buildCatmullRom(leg4Ctrl, 8) }
+            ];
+
+            fullRoutePoints = [];
+            for (const leg of routeLegs) {
+                for (const pt of leg.pts) fullRoutePoints.push(pt);
+            }
+        }
+
+        // Comprueba en qué cueva (si alguna) está la coordenada (x, z)
+        function getCaveAt(x, z) {
+            for (const c of caves) {
+                const u = c.mouthX - x;
+                const dz = Math.abs(z - c.z);
+                if (u > -4 && u < 94 && dz < 36) {
+                    return { cave: c, u, v: z - c.z };
+                }
+            }
+            return null;
+        }
+
+        // Resuelve colisiones suaves deslizantes contra la costa, el muelle y las paredes de las 4 cuevas
+        // Nunca atrapa al jugador: devuelve nueva posición (x, z) y normal de colisión si hubo roce.
+        function resolveCollision(x, z, radius) {
+            let nx = x;
+            let nz = z;
+            let hit = false;
+            let normX = 0;
+            let normZ = 0;
+
+            // 1. Límites exteriores del océano
+            if (nx > CONFIG.WORLD_X_MAX - radius) {
+                nx = CONFIG.WORLD_X_MAX - radius;
+                hit = true; normX = -1; normZ = 0;
+            }
+            if (nz < CONFIG.WORLD_Z_MIN + radius) {
+                nz = CONFIG.WORLD_Z_MIN + radius;
+                hit = true; normX = 0; normZ = 1;
+            }
+            if (nz > CONFIG.WORLD_Z_MAX - radius) {
+                nz = CONFIG.WORLD_Z_MAX - radius;
+                hit = true; normX = 0; normZ = -1;
+            }
+
+            // 2. Evitar volver a atravesar el muelle de madera por debajo
+            if (nx < 23.5 + radius && nz > -9 - radius && nz < 14.5 + radius) {
+                const pushZ = (14.5 + radius) - nz;
+                const pushX = (23.5 + radius) - nx;
+                if (pushZ < pushX) {
+                    nz = 14.5 + radius;
+                    hit = true; normX = 0; normZ = 1;
+                } else {
+                    nx = 23.5 + radius;
+                    hit = true; normX = 1; normZ = 0;
+                }
+            }
+
+            // 3. Costa Oeste y 4 Cuevas Marinas navegables
+            const edgeX = cliffEdgeX(nz);
+            const minSeaX = edgeX + 4.5 + radius;
+
+            // Verificar si el kayak está en la franja Z de alguna cueva
+            let activeCave = null;
+            for (const c of caves) {
+                if (Math.abs(nz - c.z) <= c.chamberRadius + 4) {
+                    activeCave = c;
+                    break;
+                }
+            }
+
+            if (activeCave) {
+                const c = activeCave;
+                const u = c.mouthX - nx; // profundidad hacia el interior (>0 dentro)
+                const v = nz - c.z;      // desplazamiento lateral respecto al eje de la cueva
+
+                if (u <= 2) {
+                    // En mar abierto frente a la boca: si está fuera de la boca, choca con el acantilado
+                    const mouthClear = c.mouthHalfWidth - radius - 1.5;
+                    if (Math.abs(v) > mouthClear && nx < minSeaX) {
+                        nx = minSeaX;
+                        hit = true; normX = 1; normZ = 0;
+                    }
+                } else if (u < 34) {
+                    // Corredor de entrada: paredes suaves a ±hw
+                    const hw = lerp(c.mouthHalfWidth - 1.2, c.corridorHalfWidth, u / 34) - radius;
+                    if (v > hw) {
+                        nz = c.z + hw;
+                        hit = true; normX = 0; normZ = -1;
+                    } else if (v < -hw) {
+                        nz = c.z - hw;
+                        hit = true; normX = 0; normZ = 1;
+                    }
+                } else {
+                    // Gran cámara circular interior: centro en u = chamberCenterU, radio = chamberRadius - radius
+                    const du = u - c.chamberCenterU;
+                    const maxR = c.chamberRadius - radius - 1.5;
+                    const dist = Math.hypot(du, v);
+                    if (dist > maxR) {
+                        // Permitir el paso fluido hacia el corredor si estamos en la zona de conexión (du < 0 y |v| < corridorHalfWidth)
+                        const corridorHW = c.corridorHalfWidth - radius;
+                        if (!(du < -10 && Math.abs(v) <= corridorHW)) {
+                            const scale = maxR / Math.max(0.001, dist);
+                            const newU = c.chamberCenterU + du * scale;
+                            const newV = v * scale;
+                            nx = c.mouthX - newU;
+                            nz = c.z + newV;
+                            // Normal hacia adentro de la cámara
+                            normX = (du / dist); // empujar hacia +x si du > 0 (fondo)
+                            normZ = -(v / dist);
+                            hit = true;
+                        }
+                    }
+                }
+            } else if (nx < minSeaX) {
+                nx = minSeaX;
+                hit = true; normX = 1; normZ = 0;
+            }
+
+            return { x: nx, z: nz, hit, normX, normZ };
+        }
+
+        function resetCaves() {
+            for (const c of caves) {
+                c.state = 'pending';
+                c.enteredAtMs = null;
+                c.deepReachedAtMs = null;
+                c.exitedAtMs = null;
+                c.flashTimer = 0;
+            }
+        }
+
+        return {
+            build,
+            resetCaves,
+            cliffEdgeX,
+            getCaveAt,
+            resolveCollision,
+            getCaves: () => caves,
+            getCliffPolys: () => cliffPolys,
+            getPierPolys: () => pierPolys,
+            getRouteLegs: () => routeLegs,
+            getFullRoutePoints: () => fullRoutePoints,
+            getFinishBuoy: () => finishBuoy,
+            getPierAnchor: () => pierAnchor,
+            getMooredKayakPos: () => mooredKayakPos
+        };
+    })();
+
+    /* =========================================================================
+       3. OCEAN AUDIO SYNTH — WEB AUDIO API 100% PROCEDURAL (SIN ARCHIVOS)
+       ========================================================================= */
+    const OceanAudioSynth = (() => {
+        let ctx = null;
+        let noiseBuf = null;
+        let muted = false;
+        let surfGain = null;
+        let surfFilter = null;
+        let caveHumGain = null;
+        let caveHumOsc = null;
+        let bgmTimer = 0;
+        let bgmStep = 0;
+
+        // Melodía tranquila 16-bit atlántica/tropical en Do Mayor pentatónica
+        const BGM_NOTES = [
+            523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25,
+            440.00, 0, 523.25, 659.25, 587.33, 0, 493.88, 392.00
+        ];
+
+        function init() {
+            if (ctx) {
+                if (ctx.state === 'suspended') {
+                    try { ctx.resume(); } catch (e) {}
+                }
+                return;
+            }
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            try {
+                ctx = new AudioCtx();
+                // Buffer de ruido blanco para olas y chapoteos
+                const len = ctx.sampleRate * 2;
+                noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+                const data = noiseBuf.getChannelData(0);
+                for (let i = 0; i < len; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                // Ambiente continuo de oleaje suave
+                const surfSrc = ctx.createBufferSource();
+                surfSrc.buffer = noiseBuf;
+                surfSrc.loop = true;
+                surfFilter = ctx.createBiquadFilter();
+                surfFilter.type = 'lowpass';
+                surfFilter.frequency.value = 340;
+                surfGain = ctx.createGain();
+                surfGain.gain.value = 0.0;
+                surfSrc.connect(surfFilter);
+                surfFilter.connect(surfGain);
+                surfGain.connect(ctx.destination);
+                surfSrc.start();
+
+                // Resonancia cavernosa sutil al entrar en cuevas
+                caveHumOsc = ctx.createOscillator();
+                caveHumOsc.type = 'sine';
+                caveHumOsc.frequency.value = 110;
+                caveHumGain = ctx.createGain();
+                caveHumGain.gain.value = 0.0;
+                caveHumOsc.connect(caveHumGain);
+                caveHumGain.connect(ctx.destination);
+                caveHumOsc.start();
+            } catch (e) {
+                ctx = null;
+            }
+        }
+
+        function setMuted(val) {
+            muted = !!val;
+            if (surfGain && ctx) {
+                surfGain.gain.setTargetAtTime(muted ? 0 : 0.03, ctx.currentTime, 0.08);
+            }
+            if (caveHumGain && ctx && muted) {
+                caveHumGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+            }
+        }
+
+        function updateAmbient(inCaveFactor, active, dt) {
+            if (!ctx || muted || !active) {
+                if (surfGain && ctx) surfGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+                if (caveHumGain && ctx) caveHumGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+                return;
+            }
+            const now = ctx.currentTime;
+            if (surfGain && surfFilter) {
+                const targetFreq = lerp(380, 170, inCaveFactor);
+                const targetGain = lerp(0.032, 0.018, inCaveFactor);
+                surfFilter.frequency.setTargetAtTime(targetFreq, now, 0.15);
+                surfGain.gain.setTargetAtTime(targetGain, now, 0.15);
+            }
+            if (caveHumGain) {
+                caveHumGain.gain.setTargetAtTime(inCaveFactor * 0.025, now, 0.18);
+            }
+
+            // Bucle musical 16-bit suave
+            bgmTimer += dt;
+            if (bgmTimer >= 0.34) {
+                bgmTimer = 0;
+                const freq = BGM_NOTES[bgmStep % BGM_NOTES.length];
+                bgmStep++;
+                if (freq > 0) {
+                    playTone(freq * (inCaveFactor > 0.4 ? 0.5 : 1), 0.18, 'triangle', 0.022, inCaveFactor > 0.4);
+                }
+            }
+        }
+
+        function playTone(freq, dur, type, vol, withEcho) {
+            if (!ctx || muted) return;
+            try {
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = type || 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.exponentialRampToValueAtTime(vol || 0.06, now + 0.015);
+                g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+                osc.connect(g);
+                g.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+
+                if (withEcho) {
+                    const osc2 = ctx.createOscillator();
+                    const g2 = ctx.createGain();
+                    osc2.type = 'sine';
+                    osc2.frequency.setValueAtTime(freq, now + 0.14);
+                    g2.gain.setValueAtTime(0.0008, now + 0.14);
+                    g2.gain.exponentialRampToValueAtTime((vol || 0.06) * 0.45, now + 0.16);
+                    g2.gain.exponentialRampToValueAtTime(0.0008, now + 0.14 + dur * 1.2);
+                    osc2.connect(g2);
+                    g2.connect(ctx.destination);
+                    osc2.start(now + 0.14);
+                    osc2.stop(now + 0.14 + dur * 1.25);
+                }
+            } catch (e) {}
+        }
+
+        function playNoise(freq, q, dur, vol) {
+            if (!ctx || muted || !noiseBuf) return;
+            try {
+                const now = ctx.currentTime;
+                const src = ctx.createBufferSource();
+                src.buffer = noiseBuf;
+                const flt = ctx.createBiquadFilter();
+                flt.type = 'bandpass';
+                flt.frequency.setValueAtTime(freq, now);
+                flt.Q.value = q || 1.2;
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.exponentialRampToValueAtTime(vol || 0.07, now + 0.02);
+                g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+                src.connect(flt);
+                flt.connect(g);
+                g.connect(ctx.destination);
+                src.start(now);
+                src.stop(now + dur + 0.02);
+            } catch (e) {}
+        }
+
+        function playSfx(name, extra) {
+            if (!ctx || muted) return;
+            if (name === 'step') {
+                playTone(130, 0.07, 'square', 0.035, false);
+                playNoise(260, 1.5, 0.06, 0.03);
+            } else if (name === 'boardSplash') {
+                playNoise(520, 0.9, 0.34, 0.09);
+                playTone(220, 0.18, 'sine', 0.04, false);
+            } else if (name === 'paddle') {
+                const side = extra || 1;
+                const inCave = !!arguments[2];
+                playNoise(side > 0 ? 640 : 540, 1.1, 0.22, 0.065);
+                if (inCave) {
+                    setTimeout(() => playNoise(420, 1.8, 0.22, 0.032), 140);
+                }
+            } else if (name === 'bump') {
+                playTone(95, 0.12, 'triangle', 0.055, false);
+                playNoise(200, 1.4, 0.1, 0.04);
+            } else if (name === 'dolphin') {
+                // Silbido alegre ascendente/descendente de delfín
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1100, now);
+                osc.frequency.exponentialRampToValueAtTime(2150, now + 0.12);
+                osc.frequency.exponentialRampToValueAtTime(1400, now + 0.22);
+                osc.frequency.exponentialRampToValueAtTime(2400, now + 0.34);
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.exponentialRampToValueAtTime(0.075, now + 0.03);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                osc.connect(g);
+                g.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (name === 'shell') {
+                playTone(659.25, 0.11, 'triangle', 0.06, false);
+                setTimeout(() => playTone(987.77, 0.18, 'triangle', 0.065, false), 75);
+            } else if (name === 'caveEnter') {
+                playTone(392.0, 0.24, 'sine', 0.05, true);
+                setTimeout(() => playTone(523.25, 0.32, 'sine', 0.055, true), 110);
+            } else if (name === 'caveDeep') {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((f, i) => setTimeout(() => playTone(f, 0.28, 'triangle', 0.065, true), i * 85));
+            } else if (name === 'caveVisited') {
+                const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+                notes.forEach((f, i) => setTimeout(() => playTone(f, 0.24, 'square', 0.042, false), i * 75));
+            } else if (name === 'finish') {
+                const fanfare = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5];
+                fanfare.forEach((f, i) => setTimeout(() => playTone(f, 0.28, 'triangle', 0.075, false), i * 110));
+            } else if (name === 'select') {
+                playTone(587.33, 0.07, 'square', 0.03, false);
+            }
+        }
+
+        return {
+            init,
+            setMuted,
+            isMuted: () => muted,
+            updateAmbient,
+            playSfx
+        };
+    })();
+
+    /* =========================================================================
+       4. MARINE LIFE SYSTEM — 4 MANADAS DE DELFINES, GAVIOTAS Y 8 CONCHAS
+       ========================================================================= */
+    const MarineLifeSystem = (() => {
+        let pods = [];
+        let shells = [];
+        let gulls = [];
+        let splashes = [];
+        let spottedIds = new Set();
+        let collectedShellIds = new Set();
+
+        function build(seed, podIds, shellIds) {
+            const rand = seededRand(Number(seed || 482910) + 77);
+            const pIds = Array.isArray(podIds) && podIds.length ? podIds : ['pod-1', 'pod-2', 'pod-3', 'pod-4'];
+            const sIds = Array.isArray(shellIds) && shellIds.length ? shellIds : ['shell-1', 'shell-2', 'shell-3', 'shell-4', 'shell-5', 'shell-6', 'shell-7', 'shell-8'];
+
+            const podCenters = [
+                { x: 82, z: 345, name: 'Manada del Eco' },
+                { x: 92, z: 615, name: 'Manada Turquesa' },
+                { x: 86, z: 885, name: 'Manada de los Cristales' },
+                { x: 76, z: 1125, name: 'Manada del Guardián' },
+                { x: 64, z: 135, name: 'Manada de la Caleta' }
+            ];
+
+            pods = pIds.map((pid, idx) => {
+                const base = podCenters[idx % podCenters.length];
+                const members = [];
+                for (let m = 0; m < 3; m++) {
+                    members.push({
+                        phase: idx * 1.4 + m * 1.15,
+                        offsetAng: (m - 1) * 0.85,
+                        orbitR: 11 + m * 5,
+                        x: base.x,
+                        y: 0,
+                        z: base.z,
+                        yaw: 0,
+                        pitch: 0,
+                        wasAbove: false
+                    });
+                }
+                return {
+                    id: String(pid),
+                    name: base.name,
+                    homeX: base.x,
+                    homeZ: base.z,
+                    x: base.x,
+                    z: base.z,
+                    spotted: false,
+                    watchTimer: 0,
+                    celebrating: false,
+                    members
+                };
+            });
+
+            // 8 conchas/merengues: 4 en mar abierto + 4 dentro de las 4 cuevas
+            const caves = WorldGeometry.getCaves();
+            const shellSpots = [
+                { x: 58, z: 120, kind: 'shell' },
+                { x: caves[0] ? caves[0].mouthX - 42 : -40, z: caves[0] ? caves[0].z - 12 : 213, kind: 'merengue' },
+                { x: 72, z: 385, kind: 'shell' },
+                { x: caves[1] ? caves[1].mouthX - 48 : -44, z: caves[1] ? caves[1].z + 11 : 496, kind: 'merengue' },
+                { x: 78, z: 655, kind: 'shell' },
+                { x: caves[2] ? caves[2].mouthX - 46 : -42, z: caves[2] ? caves[2].z - 12 : 743, kind: 'merengue' },
+                { x: 74, z: 925, kind: 'shell' },
+                { x: caves[3] ? caves[3].mouthX - 48 : -44, z: caves[3] ? caves[3].z + 12 : 1037, kind: 'merengue' }
+            ];
+
+            shells = sIds.map((sid, idx) => {
+                const sp = shellSpots[idx % shellSpots.length];
+                return {
+                    id: String(sid),
+                    x: sp.x + (idx >= shellSpots.length ? (rand() * 20 - 10) : 0),
+                    z: sp.z + (idx >= shellSpots.length ? (rand() * 30 - 15) : 0),
+                    kind: sp.kind,
+                    bobPhase: idx * 0.9,
+                    collected: false
+                };
+            });
+
+            gulls = [];
+            for (let g = 0; g < 9; g++) {
+                gulls.push({
+                    x: 40 + rand() * 140,
+                    y: 36 + rand() * 35,
+                    z: 60 + g * 135,
+                    ang: rand() * Math.PI * 2,
+                    r: 25 + rand() * 25,
+                    speed: 0.45 + rand() * 0.3
+                });
+            }
+
+            splashes = [];
+            spottedIds = new Set();
+            collectedShellIds = new Set();
+        }
+
+        function spawnSplash(x, z, count, color) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 2.5 + Math.random() * 6.5;
+                splashes.push({
+                    x,
+                    y: 0.3,
+                    z,
+                    vx: Math.cos(ang) * spd,
+                    vy: 4.5 + Math.random() * 6.5,
+                    vz: Math.sin(ang) * spd,
+                    life: 0.55 + Math.random() * 0.35,
+                    maxLife: 0.9,
+                    color: color || '#e0f2fe',
+                    size: 1.5 + Math.random() * 1.8
+                });
+            }
+        }
+
+        function step(dt, animTime, kayak, allCavesDone, onEvent) {
+            let spotCandidate = null;
+
+            // Actualizar manadas de delfines
+            for (let pIdx = 0; pIdx < pods.length; pIdx++) {
+                const pod = pods[pIdx];
+                const distToPlayer = Math.hypot(kayak.x - pod.homeX, kayak.z - pod.homeZ);
+
+                // Si se completaron las 4 cuevas, la manada 4 escolta alegremente hacia la meta
+                if (allCavesDone && pIdx === pods.length - 1) {
+                    pod.celebrating = true;
+                    const targetX = clamp(kayak.x + 18, 42, 130);
+                    const targetZ = clamp(kayak.z + 32, 1060, WorldGeometry.getFinishBuoy().z - 12);
+                    pod.x = lerp(pod.x, targetX, dt * 1.4);
+                    pod.z = lerp(pod.z, targetZ, dt * 1.4);
+                } else if (distToPlayer < 90) {
+                    // Nado paralelo amistoso acompañando al kayak
+                    const escortX = clamp(kayak.x + 22, 34, 155);
+                    const escortZ = clamp(kayak.z + 24, pod.homeZ - 55, pod.homeZ + 55);
+                    pod.x = lerp(pod.x, escortX, dt * 0.85);
+                    pod.z = lerp(pod.z, escortZ, dt * 0.85);
+                } else {
+                    pod.x = lerp(pod.x, pod.homeX, dt * 0.4);
+                    pod.z = lerp(pod.z, pod.homeZ, dt * 0.4);
+                }
+
+                // Actualizar cada delfín de la manada (saltos parabólicos)
+                for (const d of pod.members) {
+                    const cycleRate = pod.celebrating ? 1.55 : 0.95;
+                    const t = animTime * cycleRate + d.phase;
+                    const orbitAng = animTime * 0.42 + d.offsetAng;
+                    const newX = pod.x + Math.cos(orbitAng) * d.orbitR;
+                    const newZ = pod.z + Math.sin(orbitAng) * d.orbitR;
+                    d.yaw = Math.atan2(newX - d.x, newZ - d.z);
+                    d.x = newX;
+                    d.z = newZ;
+
+                    // Salto periódico sobre las olas
+                    const leapSin = Math.sin(t * 2.1);
+                    const leapPeak = pod.celebrating ? 9.5 : 7.4;
+                    if (leapSin > 0.1) {
+                        const norm = (leapSin - 0.1) / 0.9;
+                        d.y = Math.sin(norm * Math.PI * 0.5) * leapPeak;
+                        d.pitch = Math.cos(t * 2.1) * 0.75;
+                        if (!d.wasAbove) {
+                            d.wasAbove = true;
+                            spawnSplash(d.x, d.z, 5, '#e0f2fe');
+                        }
+                    } else {
+                        if (d.wasAbove) {
+                            d.wasAbove = false;
+                            spawnSplash(d.x, d.z, 7, '#bae6fd');
+                        }
+                        d.y = -1.2 + leapSin * 1.6;
+                        d.pitch = 0.1;
+                    }
+                }
+
+                // Detección de avistamiento positivo en primera persona
+                if (!pod.spotted) {
+                    const dx = pod.x - kayak.x;
+                    const dz = pod.z - kayak.z;
+                    const dist = Math.hypot(dx, dz);
+                    if (dist < 105) {
+                        const angToPod = Math.atan2(dx, dz);
+                        const diff = Math.abs(wrapAngle(angToPod - kayak.yaw));
+                        if (diff < 0.78) {
+                            spotCandidate = pod;
+                            pod.watchTimer += dt;
+                            if (pod.watchTimer >= 1.5) {
+                                spotPod(pod, onEvent);
+                            }
+                        } else {
+                            pod.watchTimer = Math.max(0, pod.watchTimer - dt * 0.5);
+                        }
+                    } else {
+                        pod.watchTimer = Math.max(0, pod.watchTimer - dt);
+                    }
+                }
+            }
+
+            // Recogida de conchas y merengues flotantes
+            for (const sh of shells) {
+                if (sh.collected) continue;
+                const d = Math.hypot(kayak.x - sh.x, kayak.z - sh.z);
+                if (d <= 9.5) {
+                    sh.collected = true;
+                    collectedShellIds.add(sh.id);
+                    spawnSplash(sh.x, sh.z, 9, '#fde047');
+                    if (onEvent) onEvent('shell', sh);
+                }
+            }
+
+            // Gaviotas planeando
+            for (const g of gulls) {
+                g.ang += g.speed * dt;
+                g.x += Math.cos(g.ang) * 4 * dt;
+            }
+
+            // Partículas de salpicadura
+            for (let i = splashes.length - 1; i >= 0; i--) {
+                const sp = splashes[i];
+                sp.life -= dt;
+                if (sp.life <= 0) {
+                    splashes.splice(i, 1);
+                    continue;
+                }
+                sp.x += sp.vx * dt;
+                sp.y += sp.vy * dt;
+                sp.z += sp.vz * dt;
+                sp.vy -= 18 * dt;
+                if (sp.y < 0) {
+                    sp.y = 0;
+                    sp.vy *= -0.25;
+                }
+            }
+
+            return spotCandidate;
+        }
+
+        function spotPod(pod, onEvent) {
+            if (!pod || pod.spotted) return false;
+            pod.spotted = true;
+            spottedIds.add(pod.id);
+            for (const d of pod.members) {
+                spawnSplash(d.x, d.z, 6, '#7dd3fc');
+            }
+            if (onEvent) onEvent('dolphin', pod);
+            return true;
+        }
+
+        return {
+            build,
+            step,
+            spotPod,
+            spawnSplash,
+            getPods: () => pods,
+            getShells: () => shells,
+            getGulls: () => gulls,
+            getSplashes: () => splashes,
+            getSpottedIds: () => Array.from(spottedIds),
+            getCollectedShellIds: () => Array.from(collectedShellIds)
+        };
+    })();
+
+    /* =========================================================================
+       5. BOARDING CUTSCENE — ESCENA INICIAL EN EL MUELLE Y EMBARQUE (~3,0 s)
+       ========================================================================= */
+    const BoardingCutscene = (() => {
+        const DURATION = 3.0;
+        let timer = 0;
+        let active = false;
+        let step1Played = false;
+        let step2Played = false;
+        let splashPlayed = false;
+
+        function getIdlePierCamera(animTime) {
+            return {
+                x: 14.2,
+                y: CONFIG.EYE_HEIGHT_PIER + Math.sin(animTime * 1.4) * 0.08,
+                z: 1.5,
+                yaw: 0.35 + Math.sin(animTime * 0.45) * 0.025,
+                pitch: -0.29,
+                roll: 0,
+                bowReveal: 0,
+                paddleReveal: 0,
+                showMooredKayak: true
+            };
+        }
+
+        function start() {
+            timer = 0;
+            active = true;
+            step1Played = false;
+            step2Played = false;
+            splashPlayed = false;
+        }
+
+        function finishImmediately(kayak) {
+            active = false;
+            timer = DURATION;
+            kayak.x = 34;
+            kayak.z = 38;
+            kayak.yaw = 0.28;
+            kayak.speed = 9.0;
+            kayak.pitch = 0;
+            kayak.roll = 0;
+        }
+
+        function step(dt, kayak) {
+            if (!active) return null;
+            timer += dt;
+
+            if (timer >= 0.22 && !step1Played) {
+                step1Played = true;
+                OceanAudioSynth.playSfx('step');
+            }
+            if (timer >= 0.65 && !step2Played) {
+                step2Played = true;
+                OceanAudioSynth.playSfx('step');
+            }
+            if (timer >= 1.55 && !splashPlayed) {
+                splashPlayed = true;
+                OceanAudioSynth.playSfx('boardSplash');
+                MarineLifeSystem.spawnSplash(22, 22, 12, '#e0f2fe');
+            }
+
+            if (timer <= 1.0) {
+                // Fase 1 (0.0-1.0 s): Caminar por el muelle de madera hacia el borde
+                const t = smoothstep(timer / 1.0);
+                const bob = Math.abs(Math.sin(t * Math.PI * 3)) * 0.28;
+                return {
+                    x: lerp(14.2, 19.2, t),
+                    y: CONFIG.EYE_HEIGHT_PIER + bob,
+                    z: lerp(1.5, 13.0, t),
+                    yaw: lerp(0.34, 0.27, t),
+                    pitch: lerp(-0.21, -0.34, t),
+                    roll: Math.sin(t * Math.PI * 3) * 0.022,
+                    bowReveal: 0,
+                    paddleReveal: 0,
+                    showMooredKayak: true
+                };
+            }
+            if (timer <= 2.1) {
+                // Fase 2 (1.0-2.1 s): Bajada y asiento en la bañera del kayak
+                const t = smoothstep((timer - 1.0) / 1.1);
+                const rock = Math.sin(t * Math.PI * 2.5) * 0.08 * (1 - t * 0.3);
+                return {
+                    x: lerp(19.2, 22.0, t),
+                    y: lerp(CONFIG.EYE_HEIGHT_PIER, CONFIG.EYE_HEIGHT_KAYAK, t),
+                    z: lerp(13.0, 22.0, t),
+                    yaw: lerp(0.27, 0.24, t),
+                    pitch: lerp(-0.34, -0.04, t),
+                    roll: rock,
+                    bowReveal: clamp((t - 0.55) / 0.45, 0, 1),
+                    paddleReveal: 0,
+                    showMooredKayak: t < 0.62
+                };
+            }
+            if (timer < DURATION) {
+                // Fase 3 (2.1-3.0 s): Toma del remo doble y salida suave hacia el trazado
+                const t = smoothstep((timer - 2.1) / 0.9);
+                const cx = lerp(22.0, 34.0, t);
+                const cz = lerp(22.0, 38.0, t);
+                kayak.x = cx;
+                kayak.z = cz;
+                kayak.yaw = lerp(0.24, 0.28, t);
+                return {
+                    x: cx,
+                    y: CONFIG.EYE_HEIGHT_KAYAK + Math.sin(t * Math.PI * 2) * 0.09,
+                    z: cz,
+                    yaw: kayak.yaw,
+                    pitch: lerp(-0.04, 0.0, t),
+                    roll: Math.sin(t * Math.PI * 2) * 0.03,
+                    bowReveal: 1,
+                    paddleReveal: t,
+                    showMooredKayak: false
+                };
+            }
+
+            // Fin de la secuencia
+            active = false;
+            kayak.x = 34;
+            kayak.z = 38;
+            kayak.yaw = 0.28;
+            kayak.speed = 10.5;
+            return null;
+        }
+
+        return {
+            getIdlePierCamera,
+            start,
+            step,
+            finishImmediately,
+            isActive: () => active
+        };
+    })();
+
+    /* =========================================================================
+       6. KAYAK PHYSICS — FÍSICA ACUÁTICA 60 HZ + MÁQUINA DE ESTADOS 4 CUEVAS
+       ========================================================================= */
+    const KayakPhysics = (() => {
+        function createKayak() {
+            return {
+                x: 34,
+                z: 38,
+                vx: 0,
+                vz: 0,
+                speed: 0,
+                yaw: 0.28,
+                yawVel: 0,
+                pitch: 0,
+                roll: 0,
+                bobY: 0,
+                paddlePhase: 0,
+                paddleSide: 1, // 1 derecha, -1 izquierda
+                paddleStrokeTimer: 0,
+                paddleActive: 0, // -1 atrás, 0 quieto, 1 adelante
+                steerDir: 0,
+                inCaveFactor: 0,
+                activeCaveId: null,
+                bumpCooldown: 0,
+                alignTimer: 0,
+                alignTargetYaw: 0
+            };
+        }
+
+        // Calcula el objetivo sugerido (siguiente cueva pendiente más cercana o Meta)
+        function getNextObjective(kayak) {
+            const caves = WorldGeometry.getCaves();
+            // Si el jugador está dentro de una cueva con deep_reached, su objetivo inmediato es salir!
+            for (const c of caves) {
+                if (c.state === 'deep_reached') {
+                    return { type: 'cave_exit', cave: c, x: c.mouthX + 24, z: c.z + 10 };
+                }
+                if (c.state === 'entered') {
+                    return { type: 'cave_deep', cave: c, x: c.deepX, z: c.deepZ };
+                }
+            }
+            // Siguiente cueva pendiente en orden natural (o la más cercana si explora libre)
+            const pending = caves.filter(c => c.state !== 'visited');
+            if (pending.length > 0) {
+                // Priorizar orden natural, salvo que esté mucho más cerca de otra pendiente
+                let chosen = pending[0];
+                const dFirst = Math.hypot(kayak.x - chosen.mouthX, kayak.z - chosen.z);
+                for (let i = 1; i < pending.length; i++) {
+                    const d = Math.hypot(kayak.x - pending[i].mouthX, kayak.z - pending[i].z);
+                    if (d + 90 < dFirst) {
+                        chosen = pending[i];
+                    }
+                }
+                // Si aún estamos lejos en Z, apuntar al punto de aproximación frente a la boca; si ya estamos frente a la boca, apuntar hacia el interior
+                const nearMouth = Math.abs(kayak.z - chosen.z) <= 26 && kayak.x <= (chosen.mouthX + 52);
+                return {
+                    type: 'cave',
+                    cave: chosen,
+                    x: nearMouth ? chosen.deepX : (chosen.mouthX + 34),
+                    z: chosen.z
+                };
+            }
+            const buoy = WorldGeometry.getFinishBuoy();
+            return { type: 'finish', cave: null, x: buoy.x, z: buoy.z };
+        }
+
+        function triggerAlignToRoute(kayak) {
+            const obj = getNextObjective(kayak);
+            kayak.alignTargetYaw = Math.atan2(obj.x - kayak.x, obj.z - kayak.z);
+            kayak.alignTimer = 0.65;
+        }
+
+        function step(kayak, input, modeCfg, dt, animTime, elapsedMs, onEvent) {
+            if (kayak.bumpCooldown > 0) kayak.bumpCooldown = Math.max(0, kayak.bumpCooldown - dt);
+
+            // Auto-alineación suave si el jugador pulsa R / botón Ruta
+            if (kayak.alignTimer > 0) {
+                kayak.alignTimer = Math.max(0, kayak.alignTimer - dt);
+                const diff = wrapAngle(kayak.alignTargetYaw - kayak.yaw);
+                kayak.yaw = wrapAngle(kayak.yaw + diff * Math.min(1, dt * 6.5));
+            }
+
+            // Giro ágil incluso casi en parado (muy cómodo dentro de las cuevas)
+            const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+            kayak.steerDir = steer;
+            const targetYawVel = steer * modeCfg.turnRate;
+            kayak.yawVel = lerp(kayak.yawVel, targetYawVel, Math.min(1, dt * 9.5));
+            kayak.yaw = wrapAngle(kayak.yaw + kayak.yawVel * dt);
+
+            // Impulso de remada rítmica alterna
+            const fx = Math.sin(kayak.yaw);
+            const fz = Math.cos(kayak.yaw);
+
+            if (input.forward) {
+                kayak.paddleActive = 1;
+                kayak.paddleStrokeTimer -= dt;
+                if (kayak.paddleStrokeTimer <= 0) {
+                    kayak.paddleStrokeTimer = 0.42;
+                    kayak.paddleSide *= -1;
+                    // Impulso rítmico de cada palada
+                    kayak.vx += fx * 6.2;
+                    kayak.vz += fz * 6.2;
+                    OceanAudioSynth.playSfx('paddle', kayak.paddleSide, kayak.inCaveFactor > 0.35);
+                    // Salpicadura junto a la pala
+                    const rx = Math.cos(kayak.yaw) * kayak.paddleSide * 2.8;
+                    const rz = -Math.sin(kayak.yaw) * kayak.paddleSide * 2.8;
+                    MarineLifeSystem.spawnSplash(kayak.x + fx * 2.5 + rx, kayak.z + fz * 2.5 + rz, 3, '#e0f2fe');
+                }
+                kayak.vx += fx * modeCfg.paddleAccel * dt;
+                kayak.vz += fz * modeCfg.paddleAccel * dt;
+                kayak.paddlePhase += dt * 7.6;
+            } else if (input.reverse) {
+                kayak.paddleActive = -1;
+                kayak.vx -= fx * (modeCfg.paddleAccel * 0.65) * dt;
+                kayak.vz -= fz * (modeCfg.paddleAccel * 0.65) * dt;
+                kayak.paddlePhase -= dt * 5.4;
+            } else {
+                kayak.paddleActive = 0;
+                if (steer !== 0) {
+                    kayak.paddlePhase += dt * 4.5 * steer;
+                }
+            }
+
+            // Corrientes marinas suaves en modo Explorador Atlántico (solo en mar abierto)
+            if (modeCfg.currentStrength > 0 && kayak.inCaveFactor < 0.25) {
+                const curX = Math.sin(kayak.z * 0.014 + animTime * 0.6) * modeCfg.currentStrength;
+                const curZ = Math.cos(kayak.z * 0.009 + animTime * 0.4) * (modeCfg.currentStrength * 0.35);
+                kayak.vx += curX * dt;
+                kayak.vz += curZ * dt;
+            }
+
+            // Redirigir suavemente la inercia hacia la proa del kayak (quilla hidráulica) + rozamiento
+            const fwdSpeed = kayak.vx * fx + kayak.vz * fz;
+            const latX = kayak.vx - fx * fwdSpeed;
+            const latZ = kayak.vz - fz * fwdSpeed;
+            const drag = Math.exp(-1.55 * dt);
+            const latDrag = Math.exp(-5.4 * dt);
+            const clampedFwd = clamp(fwdSpeed * drag, -13, modeCfg.maxSpeed);
+            kayak.vx = fx * clampedFwd + latX * latDrag;
+            kayak.vz = fz * clampedFwd + latZ * latDrag;
+            kayak.speed = clampedFwd;
+
+            // Avanzar posición y resolver colisiones deslizantes
+            const nextX = kayak.x + kayak.vx * dt;
+            const nextZ = kayak.z + kayak.vz * dt;
+            const col = WorldGeometry.resolveCollision(nextX, nextZ, CONFIG.KAYAK_RADIUS);
+            kayak.x = col.x;
+            kayak.z = col.z;
+            if (col.hit) {
+                // Deslizamiento tangencial suave: nunca atascarse
+                const vn = kayak.vx * col.normX + kayak.vz * col.normZ;
+                if (vn < 0) {
+                    kayak.vx -= col.normX * vn * 1.12;
+                    kayak.vz -= col.normZ * vn * 1.12;
+                    kayak.vx *= 0.86;
+                    kayak.vz *= 0.86;
+                }
+                if (kayak.bumpCooldown <= 0 && Math.abs(vn) > 3.5) {
+                    kayak.bumpCooldown = 0.45;
+                    OceanAudioSynth.playSfx('bump');
+                }
+            }
+
+            // Balanceo natural del agua y cabeceo
+            const waveScale = lerp(1.0, 0.28, kayak.inCaveFactor);
+            kayak.bobY = Math.sin(animTime * 2.5 + kayak.z * 0.08) * modeCfg.waveAmp * waveScale;
+            const targetRoll = -kayak.yawVel * 0.055 + Math.sin(animTime * 1.9 + kayak.x * 0.07) * 0.022 * waveScale;
+            kayak.roll = lerp(kayak.roll, targetRoll, Math.min(1, dt * 7));
+            const targetPitch = (kayak.speed / modeCfg.maxSpeed) * 0.025 + Math.cos(animTime * 2.2) * 0.012 * waveScale;
+            kayak.pitch = lerp(kayak.pitch, targetPitch, Math.min(1, dt * 7));
+
+            // Detección de interior de cuevas y máquina de estados (pending -> entered -> deep_reached -> visited)
+            const caveHit = WorldGeometry.getCaveAt(kayak.x, kayak.z);
+            let targetInCave = 0;
+            kayak.activeCaveId = null;
+
+            if (caveHit && caveHit.u > 0) {
+                targetInCave = clamp(caveHit.u / 24, 0, 1);
+                kayak.activeCaveId = caveHit.cave.id;
+            }
+            kayak.inCaveFactor = lerp(kayak.inCaveFactor, targetInCave, Math.min(1, dt * 4.5));
+
+            const caves = WorldGeometry.getCaves();
+            for (const c of caves) {
+                if (c.flashTimer > 0) c.flashTimer = Math.max(0, c.flashTimer - dt);
+                const u = c.mouthX - kayak.x;
+                const dz = Math.abs(kayak.z - c.z);
+
+                if (c.state === 'pending') {
+                    // Paso 1: Entrada por la boca de la cueva
+                    if (u >= 10 && dz <= c.mouthHalfWidth + 1) {
+                        c.state = 'entered';
+                        c.enteredAtMs = Math.max(2000, Math.round(elapsedMs));
+                        if (onEvent) onEvent('cave_entered', c);
+                    }
+                } else if (c.state === 'entered') {
+                    // Paso 2: Alcanzar el interior luminoso
+                    const distDeep = Math.hypot(kayak.x - c.deepX, kayak.z - c.deepZ);
+                    if (
+                        (distDeep <= c.deepTriggerRadius || u >= 46)
+                        && elapsedMs >= (c.enteredAtMs + 900)
+                    ) {
+                        c.state = 'deep_reached';
+                        c.deepReachedAtMs = Math.round(elapsedMs);
+                        MarineLifeSystem.spawnSplash(c.deepX, c.deepZ, 16, '#67e8f9');
+                        if (onEvent) onEvent('cave_deep', c);
+                    } else if (u <= 2.0) {
+                        // Salió sin haber llegado al fondo: reset amable a pending
+                        c.state = 'pending';
+                        c.enteredAtMs = null;
+                        if (onEvent) onEvent('cave_partial_exit', c);
+                    }
+                } else if (c.state === 'deep_reached') {
+                    // Paso 3: Volver a salir al mar abierto -> VISITED y marcada con ✓ en el minimapa
+                    if (u <= 3.0 && elapsedMs >= (c.deepReachedAtMs + 900)) {
+                        c.state = 'visited';
+                        c.exitedAtMs = Math.round(elapsedMs);
+                        c.flashTimer = 2.6;
+                        if (onEvent) onEvent('cave_visited', c);
+                    }
+                }
+            }
+
+            // Comprobar llegada a la Boya Final tras completar las 4 cuevas
+            const allDone = caves.every(c => c.state === 'visited');
+            if (allDone) {
+                const buoy = WorldGeometry.getFinishBuoy();
+                const dGoal = Math.hypot(kayak.x - buoy.x, kayak.z - buoy.z);
+                if (dGoal <= buoy.radius + 4) {
+                    if (onEvent) onEvent('finish_reached', buoy);
+                }
+            }
+        }
+
+        return {
+            createKayak,
+            step,
+            getNextObjective,
+            triggerAlignToRoute
+        };
+    })();
+
+    /* =========================================================================
+       7. FIRST PERSON 3D RENDERER — MOTOR 3D CANVAS 2D CON NEAR-PLANE CLIPPING
+       ========================================================================= */
+    const FirstPerson3DRenderer = (() => {
+        function toCamSpace(wx, wy, wz, cam, cosY, sinY, cosP, sinP) {
+            const dx = wx - cam.x;
+            const dy = wy - cam.y;
+            const dz = wz - cam.z;
+            const x1 = dx * cosY - dz * sinY;
+            const z1 = dx * sinY + dz * cosY;
+            const y2 = dy * cosP - z1 * sinP;
+            const z2 = dy * sinP + z1 * cosP;
+            return { x: x1, y: y2, z: z2 };
+        }
+
+        function clipPolyNear(pts, nearZ) {
+            const out = [];
+            const n = pts.length;
+            for (let i = 0; i < n; i++) {
+                const a = pts[i];
+                const b = pts[(i + 1) % n];
+                const aIn = a.z >= nearZ;
+                const bIn = b.z >= nearZ;
+                if (aIn && bIn) {
+                    out.push(b);
+                } else if (aIn && !bIn) {
+                    const t = (nearZ - a.z) / (b.z - a.z);
+                    out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: nearZ });
+                } else if (!aIn && bIn) {
+                    const t = (nearZ - a.z) / (b.z - a.z);
+                    out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: nearZ });
+                    out.push(b);
+                }
+            }
+            return out;
+        }
+
+        function clipSegNear(a, b, nearZ) {
+            const aIn = a.z >= nearZ;
+            const bIn = b.z >= nearZ;
+            if (!aIn && !bIn) return null;
+            if (aIn && bIn) return [a, b];
+            const t = (nearZ - a.z) / (b.z - a.z);
+            const mid = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: nearZ };
+            return aIn ? [a, mid] : [mid, b];
+        }
+
+        function projectPt(pt, cx, cy, focal, cosR, sinR) {
+            const rx = pt.x * cosR - pt.y * sinR;
+            const ry = pt.x * sinR + pt.y * cosR;
+            const inv = focal / pt.z;
+            return { x: cx + rx * inv, y: cy - ry * inv, z: pt.z };
+        }
+
+        function drawSkyAndOcean(ctx, W, H, cam, focal, animTime, inCave) {
+            const horizonY = Math.round(H * 0.5 + Math.tan(cam.pitch) * focal);
+            const hY = clamp(horizonY, -H * 0.35, H * 1.25);
+
+            // Cielo canario luminoso (se oscurece suavemente dentro de cuevas)
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(10, hY));
+            if (inCave > 0.55) {
+                skyGrad.addColorStop(0, '#071422');
+                skyGrad.addColorStop(1, '#102d42');
+            } else {
+                skyGrad.addColorStop(0, '#1d6fd1');
+                skyGrad.addColorStop(0.55, '#4db6f7');
+                skyGrad.addColorStop(1, '#c8f0ff');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, W, Math.max(0, hY + 2));
+
+            // Sol atlántico y nubes pixel-art en paralaje angular (solo visibles fuera)
+            if (inCave < 0.75) {
+                ctx.save();
+                ctx.globalAlpha = clamp(1 - inCave * 1.25, 0, 1);
+                const sunAz = wrapAngle(0.75 - cam.yaw);
+                const sunX = W * 0.5 + (sunAz / 1.15) * W * 0.55;
+                const sunY = hY - H * 0.24;
+                if (sunX > -40 && sunX < W + 40) {
+                    ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+                    ctx.beginPath();
+                    ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillRect(Math.round(sunX - 9), Math.round(sunY - 9), 18, 18);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(Math.round(sunX - 5), Math.round(sunY - 5), 10, 10);
+                }
+
+                // Nubes pixel-art
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+                for (let i = 0; i < 6; i++) {
+                    const cAng = wrapAngle((-2.4 + i * 1.05) - cam.yaw);
+                    if (Math.abs(cAng) > 1.35) continue;
+                    const cx = Math.round(W * 0.5 + (cAng / 1.15) * W * 0.62);
+                    const cy = Math.round(hY - H * (0.14 + (i % 3) * 0.08));
+                    const cw = 30 + (i % 3) * 14;
+                    ctx.fillRect(cx - cw / 2, cy, cw, 6);
+                    ctx.fillRect(cx - cw * 0.34, cy - 4, cw * 0.68, 5);
+                }
+                ctx.restore();
+            }
+
+            // Superficie oceánica 3D en bandas de perspectiva 16-bit
+            const oceanTop = Math.max(0, Math.floor(hY));
+            const oceanH = H - oceanTop;
+            if (oceanH > 0) {
+                const waterGrad = ctx.createLinearGradient(0, oceanTop, 0, H);
+                if (inCave > 0.35) {
+                    waterGrad.addColorStop(0, '#073b4f');
+                    waterGrad.addColorStop(0.5, '#0b5c73');
+                    waterGrad.addColorStop(1, '#083a4d');
+                } else {
+                    waterGrad.addColorStop(0, '#0c68b8');
+                    waterGrad.addColorStop(0.35, '#0889c7');
+                    waterGrad.addColorStop(0.75, '#0675ad');
+                    waterGrad.addColorStop(1, '#044f82');
+                }
+                ctx.fillStyle = waterGrad;
+                ctx.fillRect(0, oceanTop, W, oceanH);
+
+                // Ondas horizontales animadas en perspectiva
+                const bandCount = 16;
+                for (let b = 0; b < bandCount; b++) {
+                    const t = (b + ((animTime * 1.4) % 1)) / bandCount;
+                    const y = Math.floor(oceanTop + t * t * oceanH);
+                    const alpha = 0.08 + t * 0.16;
+                    ctx.fillStyle = inCave > 0.35
+                        ? `rgba(103, 232, 249, ${alpha.toFixed(2)})`
+                        : `rgba(186, 230, 253, ${alpha.toFixed(2)})`;
+                    const segH = Math.max(1, Math.floor(1 + t * 2));
+                    const shift = ((cam.yaw * 160) + b * 47 + animTime * 14) % 64;
+                    for (let x = -64; x < W + 64; x += 48) {
+                        const wx = Math.round(x - shift);
+                        ctx.fillRect(wx, y, 16 + Math.round(t * 18), segH);
+                    }
+                }
+            }
+            return hY;
+        }
+
+        // Añade el trazado luminoso 3D sobre la superficie del agua a la lista ordenada por profundidad (oclusión exacta con acantilados y cuevas!)
+        function pushWaterRoute(drawList, cam, cosY, sinY, cosP, sinP, animTime, caves, activeLegIdx) {
+            const legs = WorldGeometry.getRouteLegs();
+
+            for (let lIdx = 0; lIdx < legs.length; lIdx++) {
+                const leg = legs[lIdx];
+                const isCompleted = leg.caveIdx >= 0 ? (caves[leg.caveIdx].state === 'visited') : false;
+                const isActive = (lIdx === activeLegIdx);
+
+                const mainColor = isActive
+                    ? '#22d3ee'
+                    : (isCompleted ? 'rgba(52, 211, 153, 0.35)' : 'rgba(56, 189, 248, 0.38)');
+                const goldColor = isActive ? '#fde047' : (isCompleted ? 'rgba(110, 231, 183, 0.3)' : 'rgba(125, 211, 252, 0.32)');
+
+                const pts = leg.pts;
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const p0 = pts[i];
+                    const p1 = pts[i + 1];
+                    const midDx = (p0.x + p1.x) * 0.5 - cam.x;
+                    const midDz = (p0.z + p1.z) * 0.5 - cam.z;
+                    if (midDx * midDx + midDz * midDz > 440 * 440) continue;
+
+                    const c0 = toCamSpace(p0.x, 0.28, p0.z, cam, cosY, sinY, cosP, sinP);
+                    const c1 = toCamSpace(p1.x, 0.28, p1.z, cam, cosY, sinY, cosP, sinP);
+                    const seg = clipSegNear(c0, c1, CONFIG.NEAR_Z);
+                    if (!seg) continue;
+
+                    const avgZ = (seg[0].z + seg[1].z) * 0.5;
+                    let chevron = null;
+                    if (isActive && ((i + 1) % 3 === Math.floor(animTime * 3.5) % 3) && avgZ < 240) {
+                        const dxW = p1.x - p0.x;
+                        const dzW = p1.z - p0.z;
+                        const len = Math.hypot(dxW, dzW) || 1;
+                        const ux = dxW / len;
+                        const uz = dzW / len;
+                        const px = -uz;
+                        const pz = ux;
+                        const mx = (p0.x + p1.x) * 0.5;
+                        const mz = (p0.z + p1.z) * 0.5;
+                        const tipW = toCamSpace(mx + ux * 4.5, 0.42, mz + uz * 4.5, cam, cosY, sinY, cosP, sinP);
+                        const lwW = toCamSpace(mx - ux * 2.0 + px * 3.8, 0.42, mz - uz * 2.0 + pz * 3.8, cam, cosY, sinY, cosP, sinP);
+                        const rwW = toCamSpace(mx - ux * 2.0 - px * 3.8, 0.42, mz - uz * 2.0 - pz * 3.8, cam, cosY, sinY, cosP, sinP);
+                        if (tipW.z > CONFIG.NEAR_Z && lwW.z > CONFIG.NEAR_Z && rwW.z > CONFIG.NEAR_Z) {
+                            chevron = { tipW, lwW, rwW };
+                        }
+                    }
+
+                    drawList.push({
+                        type: 'routeSeg',
+                        z: avgZ - 0.5,
+                        seg,
+                        isActive,
+                        mainColor,
+                        goldColor,
+                        showGold: isActive && ((i + Math.floor(animTime * 4)) % 2 === 0),
+                        chevron
+                    });
+                }
+            }
+        }
+
+        // Dibuja el kayak amarrado en 3D durante la escena inicial del embarcadero
+        function pushMooredKayakPolys(drawList, cam, cosY, sinY, cosP, sinP, kayakSpec, animTime) {
+            const mp = WorldGeometry.getMooredKayakPos();
+            const bob = Math.sin(animTime * 2.6) * 0.22;
+            const cyaw = mp.yaw + Math.sin(animTime * 1.4) * 0.04;
+            const fx = Math.sin(cyaw), fz = Math.cos(cyaw);
+            const rx = Math.cos(cyaw), rz = -Math.sin(cyaw);
+
+            function kPt(side, fwd, h) {
+                return {
+                    x: mp.x + rx * side + fx * fwd,
+                    y: 0.25 + bob + h,
+                    z: mp.z + rz * side + fz * fwd
+                };
+            }
+
+            const rawPolys = [
+                // Casco superior (proa y popa en punta)
+                { pts: [kPt(0, 6.2, 1.15), kPt(2.1, 2.0, 1.1), kPt(2.1, -2.6, 1.1), kPt(0, -5.8, 1.05), kPt(-2.1, -2.6, 1.1), kPt(-2.1, 2.0, 1.1)], color: kayakSpec.deck, stroke: kayakSpec.hullDark },
+                // Costado derecho visible desde el muelle
+                { pts: [kPt(0, 6.2, 1.15), kPt(2.1, 2.0, 1.1), kPt(1.9, 2.0, 0.0), kPt(0, 5.8, 0.0)], color: kayakSpec.hull, stroke: kayakSpec.hullDark },
+                { pts: [kPt(2.1, 2.0, 1.1), kPt(2.1, -2.6, 1.1), kPt(1.9, -2.6, 0.0), kPt(1.9, 2.0, 0.0)], color: kayakSpec.hull, stroke: kayakSpec.hullDark },
+                // Costado izquierdo
+                { pts: [kPt(0, 6.2, 1.15), kPt(-2.1, 2.0, 1.1), kPt(-1.9, 2.0, 0.0), kPt(0, 5.8, 0.0)], color: kayakSpec.hullDark, stroke: '#0f172a' },
+                { pts: [kPt(-2.1, 2.0, 1.1), kPt(-2.1, -2.6, 1.1), kPt(-1.9, -2.6, 0.0), kPt(-1.9, 2.0, 0.0)], color: kayakSpec.hullDark, stroke: '#0f172a' },
+                // Bañera (asiento oscuro interior)
+                { pts: [kPt(0, 1.9, 1.2), kPt(1.25, 0.9, 1.2), kPt(1.25, -1.7, 1.2), kPt(0, -2.3, 1.2), kPt(-1.25, -1.7, 1.2), kPt(-1.25, 0.9, 1.2)], color: '#1e293b', stroke: kayakSpec.stripe },
+                // Remo doble apoyado transversalmente sobre el kayak
+                { pts: [kPt(-4.6, 1.1, 1.45), kPt(4.6, 1.5, 1.45), kPt(4.6, 1.8, 1.45), kPt(-4.6, 1.4, 1.45)], color: '#f8fafc', stroke: '#334155' },
+                { pts: [kPt(-6.0, 0.9, 1.55), kPt(-4.3, 1.0, 1.48), kPt(-4.3, 1.55, 1.48), kPt(-6.0, 1.65, 1.55)], color: kayakSpec.paddle, stroke: '#0f172a' },
+                { pts: [kPt(4.3, 1.35, 1.48), kPt(6.0, 1.3, 1.55), kPt(6.0, 2.05, 1.55), kPt(4.3, 1.95, 1.48)], color: kayakSpec.paddle, stroke: '#0f172a' }
+            ];
+
+            for (const poly of rawPolys) {
+                const camPts = poly.pts.map(p => toCamSpace(p.x, p.y, p.z, cam, cosY, sinY, cosP, sinP));
+                const clipped = clipPolyNear(camPts, CONFIG.NEAR_Z);
+                if (clipped.length < 3) continue;
+                let zSum = 0;
+                for (const cp of clipped) zSum += cp.z;
+                drawList.push({
+                    type: 'poly',
+                    z: zSum / clipped.length - 1.5, // prioridad ligera sobre el agua
+                    pts: clipped,
+                    color: poly.color,
+                    stroke: poly.stroke
+                });
+            }
+        }
+
+        // Dibuja un delfín 16-bit original expresivo (sprite escalado en 3D con arco y aletas)
+        function drawDolphinSprite(ctx, sx, sy, scale, pitch, animTime, spotted) {
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(-pitch * 0.65);
+            const s = Math.max(0.28, scale);
+            ctx.scale(s, s);
+
+            // Cuerpo arqueado gris azulado
+            ctx.fillStyle = '#47769e';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 26, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Lomo más oscuro
+            ctx.fillStyle = '#2d5173';
+            ctx.beginPath();
+            ctx.ellipse(0, -3, 22, 5, 0, Math.PI, Math.PI * 2);
+            ctx.fill();
+            // Vientre claro
+            ctx.fillStyle = '#e0f2fe';
+            ctx.beginPath();
+            ctx.ellipse(2, 4, 18, 4.5, 0, 0, Math.PI);
+            ctx.fill();
+            // Hocico simpático
+            ctx.fillStyle = '#47769e';
+            ctx.beginPath();
+            ctx.moveTo(22, -3);
+            ctx.lineTo(35, 1);
+            ctx.lineTo(22, 5);
+            ctx.closePath();
+            ctx.fill();
+            // Aleta dorsal
+            ctx.fillStyle = '#2d5173';
+            ctx.beginPath();
+            ctx.moveTo(-4, -8);
+            ctx.lineTo(-10, -20);
+            ctx.lineTo(5, -8);
+            ctx.closePath();
+            ctx.fill();
+            // Cola animada
+            const tailWag = Math.sin(animTime * 11) * 4;
+            ctx.fillStyle = '#335c81';
+            ctx.beginPath();
+            ctx.moveTo(-23, 0);
+            ctx.lineTo(-36, -8 + tailWag);
+            ctx.lineTo(-31, 0);
+            ctx.lineTo(-36, 8 + tailWag);
+            ctx.closePath();
+            ctx.fill();
+            // Ojo alegre y brillo
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(15, -3, 3, 3);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(16, -3, 1, 1);
+
+            // Halo estrellita si ya fue avistado
+            if (spotted) {
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(-2, -28, 4, 4);
+            }
+            ctx.restore();
+        }
+
+        // Proa del kayak en primera persona (con insignia del gorro de merengue!) y remo doble animado
+        function drawFirstPersonCockpit(ctx, W, H, kayak, kayakSpec, animTime, bowReveal, paddleReveal) {
+            if (bowReveal <= 0.01) return;
+
+            const bobPx = kayak.bobY * 14;
+            const rollPx = kayak.roll * 90;
+            const hideOffset = (1 - bowReveal) * (H * 0.42);
+            const cx = W * 0.5 + rollPx * 0.35;
+            const baseY = H + hideOffset + bobPx;
+
+            ctx.save();
+            // --- PROA DEL KAYAK EN PRIMER PLANO ---
+            const bowTipY = baseY - H * 0.24;
+            const bowHalfW = W * 0.24;
+
+            // Sombra en el agua bajo la proa
+            ctx.fillStyle = 'rgba(2, 16, 32, 0.36)';
+            ctx.beginPath();
+            ctx.moveTo(cx - bowHalfW * 1.08, baseY);
+            ctx.quadraticCurveTo(cx, bowTipY - 12, cx + bowHalfW * 1.08, baseY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Casco principal
+            ctx.fillStyle = kayakSpec.hull;
+            ctx.strokeStyle = kayakSpec.hullDark;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(cx - bowHalfW, baseY + 6);
+            ctx.quadraticCurveTo(cx - bowHalfW * 0.55, bowTipY + 14, cx, bowTipY);
+            ctx.quadraticCurveTo(cx + bowHalfW * 0.55, bowTipY + 14, cx + bowHalfW, baseY + 6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Cubierta central luminosa
+            ctx.fillStyle = kayakSpec.deck;
+            ctx.beginPath();
+            ctx.moveTo(cx - bowHalfW * 0.72, baseY + 6);
+            ctx.quadraticCurveTo(cx - bowHalfW * 0.35, bowTipY + 18, cx, bowTipY + 7);
+            ctx.quadraticCurveTo(cx + bowHalfW * 0.35, bowTipY + 18, cx + bowHalfW * 0.72, baseY + 6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Franja deportiva central
+            ctx.fillStyle = kayakSpec.stripe;
+            ctx.beginPath();
+            ctx.moveTo(cx - 8, baseY + 6);
+            ctx.lineTo(cx - 2.5, bowTipY + 11);
+            ctx.lineTo(cx + 2.5, bowTipY + 11);
+            ctx.lineTo(cx + 8, baseY + 6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Cordones elásticos de cubierta
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx - bowHalfW * 0.42, baseY - H * 0.08);
+            ctx.lineTo(cx + bowHalfW * 0.42, baseY - H * 0.08);
+            ctx.moveTo(cx - bowHalfW * 0.32, baseY - H * 0.13);
+            ctx.lineTo(cx + bowHalfW * 0.32, baseY - H * 0.13);
+            ctx.stroke();
+
+            // Emblema original de Super Marta World: Gorro rojo con merengue en la proa
+            const badgeY = bowTipY + 26;
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(Math.round(cx - 9), Math.round(badgeY - 2), 18, 7);
+            ctx.fillStyle = '#991b1b';
+            ctx.fillRect(Math.round(cx - 11), Math.round(badgeY + 4), 22, 3);
+            // Merengue blanco pixel-art arriba del gorro
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(Math.round(cx - 6), Math.round(badgeY - 6), 12, 4);
+            ctx.fillRect(Math.round(cx - 4), Math.round(badgeY - 9), 8, 3);
+            ctx.fillRect(Math.round(cx - 2), Math.round(badgeY - 11), 4, 2);
+
+            // --- REMO DOBLE ANIMADO EN PRIMERA PERSONA ---
+            if (paddleReveal > 0.01) {
+                const pHide = (1 - paddleReveal) * (H * 0.35);
+                const strokeSin = Math.sin(kayak.paddlePhase);
+                const strokeCos = Math.cos(kayak.paddlePhase);
+                const activeAmt = kayak.paddleActive !== 0 ? 1.0 : (kayak.steerDir !== 0 ? 0.65 : 0.15);
+
+                const pivotX = cx + strokeSin * 26 * activeAmt;
+                const pivotY = H * 0.85 + pHide + bobPx * 0.7 + Math.abs(strokeCos) * 6 * activeAmt;
+                const angle = strokeSin * 0.34 * activeAmt + kayak.steerDir * 0.16;
+
+                ctx.save();
+                ctx.translate(pivotX, pivotY);
+                ctx.rotate(angle);
+
+                const shaftHalf = W * 0.38;
+                // Pértiga del remo
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-shaftHalf, 0);
+                ctx.lineTo(shaftHalf, 0);
+                ctx.stroke();
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Pala izquierda
+                ctx.fillStyle = kayakSpec.paddle;
+                ctx.strokeStyle = kayakSpec.hullDark;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(-shaftHalf - 16, 2, 22, 10, -0.15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Pala derecha
+                ctx.beginPath();
+                ctx.ellipse(shaftHalf + 16, 2, 22, 10, 0.15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Guantes/manos estilizadas 16-bit sujetando el remo
+                const handOff = W * 0.13;
+                for (const dir of [-1, 1]) {
+                    const hx = dir * handOff;
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(Math.round(hx - 9), -7, 18, 14);
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(Math.round(hx - 7), -5, 14, 10);
+                    ctx.fillStyle = kayakSpec.hull;
+                    ctx.fillRect(Math.round(hx - 7), 1, 14, 4);
+                }
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function render(ctx, W, H, cam, kayak, kayakSpec, animTime, activeLegIdx, allCavesDone) {
+            const cosY = Math.cos(cam.yaw);
+            const sinY = Math.sin(cam.yaw);
+            const cosP = Math.cos(cam.pitch);
+            const sinP = Math.sin(cam.pitch);
+            const cosR = Math.cos(cam.roll);
+            const sinR = Math.sin(cam.roll);
+            const focal = Math.min(W, H) * 0.88;
+            const cx = W * 0.5;
+            const cy = H * 0.5;
+            const caves = WorldGeometry.getCaves();
+
+            // 1. Cielo, horizonte y océano 3D
+            drawSkyAndOcean(ctx, W, H, cam, focal, animTime, kayak.inCaveFactor);
+
+            // 2. Recolectar todos los elementos 3D ordenables (ruta en agua, acantilados, cuevas, muelle, delfines, boyas, conchas, partículas)
+            const drawList = [];
+
+            pushWaterRoute(drawList, cam, cosY, sinY, cosP, sinP, animTime, caves, activeLegIdx);
+
+            const worldPolys = WorldGeometry.getCliffPolys();
+            for (let i = 0; i < worldPolys.length; i++) {
+                const poly = worldPolys[i];
+                // Culling rápido usando el primer vértice
+                const p0 = poly.pts[0];
+                const ddx = p0.x - cam.x;
+                const ddz = p0.z - cam.z;
+                if (ddx * ddx + ddz * ddz > 620 * 620) continue;
+
+                const camPts = [];
+                let anyInFront = false;
+                for (let k = 0; k < poly.pts.length; k++) {
+                    const pt = poly.pts[k];
+                    const cp = toCamSpace(pt.x, pt.y, pt.z, cam, cosY, sinY, cosP, sinP);
+                    if (cp.z >= CONFIG.NEAR_Z) anyInFront = true;
+                    camPts.push(cp);
+                }
+                if (!anyInFront) continue;
+                const clipped = clipPolyNear(camPts, CONFIG.NEAR_Z);
+                if (clipped.length < 3) continue;
+
+                let zSum = 0;
+                for (let k = 0; k < clipped.length; k++) zSum += clipped[k].z;
+                drawList.push({
+                    type: 'poly',
+                    z: zSum / clipped.length,
+                    pts: clipped,
+                    color: poly.color,
+                    stroke: poly.stroke,
+                    tag: poly.tag
+                });
+            }
+
+            // Muelle de madera (solo si está cerca)
+            if (cam.z < 260) {
+                const pPolys = WorldGeometry.getPierPolys();
+                for (let i = 0; i < pPolys.length; i++) {
+                    const poly = pPolys[i];
+                    const camPts = poly.pts.map(pt => toCamSpace(pt.x, pt.y, pt.z, cam, cosY, sinY, cosP, sinP));
+                    const clipped = clipPolyNear(camPts, CONFIG.NEAR_Z);
+                    if (clipped.length < 3) continue;
+                    let zSum = 0;
+                    for (const cp of clipped) zSum += cp.z;
+                    drawList.push({
+                        type: 'poly',
+                        z: zSum / clipped.length,
+                        pts: clipped,
+                        color: poly.color,
+                        stroke: poly.stroke,
+                        tag: 'pier'
+                    });
+                }
+            }
+
+            // Kayak amarrado 3D durante la escena del embarcadero
+            if (cam.showMooredKayak) {
+                pushMooredKayakPolys(drawList, cam, cosY, sinY, cosP, sinP, kayakSpec, animTime);
+            }
+
+            // Boyas de boca de cueva + cristal luminoso central + haz de luz en Cueva 2
+            for (const c of caves) {
+                const theme = CONFIG.CAVE_THEMES[c.theme] || CONFIG.CAVE_THEMES.basalt;
+                // Dos boyas discretas en la boca de la cueva
+                for (const side of [-1, 1]) {
+                    const bx = c.mouthX + 12;
+                    const bz = c.z + side * (c.mouthHalfWidth - 1);
+                    const cp = toCamSpace(bx, 1.8 + Math.sin(animTime * 3 + side) * 0.25, bz, cam, cosY, sinY, cosP, sinP);
+                    if (cp.z >= CONFIG.NEAR_Z && cp.z < 420) {
+                        drawList.push({
+                            type: 'buoy',
+                            z: cp.z,
+                            pt: cp,
+                            state: c.state,
+                            order: c.order
+                        });
+                    }
+                }
+                // Cristal / faro luminoso en el centro de la cámara interior
+                const cryY = 4.6 + Math.sin(animTime * 3.2 + c.order) * 0.9;
+                const cryPt = toCamSpace(c.deepX, cryY, c.deepZ, cam, cosY, sinY, cosP, sinP);
+                if (cryPt.z >= CONFIG.NEAR_Z && cryPt.z < 260) {
+                    drawList.push({
+                        type: 'caveCrystal',
+                        z: cryPt.z,
+                        pt: cryPt,
+                        color: theme.crystal,
+                        reached: c.state === 'deep_reached' || c.state === 'visited'
+                    });
+                }
+                // Haz de luz cenital en Cueva 2 (Gruta de la Luz Turquesa)
+                if (theme.skylight) {
+                    const beamTop = toCamSpace(c.deepX, 28, c.deepZ, cam, cosY, sinY, cosP, sinP);
+                    const beamBot = toCamSpace(c.deepX, 0.2, c.deepZ, cam, cosY, sinY, cosP, sinP);
+                    if (beamTop.z >= CONFIG.NEAR_Z && beamBot.z >= CONFIG.NEAR_Z && beamBot.z < 260) {
+                        drawList.push({
+                            type: 'sunbeam',
+                            z: beamBot.z + 1,
+                            top: beamTop,
+                            bot: beamBot
+                        });
+                    }
+                }
+                // Pececillos luminosos nadando bajo el agua en Cueva 3 (Cueva de los Cristales Marinos)
+                if (theme.glowFish) {
+                    for (let f = 0; f < 6; f++) {
+                        const ang = animTime * (0.9 + f * 0.14) + f * 1.1;
+                        const fxW = c.deepX + Math.cos(ang) * (10 + (f % 3) * 5);
+                        const fzW = c.deepZ + Math.sin(ang) * (10 + (f % 2) * 6);
+                        const fPt = toCamSpace(fxW, 0.45, fzW, cam, cosY, sinY, cosP, sinP);
+                        if (fPt.z >= CONFIG.NEAR_Z && fPt.z < 180) {
+                            drawList.push({
+                                type: 'glowFish',
+                                z: fPt.z - 0.6,
+                                pt: fPt,
+                                color: f % 2 === 0 ? '#67e8f9' : '#e879f9'
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Boya / Arco de Meta Final
+            const finish = WorldGeometry.getFinishBuoy();
+            const fPt = toCamSpace(finish.x, 6.5, finish.z, cam, cosY, sinY, cosP, sinP);
+            if (fPt.z >= CONFIG.NEAR_Z && fPt.z < 520) {
+                drawList.push({
+                    type: 'finishGate',
+                    z: fPt.z,
+                    pt: fPt,
+                    unlocked: allCavesDone
+                });
+            }
+
+            // Delfines en libertad
+            const pods = MarineLifeSystem.getPods();
+            for (const pod of pods) {
+                for (const d of pod.members) {
+                    if (d.y < -0.9) continue;
+                    const cp = toCamSpace(d.x, Math.max(0.2, d.y), d.z, cam, cosY, sinY, cosP, sinP);
+                    if (cp.z >= CONFIG.NEAR_Z && cp.z < 360) {
+                        drawList.push({
+                            type: 'dolphin',
+                            z: cp.z,
+                            pt: cp,
+                            pitch: d.pitch,
+                            spotted: pod.spotted
+                        });
+                    }
+                }
+            }
+
+            // Conchas y merengues flotantes
+            const shells = MarineLifeSystem.getShells();
+            for (const sh of shells) {
+                if (sh.collected) continue;
+                const sy = 1.6 + Math.sin(animTime * 3.4 + sh.bobPhase) * 0.45;
+                const cp = toCamSpace(sh.x, sy, sh.z, cam, cosY, sinY, cosP, sinP);
+                if (cp.z >= CONFIG.NEAR_Z && cp.z < 320) {
+                    drawList.push({
+                        type: 'shell',
+                        z: cp.z,
+                        pt: cp,
+                        kind: sh.kind
+                    });
+                }
+            }
+
+            // Gaviotas
+            if (kayak.inCaveFactor < 0.5) {
+                for (const g of MarineLifeSystem.getGulls()) {
+                    const cp = toCamSpace(g.x, g.y, g.z, cam, cosY, sinY, cosP, sinP);
+                    if (cp.z >= CONFIG.NEAR_Z && cp.z < 520) {
+                        drawList.push({ type: 'gull', z: cp.z, pt: cp, phase: g.ang * 5 });
+                    }
+                }
+            }
+
+            // Partículas de salpicadura
+            for (const sp of MarineLifeSystem.getSplashes()) {
+                const cp = toCamSpace(sp.x, sp.y, sp.z, cam, cosY, sinY, cosP, sinP);
+                if (cp.z >= CONFIG.NEAR_Z && cp.z < 260) {
+                    drawList.push({ type: 'splash', z: cp.z, pt: cp, color: sp.color, size: sp.size });
+                }
+            }
+
+            // 4. Ordenación por profundidad (Painter's algorithm: lejano -> cercano)
+            drawList.sort((a, b) => b.z - a.z);
+
+            // 5. Renderizado 16-bit de todos los elementos ordenados
+            for (let i = 0; i < drawList.length; i++) {
+                const item = drawList[i];
+                if (item.type === 'routeSeg') {
+                    const s0 = projectPt(item.seg[0], cx, cy, focal, cosR, sinR);
+                    const s1 = projectPt(item.seg[1], cx, cy, focal, cosR, sinR);
+                    const avgZ = Math.max(8, item.z + 0.5);
+                    const width = clamp((item.isActive ? 115 : 52) / avgZ, 1.4, item.isActive ? 9 : 4);
+                    ctx.strokeStyle = item.mainColor;
+                    ctx.lineWidth = width;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(s0.x, s0.y);
+                    ctx.lineTo(s1.x, s1.y);
+                    ctx.stroke();
+
+                    if (item.showGold) {
+                        ctx.strokeStyle = item.goldColor;
+                        ctx.lineWidth = Math.max(1.2, width * 0.46);
+                        ctx.beginPath();
+                        ctx.moveTo(s0.x, s0.y);
+                        ctx.lineTo(s1.x, s1.y);
+                        ctx.stroke();
+                    }
+
+                    if (item.chevron) {
+                        const tp = projectPt(item.chevron.tipW, cx, cy, focal, cosR, sinR);
+                        const lp = projectPt(item.chevron.lwW, cx, cy, focal, cosR, sinR);
+                        const rp = projectPt(item.chevron.rwW, cx, cy, focal, cosR, sinR);
+                        ctx.strokeStyle = '#fef08a';
+                        ctx.lineWidth = clamp(60 / avgZ, 1.5, 4.5);
+                        ctx.beginPath();
+                        ctx.moveTo(lp.x, lp.y);
+                        ctx.lineTo(tp.x, tp.y);
+                        ctx.lineTo(rp.x, rp.y);
+                        ctx.stroke();
+                    }
+                } else if (item.type === 'glowFish') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sz = clamp(120 / Math.max(6, item.z), 2, 10);
+                    ctx.fillStyle = item.color;
+                    ctx.fillRect(Math.round(sp.x - sz * 0.6), Math.round(sp.y - sz * 0.25), Math.round(sz * 1.2), Math.max(2, Math.round(sz * 0.5)));
+                    ctx.fillRect(Math.round(sp.x + sz * 0.6), Math.round(sp.y - sz * 0.45), Math.max(2, Math.round(sz * 0.4)), Math.max(2, Math.round(sz * 0.9)));
+                } else if (item.type === 'poly') {
+                    ctx.beginPath();
+                    for (let k = 0; k < item.pts.length; k++) {
+                        const sp = projectPt(item.pts[k], cx, cy, focal, cosR, sinR);
+                        if (k === 0) ctx.moveTo(sp.x, sp.y);
+                        else ctx.lineTo(sp.x, sp.y);
+                    }
+                    ctx.closePath();
+                    ctx.fillStyle = item.color;
+                    ctx.fill();
+                    if (item.stroke && item.z < 260) {
+                        ctx.strokeStyle = item.stroke;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                } else if (item.type === 'sunbeam') {
+                    const st = projectPt(item.top, cx, cy, focal, cosR, sinR);
+                    const sb = projectPt(item.bot, cx, cy, focal, cosR, sinR);
+                    const rw = clamp(1600 / item.z, 10, 85);
+                    const grad = ctx.createLinearGradient(st.x, st.y, sb.x, sb.y);
+                    grad.addColorStop(0, 'rgba(186, 230, 253, 0.34)');
+                    grad.addColorStop(1, 'rgba(34, 211, 238, 0.14)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.moveTo(st.x - rw * 0.4, st.y);
+                    ctx.lineTo(st.x + rw * 0.4, st.y);
+                    ctx.lineTo(sb.x + rw, sb.y);
+                    ctx.lineTo(sb.x - rw, sb.y);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (item.type === 'buoy') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sz = clamp(240 / item.z, 2.5, 22);
+                    const col = item.state === 'visited'
+                        ? '#22c55e'
+                        : (item.state === 'deep_reached' ? '#22d3ee' : '#f59e0b');
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(Math.round(sp.x - sz * 0.45), Math.round(sp.y - sz * 0.3), Math.round(sz * 0.9), Math.round(sz * 0.9));
+                    ctx.fillStyle = col;
+                    ctx.fillRect(Math.round(sp.x - sz * 0.5), Math.round(sp.y - sz * 0.95), Math.round(sz), Math.round(sz * 0.7));
+                    // Luz superior
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillRect(Math.round(sp.x - sz * 0.2), Math.round(sp.y - sz * 1.25), Math.max(2, Math.round(sz * 0.4)), Math.max(2, Math.round(sz * 0.32)));
+                } else if (item.type === 'caveCrystal') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sz = clamp(380 / item.z, 4, 34);
+                    // Halo bioluminiscente
+                    ctx.fillStyle = item.reached ? 'rgba(74, 222, 128, 0.28)' : 'rgba(103, 232, 249, 0.32)';
+                    ctx.beginPath();
+                    ctx.arc(sp.x, sp.y, sz * 1.35, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Rombo cristalino 16-bit
+                    ctx.fillStyle = item.reached ? '#4ade80' : item.color;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(sp.x, sp.y - sz);
+                    ctx.lineTo(sp.x + sz * 0.65, sp.y);
+                    ctx.lineTo(sp.x, sp.y + sz);
+                    ctx.lineTo(sp.x - sz * 0.65, sp.y);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                } else if (item.type === 'finishGate') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sz = clamp(560 / item.z, 5, 58);
+                    ctx.strokeStyle = item.unlocked ? '#fde047' : '#94a3b8';
+                    ctx.lineWidth = Math.max(2, sz * 0.14);
+                    ctx.beginPath();
+                    ctx.arc(sp.x, sp.y, sz, Math.PI, Math.PI * 2);
+                    ctx.stroke();
+                    // Bandera/estrella superior
+                    ctx.fillStyle = item.unlocked ? '#4ade80' : '#64748b';
+                    ctx.fillRect(Math.round(sp.x - sz * 0.38), Math.round(sp.y - sz * 1.32), Math.round(sz * 0.76), Math.round(sz * 0.32));
+                    if (item.unlocked && sz > 12) {
+                        ctx.fillStyle = '#052e16';
+                        ctx.font = 'bold ' + Math.round(sz * 0.26) + 'px monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('META', sp.x, sp.y - sz * 1.07);
+                    }
+                } else if (item.type === 'dolphin') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sc = clamp(56 / item.z, 0.25, 2.2);
+                    drawDolphinSprite(ctx, sp.x, sp.y, sc, item.pitch, animTime, item.spotted);
+                } else if (item.type === 'shell') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sz = clamp(240 / item.z, 3, 20);
+                    ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+                    ctx.beginPath();
+                    ctx.arc(sp.x, sp.y, sz * 1.1, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (item.kind === 'merengue') {
+                        ctx.fillStyle = '#dc2626';
+                        ctx.fillRect(Math.round(sp.x - sz * 0.65), Math.round(sp.y), Math.round(sz * 1.3), Math.round(sz * 0.55));
+                        ctx.fillStyle = '#ffffff';
+                        ctx.beginPath();
+                        ctx.arc(sp.x, sp.y - sz * 0.12, sz * 0.55, Math.PI, Math.PI * 2);
+                        ctx.fill();
+                    } else {
+                        ctx.fillStyle = '#facc15';
+                        ctx.strokeStyle = '#a16207';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.arc(sp.x, sp.y, sz * 0.68, Math.PI, Math.PI * 2);
+                        ctx.lineTo(sp.x, sp.y + sz * 0.55);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                } else if (item.type === 'gull') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const flap = Math.sin(item.phase) * 3;
+                    const s = clamp(180 / item.z, 2, 9);
+                    ctx.strokeStyle = '#f8fafc';
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(sp.x - s, sp.y + flap);
+                    ctx.lineTo(sp.x, sp.y);
+                    ctx.lineTo(sp.x + s, sp.y + flap);
+                    ctx.stroke();
+                } else if (item.type === 'splash') {
+                    const sp = projectPt(item.pt, cx, cy, focal, cosR, sinR);
+                    const sz = clamp((item.size * 110) / item.z, 1.5, 8);
+                    ctx.fillStyle = item.color;
+                    ctx.fillRect(Math.round(sp.x - sz * 0.5), Math.round(sp.y - sz * 0.5), Math.round(sz), Math.round(sz));
+                }
+            }
+
+            // 6. Viñeta ambiental sutil dentro de las cuevas (ambiente mágico turquesa)
+            if (kayak.inCaveFactor > 0.08) {
+                const vg = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.22, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+                vg.addColorStop(0, 'rgba(6, 78, 99, 0)');
+                vg.addColorStop(1, `rgba(2, 16, 28, ${(kayak.inCaveFactor * 0.52).toFixed(2)})`);
+                ctx.fillStyle = vg;
+                ctx.fillRect(0, 0, W, H);
+            }
+
+            // 7. Proa del kayak y remo doble animado en primera persona
+            drawFirstPersonCockpit(ctx, W, H, kayak, kayakSpec, animTime, cam.bowReveal, cam.paddleReveal);
+        }
+
+        return { render };
+    })();
+
+    /* =========================================================================
+       8. MINIMAP RENDERER — MINIMAPA FIJO ABAJO A LA DERECHA (4 CUEVAS + ✓)
+       ========================================================================= */
+    const MinimapRenderer = (() => {
+        // Proyección topográfica mundo -> minimapa (X: -105..195, Z: -40..1295)
+        function worldToMap(wx, wz, W, H) {
+            const padX = 10;
+            const padTop = 18;
+            const padBot = 10;
+            const mapW = W - padX * 2;
+            const mapH = H - padTop - padBot;
+            const nx = (wx - (-105)) / (195 - (-105));
+            const nz = (wz - (-40)) / (1295 - (-40));
+            return {
+                x: padX + clamp(nx, 0, 1) * mapW,
+                y: padTop + (1 - clamp(nz, 0, 1)) * mapH
+            };
+        }
+
+        function render(ctx, W, H, kayak, animTime, activeLegIdx, allCavesDone) {
+            ctx.clearRect(0, 0, W, H);
+
+            // Fondo marino profundo 16-bit
+            ctx.fillStyle = '#072440';
+            ctx.fillRect(0, 0, W, H);
+
+            // Rejilla náutica sutil
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
+            ctx.lineWidth = 1;
+            for (let gx = 24; gx < W; gx += 28) {
+                ctx.beginPath(); ctx.moveTo(gx, 16); ctx.lineTo(gx, H); ctx.stroke();
+            }
+            for (let gy = 28; gy < H; gy += 28) {
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+            }
+
+            // Silueta topográfica de los Acantilados de Los Gigantes (Oeste)
+            const caves = WorldGeometry.getCaves();
+            ctx.fillStyle = '#4e3f37';
+            ctx.strokeStyle = '#9a7b67';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (let z = -40; z <= 1295; z += 18) {
+                const pt = worldToMap(WorldGeometry.cliffEdgeX(z), z, W, H);
+                ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.lineTo(0, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Huecos de las 4 cuevas excavados en el acantilado sobre el minimapa
+            for (const c of caves) {
+                const pMouth = worldToMap(c.mouthX, c.z, W, H);
+                const pDeep = worldToMap(c.deepX, c.deepZ, W, H);
+                ctx.strokeStyle = c.state === 'visited' ? '#14532d' : '#0b3b5c';
+                ctx.lineWidth = 9;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(pMouth.x + 2, pMouth.y);
+                ctx.lineTo(pDeep.x, pDeep.y);
+                ctx.stroke();
+            }
+
+            // Muelle de salida
+            const pierPt = worldToMap(16, 10, W, H);
+            ctx.fillStyle = '#c08452';
+            ctx.fillRect(Math.round(pierPt.x - 4), Math.round(pierPt.y - 2), 9, 4);
+
+            // Trazado completo de la ruta en el minimapa (diferenciando pendientes / activo / completados)
+            const legs = WorldGeometry.getRouteLegs();
+            for (let lIdx = 0; lIdx < legs.length; lIdx++) {
+                const leg = legs[lIdx];
+                const isDone = leg.caveIdx >= 0 ? (caves[leg.caveIdx].state === 'visited') : false;
+                const isActive = (lIdx === activeLegIdx);
+
+                ctx.beginPath();
+                for (let i = 0; i < leg.pts.length; i++) {
+                    const mp = worldToMap(leg.pts[i].x, leg.pts[i].z, W, H);
+                    if (i === 0) ctx.moveTo(mp.x, mp.y);
+                    else ctx.lineTo(mp.x, mp.y);
+                }
+                if (isDone) {
+                    ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
+                    ctx.lineWidth = 1.6;
+                    ctx.setLineDash([]);
+                } else if (isActive) {
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 2.2;
+                    ctx.setLineDash([4, 3]);
+                } else {
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([3, 3]);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Señales sutiles de delfines cercanos
+            const pods = MarineLifeSystem.getPods();
+            for (const pod of pods) {
+                const pp = worldToMap(pod.x, pod.z, W, H);
+                const pulse = 3 + ((animTime * 4) % 4);
+                ctx.strokeStyle = pod.spotted ? 'rgba(74, 222, 128, 0.45)' : 'rgba(56, 189, 248, 0.75)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(pp.x, pp.y, pulse, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = pod.spotted ? '#4ade80' : '#7dd3fc';
+                ctx.fillRect(Math.round(pp.x - 1.5), Math.round(pp.y - 1.5), 3, 3);
+            }
+
+            // Boya de Meta final
+            const buoy = WorldGeometry.getFinishBuoy();
+            const fp = worldToMap(buoy.x, buoy.z, W, H);
+            if (allCavesDone) {
+                ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.arc(fp.x, fp.y, 6 + Math.sin(animTime * 6) * 2, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.fillStyle = allCavesDone ? '#fde047' : '#94a3b8';
+            ctx.beginPath();
+            ctx.arc(fp.x, fp.y, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // LAS 4 CUEVAS NUMERADAS (1..4) CON 3 ESTADOS INCONFUNDIBLES (+ SELLO ✓ AL SALIR)
+            const nextObj = KayakPhysics.getNextObjective(kayak);
+            for (const c of caves) {
+                const cp = worldToMap(c.deepX + 8, c.deepZ, W, H);
+                const r = W < 130 ? 7.5 : 8.8;
+
+                // Halo pulsante para la siguiente cueva sugerida o al explorar dentro
+                if (c.state === 'entered' || c.state === 'deep_reached') {
+                    ctx.strokeStyle = '#22d3ee';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r + 3 + Math.sin(animTime * 8) * 1.8, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (nextObj.cave && nextObj.cave.id === c.id && c.state === 'pending') {
+                    ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r + 2.5 + Math.sin(animTime * 5) * 1.6, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Destello de confirmación recién visitada
+                if (c.flashTimer > 0) {
+                    const prog = 1 - (c.flashTimer / 2.6);
+                    ctx.strokeStyle = `rgba(74, 222, 128, ${(1 - prog).toFixed(2)})`;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, r + prog * 18, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Círculo del marcador
+                ctx.beginPath();
+                ctx.arc(cp.x, cp.y, r, 0, Math.PI * 2);
+                if (c.state === 'visited') {
+                    ctx.fillStyle = '#16a34a';
+                    ctx.strokeStyle = '#fde047';
+                } else if (c.state === 'deep_reached' || c.state === 'entered') {
+                    ctx.fillStyle = '#0891b2';
+                    ctx.strokeStyle = '#a5f3fc';
+                } else {
+                    ctx.fillStyle = '#78350f';
+                    ctx.strokeStyle = '#fbbf24';
+                }
+                ctx.lineWidth = 1.8;
+                ctx.fill();
+                ctx.stroke();
+
+                // Símbolo interior: ✓ bien visible cuando está visitada, o número 1..4
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold ' + (W < 130 ? '10px' : '11px') + ' monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(c.state === 'visited' ? '✓' : String(c.order), cp.x, cp.y + 0.5);
+            }
+
+            // Posición del jugador + cono de visión 1ª persona + flecha de rumbo
+            const pp = worldToMap(kayak.x, kayak.z, W, H);
+            ctx.save();
+            ctx.translate(pp.x, pp.y);
+            // En el minimapa: +X es derecha, +Z es arriba (-Y en canvas)
+            // Con yaw=0 apuntando a +Z (arriba), girar por +yaw rota en sentido horario!
+            ctx.rotate(kayak.yaw);
+
+            // Cono de visión en primera persona
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.24)';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-10, -20);
+            ctx.lineTo(10, -20);
+            ctx.closePath();
+            ctx.fill();
+
+            // Triángulo del kayak
+            ctx.fillStyle = '#fef08a';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(0, -6.5);
+            ctx.lineTo(4.6, 5);
+            ctx.lineTo(0, 2.5);
+            ctx.lineTo(-4.6, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        return { render };
+    })();
+
+    /* =========================================================================
+       9. UI AND SMW BRIDGE — ORQUESTACIÓN, CONTROLES Y SMW-GAME-PROTOCOL-1.0
+       ========================================================================= */
+    const canvas = document.getElementById('kyk-canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const miniCanvas = document.getElementById('minimap-canvas');
+    const miniCtx = miniCanvas.getContext('2d');
+    const stageEl = document.getElementById('kyk-stage');
+    const minimapWrap = document.getElementById('minimap-wrap');
+    const minimapBadge = document.getElementById('minimap-cave-badge');
+
+    const hudCavesTxt = document.getElementById('hud-caves-txt');
+    const hudDolphins = document.getElementById('hud-dolphins');
+    const hudShells = document.getElementById('hud-shells');
+    const hudTime = document.getElementById('hud-time');
+    const goalStrip = document.getElementById('kyk-goal-strip');
+    const toastEl = document.getElementById('kyk-toast');
+    const bannerEl = document.getElementById('kyk-banner');
+
+    const overlaySetup = document.getElementById('overlay-setup');
+    const overlayPause = document.getElementById('overlay-pause');
+    const overlayResult = document.getElementById('overlay-result');
+    const setupTitle = document.getElementById('setup-title');
+    const setupSubtitle = document.getElementById('setup-subtitle');
+    const selectedKayakLabel = document.getElementById('selected-kayak-label');
+
+    const btnBoard = document.getElementById('btn-board-kayak');
+    const btnSkipBoarding = document.getElementById('btn-skip-boarding');
+    const btnAlign = document.getElementById('btn-align');
+    const btnMute = document.getElementById('btn-mute');
+    const btnPause = document.getElementById('btn-pause');
+    const btnResume = document.getElementById('btn-resume');
+    const btnPauseRetry = document.getElementById('btn-pause-retry');
+    const btnRestart = document.getElementById('btn-restart');
+    const btnExitFs = document.getElementById('btn-exit-fs');
+    const btnResRetry = document.getElementById('btn-res-retry');
+    const btnSpotDesktop = document.getElementById('btn-spot-desktop');
+
+    const resKicker = document.getElementById('res-kicker');
+    const resTitle = document.getElementById('res-title');
+    const resText = document.getElementById('res-text');
+    const resCaves = document.getElementById('res-caves');
+    const resDolphins = document.getElementById('res-dolphins');
+    const resTime = document.getElementById('res-time');
+
+    const tbtnLeft = document.getElementById('tbtn-left');
+    const tbtnRight = document.getElementById('tbtn-right');
+    const tbtnPaddle = document.getElementById('tbtn-paddle');
+    const tbtnReverse = document.getElementById('tbtn-reverse');
+    const tbtnAlign = document.getElementById('tbtn-align');
+    const tbtnDolphin = document.getElementById('tbtn-dolphin');
+
+    const state = {
+        phase: 'setup', // 'setup' | 'boarding' | 'playing' | 'paused' | 'ended'
+        animTime: 0,
+        elapsedMs: 0,
+        selectedKayak: 'merengue-coral',
+        selectedMode: 'calm',
+        hasBoardedOnce: false,
+        boardedKayak: false,
+        finishReached: false,
+        submitting: false,
+        phaseValidated: false,
+        standaloneMode: false,
+        hostState: { fullscreen: false, mobile_immersive: false, orientation: 'landscape' },
+        kayak: KayakPhysics.createKayak(),
+        spotCandidate: null,
+        toastTimer: 0,
+        lastHudUpdateMs: 0,
+        challenge: {
+            route_seed: 482910,
+            allowed_modes: ['calm', 'explorer'],
+            allowed_kayaks: ['merengue-coral', 'atlantico-azul', 'sol-canario', 'turquesa-wave'],
+            cave_count: 4,
+            caves: null,
+            dolphin_pod_count: 4,
+            dolphin_pods: ['pod-1', 'pod-2', 'pod-3', 'pod-4'],
+            shell_count: 8,
+            shells: ['shell-1', 'shell-2', 'shell-3', 'shell-4', 'shell-5', 'shell-6', 'shell-7', 'shell-8'],
+            min_realistic_ms: 25000
+        }
+    };
+
+    const keys = { left: false, right: false, forward: false, reverse: false };
+    const touch = { left: false, right: false, forward: false, reverse: false };
+    let restartUnlockTimer = null;
+
+    function detectTouchDevice() {
+        return (
+            (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+            || ('ontouchstart' in window)
+            || (navigator.maxTouchPoints > 0)
+            || state.hostState.mobile_immersive
+            || window.innerWidth <= 820
+        );
+    }
+
+    function syncTouchVisibility() {
+        const showTouch = state.phase === 'playing' && detectTouchDevice();
+        stageEl.classList.toggle('kyk-touch-visible', showTouch);
+    }
+
+    function syncCanvasSize() {
+        const rect = stageEl.getBoundingClientRect();
+        const w = Math.max(240, rect.width || 480);
+        const h = Math.max(180, rect.height || 270);
+        const isPortrait = h > w;
+        if (isPortrait) {
+            canvas.width = 280;
+            canvas.height = Math.round(clamp((h / w) * 280, 320, 480));
+        } else {
+            canvas.width = 480;
+            canvas.height = Math.round(clamp((h / w) * 480, 220, 340));
+        }
+        const mSize = minimapWrap ? Math.round(minimapWrap.getBoundingClientRect().width || 164) : 164;
+        if (mSize > 60 && (miniCanvas.width !== mSize || miniCanvas.height !== mSize)) {
+            miniCanvas.width = mSize;
+            miniCanvas.height = mSize;
+        }
+        syncTouchVisibility();
+    }
+
+    function showBanner(msg, type) {
+        bannerEl.textContent = msg;
+        bannerEl.className = 'kyk-banner show' + (type ? ' ' + type : '');
+    }
+    function clearBanner() {
+        bannerEl.className = 'kyk-banner';
+        bannerEl.textContent = '';
+    }
+    function showToast(msg, dur) {
+        toastEl.textContent = msg;
+        toastEl.hidden = false;
+        state.toastTimer = dur || 2.8;
+    }
+
+    function applyHostState(hs) {
+        if (!hs || typeof hs !== 'object') return;
+        state.hostState = {
+            fullscreen: !!hs.fullscreen,
+            mobile_immersive: !!hs.mobile_immersive,
+            orientation: hs.orientation === 'portrait' ? 'portrait' : 'landscape'
+        };
+        document.body.classList.toggle('is-mobile-immersive', state.hostState.mobile_immersive);
+        btnExitFs.hidden = !state.hostState.mobile_immersive;
+        btnRestart.hidden = !state.hostState.mobile_immersive;
+        syncCanvasSize();
+    }
+
+    function syncSetupUI() {
+        const kBtns = document.querySelectorAll('#kayak-grid .kyk-opt-btn');
+        kBtns.forEach(btn => {
+            const kid = btn.getAttribute('data-kayak');
+            const allowed = state.challenge.allowed_kayaks.includes(kid);
+            btn.hidden = !allowed;
+            btn.classList.toggle('selected', kid === state.selectedKayak);
+        });
+        if (!state.challenge.allowed_kayaks.includes(state.selectedKayak)) {
+            state.selectedKayak = state.challenge.allowed_kayaks[0] || 'merengue-coral';
+        }
+        selectedKayakLabel.textContent = (CONFIG.KAYAKS[state.selectedKayak] || CONFIG.KAYAKS['merengue-coral']).name;
+
+        const mBtns = document.querySelectorAll('#mode-grid .kyk-opt-btn');
+        mBtns.forEach(btn => {
+            const mid = btn.getAttribute('data-mode');
+            const allowed = state.challenge.allowed_modes.includes(mid);
+            btn.hidden = !allowed;
+            btn.classList.toggle('selected', mid === state.selectedMode);
+        });
+        if (!state.challenge.allowed_modes.includes(state.selectedMode)) {
+            state.selectedMode = state.challenge.allowed_modes[0] || 'calm';
+        }
+    }
+
+    function updateHud() {
+        const caves = WorldGeometry.getCaves();
+        const visitedCount = caves.filter(c => c.state === 'visited').length;
+        const totalDolphins = MarineLifeSystem.getPods().length;
+        const spottedCount = MarineLifeSystem.getSpottedIds().length;
+        const totalShells = MarineLifeSystem.getShells().length;
+        const shellCount = MarineLifeSystem.getCollectedShellIds().length;
+
+        hudCavesTxt.textContent = visitedCount + '/4';
+        hudDolphins.textContent = '🐬 ' + spottedCount + '/' + totalDolphins;
+        hudShells.textContent = '🐚 ' + shellCount + '/' + totalShells;
+        hudTime.textContent = formatTime(state.elapsedMs);
+        minimapBadge.textContent = visitedCount + '/4 ✓';
+
+        for (let i = 0; i < caves.length; i++) {
+            const dot = document.getElementById('dot-cave-' + (i + 1));
+            if (!dot) continue;
+            dot.classList.toggle('done', caves[i].state === 'visited');
+            dot.classList.toggle('active', caves[i].state === 'entered' || caves[i].state === 'deep_reached');
+        }
+
+        // Mensaje guía contextual superior
+        if (state.phase === 'playing') {
+            goalStrip.hidden = false;
+            const obj = KayakPhysics.getNextObjective(state.kayak);
+            goalStrip.className = 'kyk-goal-strip';
+            if (obj.type === 'cave_deep') {
+                goalStrip.classList.add('cave-inside');
+                goalStrip.textContent = '🕳️ Cueva ' + obj.cave.order + ' (' + obj.cave.name + ') · Avanza hasta el cristal interior';
+            } else if (obj.type === 'cave_exit') {
+                goalStrip.classList.add('cave-exit');
+                goalStrip.textContent = '✨ ¡Cueva ' + obj.cave.order + ' descubierta! Sal hacia el mar para marcar ✓';
+            } else if (obj.type === 'cave') {
+                goalStrip.textContent = '🧭 Sigue el trazado en el agua hacia la Cueva ' + obj.cave.order + ': ' + obj.cave.name;
+            } else {
+                goalStrip.classList.add('cave-exit');
+                goalStrip.textContent = '🏁 ¡4/4 Cuevas marcadas! Sigue a los delfines hasta la Boya de Meta';
+            }
+        } else {
+            goalStrip.hidden = true;
+        }
+    }
+
+    function sendProgressUpdate() {
+        if (!window.SMWGame || typeof window.SMWGame.sendProgress !== 'function') return;
+        const visited = WorldGeometry.getCaves().filter(c => c.state === 'visited').length;
+        const dolphins = MarineLifeSystem.getSpottedIds().length;
+        const totalDolphins = MarineLifeSystem.getPods().length;
+        window.SMWGame.sendProgress('Cuevas ' + visited + '/4 · Delfines ' + dolphins + '/' + totalDolphins);
+    }
+
+    function initWorldFromChallenge() {
+        const ch = state.challenge;
+        WorldGeometry.build(ch.route_seed, ch.caves);
+        MarineLifeSystem.build(ch.route_seed, ch.dolphin_pods, ch.shells);
+        state.kayak = KayakPhysics.createKayak();
+        state.elapsedMs = 0;
+        state.boardedKayak = false;
+        state.finishReached = false;
+        state.spotCandidate = null;
+        syncSetupUI();
+        updateHud();
+    }
+
+    function openSetupOverlay() {
+        state.phase = 'setup';
+        WorldGeometry.resetCaves();
+        MarineLifeSystem.build(state.challenge.route_seed, state.challenge.dolphin_pods, state.challenge.shells);
+        state.kayak = KayakPhysics.createKayak();
+        state.elapsedMs = 0;
+        state.boardedKayak = false;
+        state.finishReached = false;
+        state.spotCandidate = null;
+        overlaySetup.hidden = false;
+        overlayPause.hidden = true;
+        overlayResult.hidden = true;
+        minimapWrap.hidden = true;
+        btnSkipBoarding.hidden = true;
+        btnSpotDesktop.hidden = true;
+        tbtnDolphin.hidden = true;
+        syncTouchVisibility();
+        updateHud();
+    }
+
+    function startBoarding() {
+        OceanAudioSynth.init();
+        OceanAudioSynth.playSfx('select');
+        try {
+            window.localStorage.setItem('smw_kayak_pref', JSON.stringify({
+                kayak: state.selectedKayak,
+                mode: state.selectedMode
+            }));
+        } catch (e) {}
+
+        WorldGeometry.resetCaves();
+        MarineLifeSystem.build(state.challenge.route_seed, state.challenge.dolphin_pods, state.challenge.shells);
+        state.kayak = KayakPhysics.createKayak();
+        state.elapsedMs = 0;
+        state.boardedKayak = true;
+        state.finishReached = false;
+        state.submitting = false;
+
+        overlaySetup.hidden = true;
+        overlayPause.hidden = true;
+        overlayResult.hidden = true;
+        minimapWrap.hidden = true;
+        clearBanner();
+
+        state.phase = 'boarding';
+        BoardingCutscene.start();
+        btnSkipBoarding.hidden = !state.hasBoardedOnce;
+        showToast('🛶 Subiendo al kayak en Los Gigantes...', 2.6);
+        syncTouchVisibility();
+    }
+
+    function enterPlayingState() {
+        state.hasBoardedOnce = true;
+        state.boardedKayak = true;
+        state.phase = 'playing';
+        btnSkipBoarding.hidden = true;
+        minimapWrap.hidden = false;
+        syncCanvasSize();
+        syncTouchVisibility();
+        showToast('🌊 ¡Sigue el trazado luminoso hacia la Cueva 1!', 3.0);
+        sendProgressUpdate();
+        updateHud();
+    }
+
+    function togglePause() {
+        if (state.phase === 'playing') {
+            state.phase = 'paused';
+            overlayPause.hidden = false;
+            syncTouchVisibility();
+        } else if (state.phase === 'paused') {
+            state.phase = 'playing';
+            overlayPause.hidden = true;
+            syncTouchVisibility();
+        }
+    }
+
+    function triggerDolphinSighting() {
+        if (state.phase !== 'playing' || !state.spotCandidate) return;
+        MarineLifeSystem.spotPod(state.spotCandidate, handleGameEvent);
+    }
+
+    function submitTravesia() {
+        if (state.submitting || state.phaseValidated) return;
+        state.finishReached = true;
+        state.phase = 'ended';
+        btnSpotDesktop.hidden = true;
+        tbtnDolphin.hidden = true;
+        syncTouchVisibility();
+        OceanAudioSynth.playSfx('finish');
+
+        const caves = WorldGeometry.getCaves();
+        const cavesVisited = caves.map(c => ({
+            id: c.id,
+            entered_at_ms: Math.round(c.enteredAtMs || 0),
+            deep_reached_at_ms: Math.round(c.deepReachedAtMs || 0),
+            exited_at_ms: Math.round(c.exitedAtMs || 0)
+        }));
+        const dolphinsSpotted = MarineLifeSystem.getSpottedIds();
+        const shellsCollected = MarineLifeSystem.getCollectedShellIds();
+        const elapsedMs = Math.max(Math.round(state.elapsedMs), 1000);
+
+        resCaves.textContent = caves.filter(c => c.state === 'visited').length + '/4';
+        resDolphins.textContent = dolphinsSpotted.length + '/' + MarineLifeSystem.getPods().length;
+        resTime.textContent = formatTime(elapsedMs);
+
+        if (state.standaloneMode || !window.SMWGame || typeof window.SMWGame.submitPhase !== 'function') {
+            resKicker.textContent = 'MODO PRÁCTICA LOCAL';
+            resTitle.textContent = '🏆 ¡Travesía por Los Gigantes completada!';
+            resText.textContent = 'Has entrado y salido de las 4 cuevas marinas y avistado ' + dolphinsSpotted.length + ' manadas de delfines.';
+            btnResRetry.hidden = false;
+            overlayResult.hidden = false;
+            return;
+        }
+
+        state.submitting = true;
+        resKicker.textContent = 'VALIDANDO EN SERVIDOR...';
+        resTitle.textContent = '🛶 ¡Meta de Los Gigantes alcanzada!';
+        resText.textContent = 'Comprobando tus 4 cuevas, delfines avistados y tiempos de travesía...';
+        btnResRetry.hidden = true;
+        overlayResult.hidden = false;
+
+        window.SMWGame.submitPhase({
+            route_seed: state.challenge.route_seed,
+            mode: state.selectedMode,
+            kayak_id: state.selectedKayak,
+            boarded_kayak: true,
+            caves_visited: cavesVisited,
+            dolphins_spotted: dolphinsSpotted,
+            shells_collected: shellsCollected,
+            finish_reached: true,
+            elapsed_ms: elapsedMs
+        });
+    }
+
+    function handleGameEvent(type, payload) {
+        if (type === 'cave_entered') {
+            OceanAudioSynth.playSfx('caveEnter');
+            showToast('🕳️ Entrando en Cueva ' + payload.order + ': ' + payload.name, 2.6);
+            updateHud();
+        } else if (type === 'cave_deep') {
+            OceanAudioSynth.playSfx('caveDeep');
+            showToast('✨ ¡Cueva ' + payload.order + ' descubierta! Ahora sal al mar', 3.4);
+            updateHud();
+        } else if (type === 'cave_partial_exit') {
+            showToast('🧭 Entra un poco más hasta el cristal luminoso interior', 2.8);
+            updateHud();
+        } else if (type === 'cave_visited') {
+            OceanAudioSynth.playSfx('caveVisited');
+            const doneCount = WorldGeometry.getCaves().filter(c => c.state === 'visited').length;
+            showToast('✓ ¡Cueva ' + payload.order + ' marcada en el mapa! (' + doneCount + '/4)', 3.4);
+            sendProgressUpdate();
+            updateHud();
+        } else if (type === 'dolphin') {
+            OceanAudioSynth.playSfx('dolphin');
+            const sp = MarineLifeSystem.getSpottedIds().length;
+            const tot = MarineLifeSystem.getPods().length;
+            showToast('🐬 ¡Delfines avistados! (' + sp + '/' + tot + ')', 2.8);
+            sendProgressUpdate();
+            updateHud();
+        } else if (type === 'shell') {
+            OceanAudioSynth.playSfx('shell');
+            const sc = MarineLifeSystem.getCollectedShellIds().length;
+            const tot = MarineLifeSystem.getShells().length;
+            showToast((payload.kind === 'merengue' ? '🧁 ¡Merengue marino!' : '🐚 ¡Concha dorada!') + ' (' + sc + '/' + tot + ')', 2.0);
+            updateHud();
+        } else if (type === 'finish_reached') {
+            submitTravesia();
+        }
+    }
+
+    // Eventos de UI (selección de kayak y modo)
+    document.querySelectorAll('#kayak-grid .kyk-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            OceanAudioSynth.init();
+            const kid = btn.getAttribute('data-kayak');
+            if (CONFIG.KAYAKS[kid]) {
+                state.selectedKayak = kid;
+                syncSetupUI();
+                OceanAudioSynth.playSfx('select');
+            }
+        });
+    });
+
+    document.querySelectorAll('#mode-grid .kyk-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            OceanAudioSynth.init();
+            const mid = btn.getAttribute('data-mode');
+            if (CONFIG.MODES[mid]) {
+                state.selectedMode = mid;
+                syncSetupUI();
+                OceanAudioSynth.playSfx('select');
+            }
+        });
+    });
+
+    btnBoard.addEventListener('click', startBoarding);
+    btnSkipBoarding.addEventListener('click', () => {
+        if (state.phase !== 'boarding') return;
+        BoardingCutscene.finishImmediately(state.kayak);
+        enterPlayingState();
+    });
+    btnAlign.addEventListener('click', () => {
+        if (state.phase === 'playing') {
+            KayakPhysics.triggerAlignToRoute(state.kayak);
+            OceanAudioSynth.playSfx('select');
+        }
+    });
+    btnMute.addEventListener('click', () => {
+        OceanAudioSynth.init();
+        OceanAudioSynth.setMuted(!OceanAudioSynth.isMuted());
+        btnMute.textContent = OceanAudioSynth.isMuted() ? '🔇' : '🔊';
+    });
+    btnPause.addEventListener('click', togglePause);
+    btnResume.addEventListener('click', togglePause);
+    btnPauseRetry.addEventListener('click', openSetupOverlay);
+    btnResRetry.addEventListener('click', openSetupOverlay);
+    btnSpotDesktop.addEventListener('click', triggerDolphinSighting);
+
+    btnRestart.addEventListener('click', () => {
+        if (state.submitting) return;
+        btnRestart.disabled = true;
+        if (restartUnlockTimer) window.clearTimeout(restartUnlockTimer);
+        restartUnlockTimer = window.setTimeout(() => { btnRestart.disabled = false; }, 1500);
+        if (window.SMWGame && typeof window.SMWGame.requestRestart === 'function') {
+            window.SMWGame.requestRestart();
+        } else {
+            openSetupOverlay();
+        }
+    });
+    btnExitFs.addEventListener('click', () => {
+        if (window.SMWGame && typeof window.SMWGame.requestExitFullscreen === 'function') {
+            window.SMWGame.requestExitFullscreen();
+        }
+    });
+
+    // Controles de teclado
+    window.addEventListener('keydown', e => {
+        const code = e.code;
+        if (state.phase === 'setup' && (code === 'Space' || code === 'Enter')) {
+            e.preventDefault();
+            startBoarding();
+            return;
+        }
+        if (code === 'ArrowLeft' || code === 'KeyA') { keys.left = true; e.preventDefault(); }
+        if (code === 'ArrowRight' || code === 'KeyD') { keys.right = true; e.preventDefault(); }
+        if (code === 'ArrowUp' || code === 'KeyW') { keys.forward = true; e.preventDefault(); }
+        if (code === 'ArrowDown' || code === 'KeyS') { keys.reverse = true; e.preventDefault(); }
+        if (code === 'Space' || code === 'KeyE') {
+            if (state.phase === 'playing') {
+                e.preventDefault();
+                if (state.spotCandidate) {
+                    triggerDolphinSighting();
+                } else {
+                    // Palada de impulso suave
+                    const fx = Math.sin(state.kayak.yaw);
+                    const fz = Math.cos(state.kayak.yaw);
+                    state.kayak.vx += fx * 5.5;
+                    state.kayak.vz += fz * 5.5;
+                    OceanAudioSynth.playSfx('paddle', 1, state.kayak.inCaveFactor > 0.35);
+                }
+            }
+        }
+        if (code === 'KeyR' && state.phase === 'playing') {
+            KayakPhysics.triggerAlignToRoute(state.kayak);
+            OceanAudioSynth.playSfx('select');
+        }
+        if (code === 'KeyM') {
+            OceanAudioSynth.init();
+            OceanAudioSynth.setMuted(!OceanAudioSynth.isMuted());
+            btnMute.textContent = OceanAudioSynth.isMuted() ? '🔇' : '🔊';
+        }
+        if ((code === 'KeyP' || code === 'Escape') && (state.phase === 'playing' || state.phase === 'paused')) {
+            togglePause();
+        }
+    });
+
+    window.addEventListener('keyup', e => {
+        const code = e.code;
+        if (code === 'ArrowLeft' || code === 'KeyA') keys.left = false;
+        if (code === 'ArrowRight' || code === 'KeyD') keys.right = false;
+        if (code === 'ArrowUp' || code === 'KeyW') keys.forward = false;
+        if (code === 'ArrowDown' || code === 'KeyS') keys.reverse = false;
+    });
+
+    // Controles táctiles multitouch (sin bloquear el minimapa abajo derecha)
+    function bindHoldButton(el, prop) {
+        if (!el) return;
+        const down = e => {
+            e.preventDefault();
+            OceanAudioSynth.init();
+            touch[prop] = true;
+            el.classList.add('pressed');
+        };
+        const up = e => {
+            if (e) e.preventDefault();
+            touch[prop] = false;
+            el.classList.remove('pressed');
+        };
+        el.addEventListener('pointerdown', down);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+        el.addEventListener('pointerleave', up);
+    }
+    bindHoldButton(tbtnLeft, 'left');
+    bindHoldButton(tbtnRight, 'right');
+    bindHoldButton(tbtnPaddle, 'forward');
+    bindHoldButton(tbtnReverse, 'reverse');
+
+    if (tbtnAlign) {
+        tbtnAlign.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            if (state.phase === 'playing') {
+                KayakPhysics.triggerAlignToRoute(state.kayak);
+                OceanAudioSynth.playSfx('select');
+            }
+        });
+    }
+    if (tbtnDolphin) {
+        tbtnDolphin.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            triggerDolphinSighting();
+        });
+    }
+
+    // Determinar qué tramo del trazado en el agua está activo actualmente
+    function getActiveLegIdx() {
+        const caves = WorldGeometry.getCaves();
+        // Si estamos dentro de una cueva concreta, iluminar su tramo!
+        for (let i = 0; i < caves.length; i++) {
+            if (caves[i].state === 'entered' || caves[i].state === 'deep_reached') {
+                return i;
+            }
+        }
+        const obj = KayakPhysics.getNextObjective(state.kayak);
+        if (obj.cave) return obj.cave.order - 1;
+        return 4; // Tramo final hacia la boya de meta
+    }
+
+    // Bucle principal de simulación fija a 60 Hz y renderizado 60 FPS
+    let lastTs = performance.now();
+    let acc = 0;
+    let currentCam = BoardingCutscene.getIdlePierCamera(0);
+
+    function tickFixed(dt) {
+        state.animTime += dt;
+        if (state.toastTimer > 0) {
+            state.toastTimer -= dt;
+            if (state.toastTimer <= 0) {
+                toastEl.hidden = true;
+            }
+        }
+
+        const caves = WorldGeometry.getCaves();
+        const allCavesDone = caves.every(c => c.state === 'visited');
+
+        if (state.phase === 'setup') {
+            currentCam = BoardingCutscene.getIdlePierCamera(state.animTime);
+            MarineLifeSystem.step(dt, state.animTime, state.kayak, false, null);
+            OceanAudioSynth.updateAmbient(0, false, dt);
+            return;
+        }
+
+        if (state.phase === 'boarding') {
+            state.elapsedMs += dt * 1000;
+            const camFrame = BoardingCutscene.step(dt, state.kayak);
+            MarineLifeSystem.step(dt, state.animTime, state.kayak, false, null);
+            OceanAudioSynth.updateAmbient(0, true, dt);
+            if (camFrame) {
+                currentCam = camFrame;
+            } else {
+                enterPlayingState();
+            }
+            return;
+        }
+
+        if (state.phase === 'playing') {
+            state.elapsedMs += dt * 1000;
+            const input = {
+                left: keys.left || touch.left,
+                right: keys.right || touch.right,
+                forward: keys.forward || touch.forward,
+                reverse: keys.reverse || touch.reverse
+            };
+            const modeCfg = CONFIG.MODES[state.selectedMode] || CONFIG.MODES.calm;
+            KayakPhysics.step(state.kayak, input, modeCfg, dt, state.animTime, state.elapsedMs, handleGameEvent);
+
+            const cand = MarineLifeSystem.step(dt, state.animTime, state.kayak, allCavesDone, handleGameEvent);
+            state.spotCandidate = cand;
+
+            const hasTouch = detectTouchDevice();
+            btnSpotDesktop.hidden = !(cand && !hasTouch);
+            tbtnDolphin.hidden = !(cand && hasTouch);
+
+            currentCam = {
+                x: state.kayak.x,
+                y: CONFIG.EYE_HEIGHT_KAYAK + state.kayak.bobY,
+                z: state.kayak.z,
+                yaw: state.kayak.yaw,
+                pitch: state.kayak.pitch,
+                roll: state.kayak.roll,
+                bowReveal: 1,
+                paddleReveal: 1,
+                showMooredKayak: false
+            };
+
+            OceanAudioSynth.updateAmbient(state.kayak.inCaveFactor, true, dt);
+
+            if (state.elapsedMs - state.lastHudUpdateMs >= 250) {
+                state.lastHudUpdateMs = state.elapsedMs;
+                hudTime.textContent = formatTime(state.elapsedMs);
+            }
+        } else {
+            OceanAudioSynth.updateAmbient(state.kayak.inCaveFactor, false, dt);
+        }
+    }
+
+    function mainLoop(nowTs) {
+        const frameDt = Math.min(0.1, Math.max(0, (nowTs - lastTs) / 1000));
+        lastTs = nowTs;
+        acc += frameDt;
+        while (acc >= CONFIG.FIXED_DT) {
+            tickFixed(CONFIG.FIXED_DT);
+            acc -= CONFIG.FIXED_DT;
+        }
+
+        const caves = WorldGeometry.getCaves();
+        const allCavesDone = caves.every(c => c.state === 'visited');
+        const activeLegIdx = getActiveLegIdx();
+        const kayakSpec = CONFIG.KAYAKS[state.selectedKayak] || CONFIG.KAYAKS['merengue-coral'];
+
+        ctx.imageSmoothingEnabled = false;
+        FirstPerson3DRenderer.render(ctx, canvas.width, canvas.height, currentCam, state.kayak, kayakSpec, state.animTime, activeLegIdx, allCavesDone);
+
+        if (!minimapWrap.hidden) {
+            miniCtx.imageSmoothingEnabled = false;
+            MinimapRenderer.render(miniCtx, miniCanvas.width, miniCanvas.height, state.kayak, state.animTime, activeLegIdx, allCavesDone);
+        }
+
+        window.requestAnimationFrame(mainLoop);
+    }
+
+    // Cargar preferencias locales de forma segura bajo sandbox
+    try {
+        const rawPref = window.localStorage.getItem('smw_kayak_pref');
+        if (rawPref) {
+            const pref = JSON.parse(rawPref);
+            if (pref && CONFIG.KAYAKS[pref.kayak]) state.selectedKayak = pref.kayak;
+            if (pref && CONFIG.MODES[pref.mode]) state.selectedMode = pref.mode;
+        }
+    } catch (e) {}
+
+    syncCanvasSize();
+    window.addEventListener('resize', syncCanvasSize);
+    window.addEventListener('orientationchange', syncCanvasSize);
+    if (typeof window.ResizeObserver === 'function' && stageEl) {
+        new window.ResizeObserver(() => syncCanvasSize()).observe(stageEl);
+    }
+
+    initWorldFromChallenge();
+    openSetupOverlay();
+
+    // Puente SMW-GAME-PROTOCOL-1.0
+    if (window.SMWGame) {
+        window.SMWGame.onHostState(applyHostState);
+
+        window.SMWGame.onInit(function (data) {
+            state.phaseValidated = false;
+            state.submitting = false;
+            if (restartUnlockTimer) {
+                window.clearTimeout(restartUnlockTimer);
+                restartUnlockTimer = null;
+            }
+            btnRestart.disabled = false;
+
+            const ch = (data && data.challenge && typeof data.challenge === 'object') ? data.challenge : {};
+            state.challenge = {
+                route_seed: Number(ch.route_seed || 482910),
+                allowed_modes: Array.isArray(ch.allowed_modes) && ch.allowed_modes.length ? ch.allowed_modes : ['calm', 'explorer'],
+                allowed_kayaks: Array.isArray(ch.allowed_kayaks) && ch.allowed_kayaks.length ? ch.allowed_kayaks : ['merengue-coral', 'atlantico-azul', 'sol-canario', 'turquesa-wave'],
+                cave_count: Number(ch.cave_count || 4),
+                caves: Array.isArray(ch.caves) && ch.caves.length === 4 ? ch.caves : null,
+                dolphin_pod_count: Number(ch.dolphin_pod_count || 4),
+                dolphin_pods: Array.isArray(ch.dolphin_pods) && ch.dolphin_pods.length ? ch.dolphin_pods : ['pod-1', 'pod-2', 'pod-3', 'pod-4'],
+                shell_count: Number(ch.shell_count || 8),
+                shells: Array.isArray(ch.shells) && ch.shells.length ? ch.shells : ['shell-1', 'shell-2', 'shell-3', 'shell-4', 'shell-5', 'shell-6', 'shell-7', 'shell-8'],
+                min_realistic_ms: Number(ch.min_realistic_ms || 25000)
+            };
+
+            if (ch.title) setupTitle.textContent = '🛶 ' + ch.title;
+            if (ch.instructions) setupSubtitle.textContent = ch.instructions;
+
+            initWorldFromChallenge();
+            clearBanner();
+            openSetupOverlay();
+            syncCanvasSize();
+
+            window.SMWGame.sendStarted();
+            window.SMWGame.sendProgress('En el embarcadero de Los Gigantes · Listo para subir al kayak');
+        });
+
+        window.SMWGame.onValidationResult(function (res) {
+            state.submitting = false;
+            state.phase = 'ended';
+            if (res && res.validated) {
+                state.phaseValidated = true;
+                const fragText = res.fragment_code ? (' · Fragmento ' + res.fragment_code) : '';
+                showBanner((res.feedback || '¡Travesía superada!') + fragText, 'ok');
+                resKicker.textContent = '¡MISIÓN VALIDADA · ' + (res.fragment_code || 'KAY-8R4') + '!';
+                resTitle.textContent = '🏆 ¡Sello Marino de Los Gigantes desbloqueado!';
+                resText.textContent = res.feedback || '¡Has completado la travesía en kayak por las 4 cuevas de Los Gigantes!';
+                btnResRetry.hidden = true;
+                overlayResult.hidden = false;
+            } else {
+                const msg = (res && res.feedback) ? res.feedback : 'No se pudo validar la travesía. Inténtalo de nuevo.';
+                showBanner(msg, 'warn');
+                resKicker.textContent = 'VALIDACIÓN PENDIENTE';
+                resTitle.textContent = '¡Vuelve a remar por Los Gigantes!';
+                resText.textContent = msg;
+                btnResRetry.hidden = false;
+                overlayResult.hidden = false;
+            }
+        });
+
+        window.SMWGame.onError(function (err) {
+            state.submitting = false;
+            btnRestart.disabled = false;
+            showBanner((err && err.message) ? err.message : 'Error de comunicación con la plataforma.', 'warn');
+        });
+
+        window.SMWGame.ready({
+            capabilities: {
+                integrated_fullscreen_ui: true
+            }
+        });
+    } else {
+        state.standaloneMode = true;
+        showBanner('Modo práctica local (sin SDK de plataforma). El progreso solo se guarda desde Super Marta World.', 'warn');
+    }
+
+    window.requestAnimationFrame(mainLoop);
+})();
+</script>
+</body>
+</html>

@@ -65,9 +65,9 @@ INSERT INTO `missions` (
 (
     @world_tenerife_id, 'tenerife-kayak-los-gigantes', 'TFN-05',
     'Kayak con delfines en Los Gigantes', 'Costa Oeste · Acantilados',
-    'Rema junto a los impresionantes acantilados de Los Gigantes y avista delfines en libertad.',
-    'Navega en kayak por aguas cristalinas al pie de muros volcánicos gigantescos. Sigue el rastro de burbujas, fotografía delfines con respeto y cuida el océano.',
-    'dolphin', NULL, 21.50, 56.50, 0, 1, 1, 5, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
+    'Sube al kayak en 3D en primera persona frente a Los Gigantes, sigue la ruta luminosa sobre el agua, entra y sal de las 4 cuevas marinas y avista delfines en libertad.',
+    '¡Zarpa desde la caleta de Los Gigantes! Sube a tu kayak en primera persona, sigue el trazado luminoso sobre el Atlántico y el minimapa para entrar y salir de las 4 cuevas marinas volcánicas, acompaña a los delfines en libertad y cruza la boya final para conseguir tu Sello Marino.',
+    'dolphin', 'tenerife-kayak-los-gigantes', 21.50, 56.50, 0, 1, 1, 5, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
 ),
 (
     @world_tenerife_id, 'tenerife-norte-isla', 'TFN-06',
@@ -131,6 +131,11 @@ DELETE FROM `mission_phases`
 WHERE `mission_id` = @m_hardrock
   AND `phase_code` IN ('check-in-ritmo', 'llave-suite');
 
+-- Eliminar las antiguas fases provisionales de Kayak con delfines en Los Gigantes para dejar la fase jugable real
+DELETE FROM `mission_phases`
+WHERE `mission_id` = @m_kayak
+  AND `phase_code` IN ('remada-acantilados', 'avistamiento-delfines');
+
 -- Eliminar las antiguas fases provisionales de Excursión en buggy por el Teide para dejar la fase jugable real
 DELETE FROM `mission_phases`
 WHERE `mission_id` = @m_buggy
@@ -157,8 +162,8 @@ INSERT INTO `mission_phases` (
 (@m_parasail, 'despegue-lancha', 'Preparar el paracaídas', 'Comprueba el viento y engancha el arnés con seguridad.', 1, 'quiz', 'server_challenge', NULL, 'PAR-2N6', 3, 'active'),
 (@m_parasail, 'vuelo-bahia', 'Vuelo sobre la costa sur', 'Planea entre las corrientes cálidas recogiendo estrellas del cielo.', 2, 'skill', 'server_challenge', NULL, 'PAR-6V9', 3, 'active'),
 
-(@m_kayak, 'remada-acantilados', 'Ruta por Los Gigantes', 'Sigue las boyas de exploración junto a los grandes acantilados.', 1, 'exploration', 'server_challenge', NULL, 'KAY-5P3', 3, 'active'),
-(@m_kayak, 'avistamiento-delfines', 'Avistamiento de delfines', 'Identifica las señales del océano y fotografía a los delfines sin molestarlos.', 2, 'memory', 'server_challenge', NULL, 'KAY-8R4', 3, 'active'),
+-- Misión 4 jugable: Kayak con delfines en Los Gigantes (TFN-05 · Fase única: Travesía 3D en Kayak)
+(@m_kayak, 'kayak-cuevas-delfines', 'Travesía 3D en Kayak · 4 Cuevas y Delfines', 'Sube al kayak en Los Gigantes, sigue el trazado luminoso sobre el agua y el minimapa, entra y sal de las 4 cuevas marinas y avista a los delfines en libertad.', 1, 'exploration', 'server_challenge', JSON_OBJECT('modes', JSON_ARRAY('calm', 'explorer'), 'kayaks', JSON_ARRAY('merengue-coral', 'atlantico-azul', 'sol-canario', 'turquesa-wave'), 'cave_count', 4, 'dolphin_pod_count', 4, 'shell_count', 8), 'KAY-8R4', 25, 'active'),
 
 (@m_norte, 'sendero-laurisilva', 'El bosque de laurisilva', 'Encuentra las pistas ocultas entre helechos y niebla mágica.', 1, 'exploration', 'server_challenge', NULL, 'NOR-3T7', 3, 'active'),
 (@m_norte, 'mirador-nubes', 'Acertijo del mirador del norte', 'Resuelve los enigmas botánicos y geográficos del valle.', 2, 'quiz', 'server_challenge', NULL, 'NOR-7W2', 3, 'active'),

@@ -23,6 +23,7 @@ final class GameChallengeRegistry
             'tenerife-airport' => $this->createTenerifeAirportChallenge($phaseCode, $phaseConfig),
             'tenerife-hard-rock' => $this->createTenerifeHardRockChallenge($phaseCode, $phaseConfig),
             'tenerife-buggy-teide' => $this->createTenerifeBuggyTeideChallenge($phaseCode, $phaseConfig),
+            'tenerife-kayak-los-gigantes' => $this->createTenerifeKayakLosGigantesChallenge($phaseCode, $phaseConfig),
             default => throw new RuntimeException("No existe un generador de retos registrado para el módulo '{$gameModule}'."),
         };
     }
@@ -44,6 +45,7 @@ final class GameChallengeRegistry
             'tenerife-airport' => $this->validateTenerifeAirportSubmission($phaseCode, $serverSecret, $submission),
             'tenerife-hard-rock' => $this->validateTenerifeHardRockSubmission($phaseCode, $serverSecret, $submission),
             'tenerife-buggy-teide' => $this->validateTenerifeBuggyTeideSubmission($phaseCode, $serverSecret, $submission),
+            'tenerife-kayak-los-gigantes' => $this->validateTenerifeKayakLosGigantesSubmission($phaseCode, $serverSecret, $submission),
             default => ['ok' => false, 'score' => 0, 'feedback' => 'Módulo de validación no reconocido.'],
         };
     }
@@ -1361,6 +1363,352 @@ final class GameChallengeRegistry
             'ok' => true,
             'score' => $score,
             'feedback' => "{$medalLabel} Puesto: {$finishPosition}º/{$expectedTotalRacers} · Nivel: {$diffLabel} · Tiempo: {$timeStr} · Muestras: {$mineralCount}/{$totalMinerals} · Puntuación: {$score}/100.",
+        ];
+    }
+
+    /**
+     * Generador de retos en servidor para la misión Kayak con delfines en Los Gigantes (TFN-05):
+     * - Fase única ('kayak-cuevas-delfines'): Travesía 3D en primera persona con embarque en el kayak,
+     *   trazado luminoso sobre el agua, 4 cuevas marinas navegables (entrar y salir) y delfines en libertad.
+     *
+     * @param array<string, mixed> $phaseConfig
+     * @return array{client_payload: array<string, mixed>, server_secret: array<string, mixed>}
+     */
+    private function createTenerifeKayakLosGigantesChallenge(string $phaseCode, array $phaseConfig): array
+    {
+        if ($phaseCode !== 'kayak-cuevas-delfines') {
+            throw new RuntimeException("Fase no soportada en tenerife-kayak-los-gigantes: {$phaseCode}");
+        }
+
+        $validModes = ['calm', 'explorer'];
+        $cfgModes = is_array($phaseConfig['modes'] ?? null)
+            ? $phaseConfig['modes']
+            : (is_array($phaseConfig['allowed_modes'] ?? null) ? $phaseConfig['allowed_modes'] : $validModes);
+        $allowedModes = array_values(array_intersect(
+            $validModes,
+            array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $cfgModes)
+        ));
+        if ($allowedModes === []) {
+            $allowedModes = $validModes;
+        }
+
+        $validKayaks = ['merengue-coral', 'atlantico-azul', 'sol-canario', 'turquesa-wave'];
+        $cfgKayaks = is_array($phaseConfig['kayaks'] ?? null)
+            ? $phaseConfig['kayaks']
+            : (is_array($phaseConfig['allowed_kayaks'] ?? null) ? $phaseConfig['allowed_kayaks'] : $validKayaks);
+        $allowedKayaks = array_values(array_intersect(
+            $validKayaks,
+            array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $cfgKayaks)
+        ));
+        if ($allowedKayaks === []) {
+            $allowedKayaks = $validKayaks;
+        }
+
+        $caveCount = 4;
+        $dolphinPodCount = max(3, min(5, (int) ($phaseConfig['dolphin_pod_count'] ?? 4)));
+        $shellCount = max(6, min(12, (int) ($phaseConfig['shell_count'] ?? 8)));
+        $routeSeed = random_int(1000, 999999);
+
+        $caves = [
+            [
+                'id' => 'cave-1',
+                'order' => 1,
+                'name' => 'Cueva del Eco Basáltico',
+                'theme' => 'basalt',
+            ],
+            [
+                'id' => 'cave-2',
+                'order' => 2,
+                'name' => 'Gruta de la Luz Turquesa',
+                'theme' => 'turquoise',
+            ],
+            [
+                'id' => 'cave-3',
+                'order' => 3,
+                'name' => 'Cueva de los Cristales Marinos',
+                'theme' => 'crystal',
+            ],
+            [
+                'id' => 'cave-4',
+                'order' => 4,
+                'name' => 'Cueva del Delfín Guardián',
+                'theme' => 'guardian',
+            ],
+        ];
+        $caveIds = array_map(static fn (array $c): string => (string) $c['id'], $caves);
+
+        $dolphinPods = [];
+        for ($p = 1; $p <= $dolphinPodCount; $p++) {
+            $dolphinPods[] = 'pod-' . $p;
+        }
+
+        $shells = [];
+        for ($s = 1; $s <= $shellCount; $s++) {
+            $shells[] = 'shell-' . $s;
+        }
+
+        $minRealisticMs = 25000;
+
+        return [
+            'client_payload' => [
+                'mode' => 'kayak-cuevas-delfines',
+                'title' => 'Travesía 3D en Kayak · Los Gigantes',
+                'instructions' => 'Sube al kayak desde el embarcadero, sigue el trazado luminoso sobre el agua y el minimapa, entra hasta el interior y vuelve a salir de las 4 cuevas marinas, avista delfines en libertad y cruza la boya final.',
+                'route_seed' => $routeSeed,
+                'allowed_modes' => $allowedModes,
+                'allowed_kayaks' => $allowedKayaks,
+                'cave_count' => $caveCount,
+                'caves' => $caves,
+                'dolphin_pod_count' => $dolphinPodCount,
+                'dolphin_pods' => $dolphinPods,
+                'shell_count' => $shellCount,
+                'shells' => $shells,
+                'min_realistic_ms' => $minRealisticMs,
+            ],
+            'server_secret' => [
+                'route_seed' => $routeSeed,
+                'allowed_modes' => $allowedModes,
+                'allowed_kayaks' => $allowedKayaks,
+                'caves' => $caveIds,
+                'dolphin_pods' => $dolphinPods,
+                'shells' => $shells,
+                'min_realistic_ms' => $minRealisticMs,
+            ],
+        ];
+    }
+
+    /**
+     * Validación en servidor de la travesía 3D en kayak por Los Gigantes.
+     *
+     * @param array<string, mixed> $serverSecret
+     * @param array<string, mixed> $submission
+     * @return array{ok: bool, score: int, feedback: string}
+     */
+    private function validateTenerifeKayakLosGigantesSubmission(
+        string $phaseCode,
+        array $serverSecret,
+        array $submission
+    ): array {
+        if ($phaseCode !== 'kayak-cuevas-delfines') {
+            return ['ok' => false, 'score' => 0, 'feedback' => 'Fase desconocida en Kayak con delfines en Los Gigantes.'];
+        }
+
+        $expectedSeed = (int) ($serverSecret['route_seed'] ?? 0);
+        $submittedSeed = (int) ($submission['route_seed'] ?? -1);
+        if ($expectedSeed <= 0 || $submittedSeed !== $expectedSeed) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'La travesía no coincide con la sesión activa del servidor. Reinicia la misión para volver a navegar.',
+            ];
+        }
+
+        $allowedModes = is_array($serverSecret['allowed_modes'] ?? null)
+            ? $serverSecret['allowed_modes']
+            : ['calm', 'explorer'];
+        $allowedKayaks = is_array($serverSecret['allowed_kayaks'] ?? null)
+            ? $serverSecret['allowed_kayaks']
+            : ['merengue-coral', 'atlantico-azul', 'sol-canario', 'turquesa-wave'];
+
+        $mode = strtolower(trim((string) ($submission['mode'] ?? '')));
+        if (!in_array($mode, $allowedModes, true)) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El modo de navegación seleccionado no es válido.',
+            ];
+        }
+
+        $kayakId = strtolower(trim((string) ($submission['kayak_id'] ?? '')));
+        if (!in_array($kayakId, $allowedKayaks, true)) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El diseño de kayak seleccionado no es válido.',
+            ];
+        }
+
+        $boardedKayak = ($submission['boarded_kayak'] ?? false) === true;
+        if (!$boardedKayak) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'Debes subir al kayak en el embarcadero antes de iniciar la travesía.',
+            ];
+        }
+
+        $finishReached = ($submission['finish_reached'] ?? false) === true;
+        if (!$finishReached) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'Cruza la Boya de Meta tras completar las 4 cuevas marinas para terminar la travesía.',
+            ];
+        }
+
+        $minRealisticMs = max(25000, (int) ($serverSecret['min_realistic_ms'] ?? 25000));
+        $elapsedMs = (int) ($submission['elapsed_ms'] ?? 0);
+        if ($elapsedMs < $minRealisticMs || $elapsedMs > (45 * 60 * 1000)) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El tiempo total de la travesía no es coherente. Navega con calma por las 4 cuevas hasta la meta.',
+            ];
+        }
+
+        $expectedCaves = is_array($serverSecret['caves'] ?? null)
+            ? array_values(array_map('strval', $serverSecret['caves']))
+            : ['cave-1', 'cave-2', 'cave-3', 'cave-4'];
+        $expectedCaveSet = array_fill_keys($expectedCaves, true);
+
+        $cavesVisitedRaw = is_array($submission['caves_visited'] ?? null)
+            ? $submission['caves_visited']
+            : [];
+
+        $validatedCaves = [];
+        $intervals = [];
+        foreach ($cavesVisitedRaw as $entry) {
+            if (!is_array($entry) || !is_string($entry['id'] ?? null)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El registro de cuevas visitadas no tiene un formato válido.',
+                ];
+            }
+            $cid = trim((string) $entry['id']);
+            if ($cid === '' || !isset($expectedCaveSet[$cid]) || isset($validatedCaves[$cid])) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Se han detectado cuevas duplicadas o no válidas en el registro.',
+                ];
+            }
+
+            $enteredAt = (int) ($entry['entered_at_ms'] ?? -1);
+            $deepReachedAt = (int) ($entry['deep_reached_at_ms'] ?? -1);
+            $exitedAt = (int) ($entry['exited_at_ms'] ?? -1);
+
+            if (
+                $enteredAt < 2000
+                || $deepReachedAt <= ($enteredAt + 800)
+                || $exitedAt <= ($deepReachedAt + 800)
+                || $exitedAt > ($elapsedMs + 1000)
+            ) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'En cada cueva debes entrar hasta el interior luminoso y volver a salir al mar abierto.',
+                ];
+            }
+
+            $validatedCaves[$cid] = true;
+            $intervals[] = [
+                'id' => $cid,
+                'start' => $enteredAt,
+                'end' => $exitedAt,
+            ];
+        }
+
+        if (count($validatedCaves) !== count($expectedCaves)) {
+            $missing = count($expectedCaves) - count($validatedCaves);
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => "Todavía te faltan {$missing} cuevas marinas por explorar y cerrar (entrar y salir) antes de llegar a la meta.",
+            ];
+        }
+
+        // Comprobar que no existen dos cuevas visitadas simultáneamente con intervalos imposibles solapados
+        usort($intervals, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+        $prevEnd = -1;
+        foreach ($intervals as $iv) {
+            if ($prevEnd > 0 && $iv['start'] < $prevEnd) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Los tiempos de entrada y salida de las cuevas se solapan de forma no válida.',
+                ];
+            }
+            $prevEnd = $iv['end'];
+        }
+
+        $expectedPods = is_array($serverSecret['dolphin_pods'] ?? null)
+            ? array_values(array_map('strval', $serverSecret['dolphin_pods']))
+            : ['pod-1', 'pod-2', 'pod-3', 'pod-4'];
+        $podSet = array_fill_keys($expectedPods, true);
+        $podsRaw = is_array($submission['dolphins_spotted'] ?? null) ? $submission['dolphins_spotted'] : [];
+        $seenPods = [];
+        foreach ($podsRaw as $pVal) {
+            if (!is_string($pVal)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El registro de manadas de delfines avistadas no es válido.',
+                ];
+            }
+            $cleanPid = trim($pVal);
+            if ($cleanPid === '' || !isset($podSet[$cleanPid]) || isset($seenPods[$cleanPid])) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Se han detectado avistamientos de delfines no válidos o duplicados.',
+                ];
+            }
+            $seenPods[$cleanPid] = true;
+        }
+
+        $expectedShells = is_array($serverSecret['shells'] ?? null)
+            ? array_values(array_map('strval', $serverSecret['shells']))
+            : ['shell-1', 'shell-2', 'shell-3', 'shell-4', 'shell-5', 'shell-6', 'shell-7', 'shell-8'];
+        $shellSet = array_fill_keys($expectedShells, true);
+        $shellsRaw = is_array($submission['shells_collected'] ?? null) ? $submission['shells_collected'] : [];
+        $seenShells = [];
+        foreach ($shellsRaw as $sVal) {
+            if (!is_string($sVal)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El registro de conchas y merengues recogidos no es válido.',
+                ];
+            }
+            $cleanSid = trim($sVal);
+            if ($cleanSid === '' || !isset($shellSet[$cleanSid]) || isset($seenShells[$cleanSid])) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Se han detectado conchas o merengues no válidos o duplicados.',
+                ];
+            }
+            $seenShells[$cleanSid] = true;
+        }
+
+        $validDolphins = count($seenPods);
+        $totalDolphins = max(1, count($expectedPods));
+        $validShells = count($seenShells);
+        $totalShells = max(1, count($expectedShells));
+
+        $dolphinBonus = (int) round(($validDolphins / $totalDolphins) * 18);
+        $shellBonus = (int) round(($validShells / $totalShells) * 10);
+        if ($mode === 'explorer') {
+            $modeBonus = 7;
+        } else {
+            $modeBonus = ($validDolphins >= $totalDolphins && $validShells >= (int) ceil($totalShells / 2))
+                ? 4
+                : ($elapsedMs <= 240000 ? 3 : 2);
+        }
+
+        $score = min(100, 65 + $dolphinBonus + $shellBonus + $modeBonus);
+
+        $totalSec = $elapsedMs / 1000.0;
+        $mins = (int) floor($totalSec / 60.0);
+        $secs = $totalSec - ($mins * 60.0);
+        $timeStr = sprintf('%d:%04.1f', $mins, $secs);
+        $modeLabel = $mode === 'explorer' ? 'Explorador Atlántico' : 'Paseo Tranquilo';
+
+        return [
+            'ok' => true,
+            'score' => $score,
+            'feedback' => "🛶 ¡TRAVESÍA POR LOS GIGANTES COMPLETADA! Cuevas: 4/4 · Delfines: {$validDolphins}/{$totalDolphins} · Conchas: {$validShells}/{$totalShells} · Modo: {$modeLabel} · Tiempo: {$timeStr} · Puntuación: {$score}/100.",
         ];
     }
 }
