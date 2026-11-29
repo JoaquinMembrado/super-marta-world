@@ -5,6 +5,7 @@ declare(strict_types=1);
 /** @var array<string, string> $suspendReasons */
 /** @var array<string, string> $unsuspendReasons */
 /** @var array<string, mixed>|null $moderationOld */
+/** @var int|null $userSuggestionsCount */
 /** @var string $csrfField */
 
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -113,6 +114,15 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
             <span>Red social</span>
             <strong><?= (int) $soc['friends_count'] ?> amigos</strong>
             <small><?= (int) $soc['invited_count'] ?> invitados · <?= (int) $soc['blocks_count'] ?> bloqueos</small>
+        </div>
+        <div class="adm-mini-stat">
+            <span>Taller de Ideas</span>
+            <strong><?= (int) ($userSuggestionsCount ?? 0) ?> <?= ((int) ($userSuggestionsCount ?? 0)) === 1 ? 'idea' : 'ideas' ?></strong>
+            <small>
+                <a href="/merengue/suggestions?q=<?= rawurlencode((string) $u['player_id']) ?>" class="adm-inline-link">
+                    Ver en Buzón de ideas →
+                </a>
+            </small>
         </div>
     </div>
 </section>

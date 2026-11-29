@@ -16,6 +16,7 @@ use SMW\Services\AdminAuthService;
 use SMW\Services\AdminUserManagementService;
 use SMW\Services\AuditLogger;
 use SMW\Services\RateLimiter;
+use SMW\Services\SuggestionService;
 
 final class AdminUsersController
 {
@@ -53,7 +54,8 @@ final class AdminUsersController
         private readonly AdminUserManagementService $userManagement,
         private readonly RateLimiter $rateLimiter,
         private readonly SessionManager $sessionManager,
-        private readonly AdminAccountModerationService $moderation
+        private readonly AdminAccountModerationService $moderation,
+        private readonly ?SuggestionService $suggestions = null
     ) {
     }
 
@@ -135,6 +137,7 @@ final class AdminUsersController
         }
 
         $moderationContext = $this->moderation->getModerationContext($userId);
+        $userSuggestionsCount = $this->suggestions !== null ? $this->suggestions->countForUser($userId) : 0;
 
         $this->audit->logAdmin(
             (int) $admin['id'],
@@ -148,6 +151,7 @@ final class AdminUsersController
         return $this->renderAdmin($admin, 'admin/user_detail', (string) $detail['user']['nickname'] . ' · Ficha', [
             'detail' => $detail,
             'moderation' => $moderationContext,
+            'userSuggestionsCount' => $userSuggestionsCount,
             'suspendReasons' => AdminAccountModerationService::suspendReasonCodes(),
             'unsuspendReasons' => AdminAccountModerationService::unsuspendReasonCodes(),
             'moderationOld' => is_array($moderationOld) ? $moderationOld : null,
@@ -876,6 +880,8 @@ final class AdminUsersController
      */
     private function renderAdmin(array $admin, string $template, string $title, array $data, int $status = 200): Response
     {
+        $pendingSuggestionsCount = $this->suggestions !== null ? $this->suggestions->countNewSuggestions() : 0;
+
         $html = $this->view->render($template, array_merge($data, [
             'pageTitle' => $title . ' — Merengue Admin · ' . (string) $this->config->get('app.name', 'Super Marta World'),
             'currentAdmin' => $admin,
@@ -883,6 +889,7 @@ final class AdminUsersController
             'activeNav' => (string) ($data['activeNav'] ?? 'users'),
             'loadGraphs' => (bool) ($data['loadGraphs'] ?? false),
             'adminFlash' => is_array($data['adminFlash'] ?? null) ? $data['adminFlash'] : null,
+            'pendingSuggestionsCount' => $pendingSuggestionsCount,
         ]), 'layouts/admin');
 
         return Response::html($html, $status, self::ADMIN_HEADERS);

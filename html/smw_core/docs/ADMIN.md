@@ -168,7 +168,20 @@ Al ejecutar `POST /merengue/users/{id}/unsuspend`:
 
 ---
 
-## 7. Privacidad de menores y uso responsable
+## 7. Buzón de ideas y sugerencias (`/merengue/suggestions`)
+
+El panel `/merengue` integra la bandeja de gestión del **«Taller de Ideas» (`/ideas`)**, permitiendo revisar, priorizar y responder de forma unidireccional a las sugerencias enviadas por los jugadores:
+
+- **Navegación y contador:** enlace `💡 Buzón de ideas` en la barra superior de `views/layouts/admin.php` con badge numérico de sugerencias en estado `new` (sin leer). Además, en la ficha del jugador (`/merengue/users/{id}`) se muestra el número de ideas enviadas por ese jugador con enlace filtrado a `/merengue/suggestions?q={player_id}`.
+- **KPIs y filtros combinables (`GET /merengue/suggestions`):** Total de ideas, Sin leer (`new`), Fallos urgentes (`bug` + `blocker`), En marcha (`planned`) y Hechas realidad (`done`). Filtrable por estado, categoría, lugar, emoción/impacto y búsqueda textual (`nickname`, `player_id` o texto), sin exponer nunca el correo electrónico del jugador.
+- **Ficha de detalle y gestión (`GET /merengue/suggestions/{id}` y `POST /merengue/suggestions/{id}/update`):**
+  - Muestra jugador (enlace a `/merengue/users/{user_id}` sin email), categoría, lugar (+ sublugar), emoción/impacto, pistas rápidas, respuestas con las preguntas originales y contexto técnico seguro (`mobile`/`tablet`/`desktop`, `standalone`/`browser`, `source_path`).
+  - Permite cambiar el estado (`new`, `reviewing`, `planned`, `done`, `archived`), escribir una **respuesta amigable opcional** (máx. 280 caracteres, con 4 botones de plantilla en 1 clic vía `data-reply-template` en `assets/js/smw-admin.js`), marcar el aviso a `/notifications` (`suggestion_status_updated`) y añadir una **nota interna privada** (máx. 500 caracteres, jamás visible para el jugador).
+  - Todas las actualizaciones validan sesión de administrador, token CSRF (`Csrf::validate()`), *rate limiting* (`admin_suggestion_update`: `60` / `600 s`), aplican PRG (`admin_flash`) y registran `admin_suggestion_updated` en `audit_logs` sin texto libre ni PII.
+
+---
+
+## 8. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 

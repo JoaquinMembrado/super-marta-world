@@ -142,6 +142,24 @@ final class NotificationService
             ? $payload['fragment_code']
             : '';
 
+        if ($type === 'suggestion_status_updated') {
+            $suggestionStatus = isset($payload['status']) && is_string($payload['status'])
+                ? $payload['status']
+                : '';
+            $hasReply = !empty($payload['has_reply']);
+            $replySuffix = $hasReply ? ' ¡El creador te ha dejado un mensaje en el Taller de Ideas!' : '';
+
+            return match ($suggestionStatus) {
+                'reviewing' => '👀 ¡Tu idea ya ha sido leída por el creador!' . ($hasReply ? $replySuffix : ' Gracias por ayudar a mejorar Super Marta World.'),
+                'planned' => '🛠️ ¡Tu idea está en marcha! Nos encanta y vamos a prepararla.' . $replySuffix,
+                'done' => '🎉 ¡Tu idea ya es realidad en Super Marta World!' . ($hasReply ? $replySuffix : ' ¡Entra a descubrirlo!'),
+                'archived' => '💛 ¡Gracias por compartir tu idea! La guardamos en el cofre de ideas.' . $replySuffix,
+                default => $hasReply
+                    ? '💡 Tienes un mensaje nuevo del creador sobre tu idea en el Taller de Ideas.'
+                    : '💡 Hay una novedad sobre tu idea en el Taller de Ideas.',
+            };
+        }
+
         return match ($type) {
             'friendship_received' => "{$actorNick}" . ($actorId !== '' ? " ({$actorId})" : '') . ' te ha enviado una solicitud de amistad.',
             'friendship_accepted' => "{$actorNick}" . ($actorId !== '' ? " ({$actorId})" : '') . ' ha aceptado tu solicitud de amistad.',

@@ -958,3 +958,23 @@ body.smw-page-home .smw-main {
         animation: none;
     }
 }
+
+.smw-footer-ideas-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--smw-accent-sun);
+    font-weight: 700;
+    text-decoration: none;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(247, 201, 72, 0.12);
+    border: 1px solid rgba(247, 201, 72, 0.4);
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.smw-footer-ideas-link:hover {
+    background: rgba(247, 201, 72, 0.22);
+    color: #fde68a;
+    text-decoration: none;
+}

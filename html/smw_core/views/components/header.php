@@ -8,6 +8,13 @@ $unread = (int) ($unreadNotifications ?? 0);
 $isLoggedIn = !empty($currentUser) && is_array($currentUser);
 // Mantener la ruta /worlds disponible para futuros mundos; ocultar la pestaña mientras solo exista Tenerife.
 $showWorldsTab = false;
+$headerIdeasHref = '/ideas';
+if ($isLoggedIn) {
+    $safeHeaderFrom = \SMW\Services\SuggestionService::sanitizeInternalFromPath((string) ($_SERVER['REQUEST_URI'] ?? ''));
+    if ($safeHeaderFrom !== '') {
+        $headerIdeasHref = '/ideas?from=' . rawurlencode($safeHeaderFrom);
+    }
+}
 ?>
 <header class="smw-header">
     <div class="smw-container smw-header-inner">
@@ -49,6 +56,7 @@ $showWorldsTab = false;
                         <a href="/profile" class="smw-dropdown-item">👤 Mi perfil</a>
                         <a href="/friends" class="smw-dropdown-item">🤝 Amigos</a>
                         <a href="/invitations" class="smw-dropdown-item">🎟️ Invitaciones</a>
+                        <a href="<?= $e($headerIdeasHref) ?>" class="smw-dropdown-item">💡 Ideas</a>
                         <a href="/blocks" class="smw-dropdown-item">🚫 Bloqueos</a>
                         <div class="smw-dropdown-divider"></div>
                         <form method="post" action="/logout" class="smw-dropdown-form">

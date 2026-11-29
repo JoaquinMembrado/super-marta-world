@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use SMW\Controllers\AdminAuthController;
+use SMW\Controllers\AdminSuggestionsController;
 use SMW\Controllers\AdminUsersController;
 use SMW\Controllers\AuthController;
 use SMW\Controllers\FriendshipController;
@@ -12,6 +13,7 @@ use SMW\Controllers\HomeController;
 use SMW\Controllers\InvitationController;
 use SMW\Controllers\NotificationController;
 use SMW\Controllers\ProfileController;
+use SMW\Controllers\SuggestionController;
 use SMW\Controllers\WorldController;
 use SMW\Core\Config;
 use SMW\Core\Database;
@@ -41,6 +43,7 @@ use SMW\Services\PlayerIdGenerator;
 use SMW\Services\ProfileService;
 use SMW\Services\RateLimiter;
 use SMW\Services\SocialService;
+use SMW\Services\SuggestionService;
 use SMW\Services\WorldService;
 
 $projectRoot = __DIR__ . '/smw_core';
@@ -116,6 +119,7 @@ $adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $s
 $adminAnalyticsService = new AdminAnalyticsService($database, $config, $profileService, $worldService);
 $adminUserManagementService = new AdminUserManagementService($database, $profileService, $adminAnalyticsService, $auditLogger);
 $adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config);
+$suggestionService = new SuggestionService($database, $config, $worldService, $notificationService, $auditLogger);
 
 $homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
 $authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter, $invitationService);
@@ -123,11 +127,13 @@ $profileController = new ProfileController($config, $view, $csrf, $authService, 
 $invitationController = new InvitationController($config, $view, $csrf, $authService, $invitationService, $notificationService, $rateLimiter, $sessionManager, $mailer, $auditLogger);
 $friendshipController = new FriendshipController($config, $view, $csrf, $authService, $socialService, $notificationService, $rateLimiter, $sessionManager);
 $notificationController = new NotificationController($config, $view, $csrf, $authService, $notificationService, $sessionManager);
+$suggestionController = new SuggestionController($config, $view, $csrf, $authService, $suggestionService, $notificationService, $rateLimiter, $sessionManager);
 $worldController = new WorldController($config, $view, $csrf, $authService, $worldService, $notificationService);
 $gameSandboxController = new GameSandboxController($config, $authService);
 $gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
 $adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager);
-$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService);
+$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService, $suggestionService);
+$adminSuggestionsController = new AdminSuggestionsController($config, $view, $csrf, $adminAuthService, $suggestionService, $rateLimiter, $sessionManager);
 
 $router = new Router();
 
@@ -179,6 +185,10 @@ $router->post('/blocks/remove', static fn (Request $req): Response => $friendshi
 $router->get('/notifications', static fn (): Response => $notificationController->index());
 $router->post('/notifications/read', static fn (Request $req): Response => $notificationController->markRead($req));
 
+// Taller de Ideas (Buzón visual y guiado de sugerencias infantil)
+$router->get('/ideas', static fn (Request $req): Response => $suggestionController->index($req));
+$router->post('/ideas', static fn (Request $req): Response => $suggestionController->create($req));
+
 // Rutas de Fase 3: Mundos, Mapa de Tenerife, Misiones y Minijuegos aislados
 $router->get('/worlds', static fn (): Response => $worldController->index());
 $router->get('/worlds/{worldSlug}', static fn (Request $req, array $params): Response => $worldController->showWorld($params));
@@ -210,8 +220,11 @@ $router->get('/merengue/users/{id}/delete', static fn (Request $req, array $para
 $router->post('/merengue/users/{id}/delete', static fn (Request $req, array $params): Response => $adminUsersController->delete($req, $params));
 $router->get('/merengue/api/users/{id}/invitation-graph', static fn (Request $req, array $params): Response => $adminUsersController->invitationGraph($req, $params));
 $router->get('/merengue/api/users/{id}/friendship-graph', static fn (Request $req, array $params): Response => $adminUsersController->friendshipGraph($req, $params));
+$router->get('/merengue/suggestions', static fn (Request $req): Response => $adminSuggestionsController->index($req));
+$router->get('/merengue/suggestions/{id}', static fn (Request $req, array $params): Response => $adminSuggestionsController->show($req, $params));
+$router->post('/merengue/suggestions/{id}/update', static fn (Request $req, array $params): Response => $adminSuggestionsController->update($req, $params));
 
-$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $adminAuthService, $csrf, $notificationService): Response {
+$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $adminAuthService, $csrf, $notificationService, $suggestionService): Response {
     $headers = $statusCode === 405 && $allowedMethods !== []
         ? ['Allow' => implode(', ', $allowedMethods)]
         : [];
@@ -244,6 +257,7 @@ $response = $router->dispatch($request, static function (int $statusCode, string
             ], $statusCode, $adminHeaders);
         }
 
+        $adminCurrent = $adminAuthService->currentAdmin();
         $adminTitle = $statusCode === 405 ? 'Método no permitido' : 'Página no encontrada (404)';
         $adminHtml = $view->render('admin/error', [
             'pageTitle' => $adminTitle . ' — Merengue Admin',
@@ -252,11 +266,12 @@ $response = $router->dispatch($request, static function (int $statusCode, string
             'message' => $statusCode === 405
                 ? 'Este método HTTP no está habilitado para la ruta solicitada.'
                 : 'La ruta administrativa solicitada no existe.',
-            'showLoginLink' => $adminAuthService->currentAdmin() === null,
-            'currentAdmin' => $adminAuthService->currentAdmin(),
+            'showLoginLink' => $adminCurrent === null,
+            'currentAdmin' => $adminCurrent,
             'csrfField' => $csrf->field(),
             'activeNav' => '',
             'loadGraphs' => false,
+            'pendingSuggestionsCount' => $adminCurrent !== null ? $suggestionService->countNewSuggestions() : 0,
         ], 'layouts/admin');
 
         return Response::html($adminHtml, $statusCode, $adminHeaders);

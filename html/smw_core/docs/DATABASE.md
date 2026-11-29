@@ -11,6 +11,7 @@
 8. `html/smw_core/database/migrations/006_mission_hard_rock_adeje.sql`: migración idempotente de la misión Hotel Hard Rock Adeje y sus fases (`ping-pong` y `snorkel`).
 9. `html/smw_core/database/migrations/007_admin_panel_and_user_analytics.sql`: tabla `admins`, `audit_logs.actor_admin_id`, telemetría `users.last_seen_at` / `total_play_seconds`, `game_sessions.active_seconds` / `last_heartbeat_at` y tabla diaria `user_playtime_daily`.
 10. `html/smw_core/database/migrations/008_replace_age_with_birth_date.sql`: migración idempotente que sustituye la columna estática `users.age` por `users.birth_date` (`DATE NULL`), realiza el *backfill* retroactivo desde `created_at` (`DATE_SUB(DATE(created_at), INTERVAL age YEAR)`), elimina la restricción `chk_users_age_range` y borra definitivamente la columna `age`.
+11. `html/smw_core/database/migrations/009_user_suggestions.sql`: tabla `user_suggestions` (InnoDB / `utf8mb4_unicode_ci`) para el **Taller de Ideas (`/ideas`)** y su bandeja en `/merengue/suggestions`, con `ON DELETE CASCADE` sobre `users.id` (compatible automáticamente con la eliminación irreversible de cuentas), `ON DELETE SET NULL` sobre `admins.id`, metadatos técnicos mínimos (`context_json`) y respuestas unidireccionales (`admin_public_reply`) separadas de notas internas privadas (`admin_internal_note`).
 
 Todos los scripts son importables directamente desde phpMyAdmin y utilizan zona horaria UTC (`SET time_zone = '+00:00'`), igual que `SMW\Core\Database`.
 

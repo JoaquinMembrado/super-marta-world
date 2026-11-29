@@ -18,4 +18,8 @@ Plataforma web de aventuras diseñada para **PHP 8.5**, **MySQL 8** y **Apache**
   - Perfil propio, edición (nickname, avatar SVG original, fecha de cumpleaños privada con cálculo dinámico de edad) y perfil público con privacidad por defecto.
   - Invitaciones configurables (usos, caducidad UTC, historial, revocación, enlace corto `/invite/{code}` con pre-relleno y bienvenida en `/register`, compartición nativa móvil/WhatsApp, tarjeta QR descargable 100% local con `super-marta-world.com` y envío opcional por correo electrónico sin retención de PII).
   - Búsqueda exclusiva por ID, solicitudes de amistad, aceptación automática ante solicitud inversa, amistades canónicas bidireccionales, bloqueos privados y notificaciones internas.
-- **Fases posteriores (Mapa del mundo, misiones, minijuegos y panel `/merengue`):** Pendientes (`/api/v1/estado` y `/merengue` devuelven HTTP `501`).
+- **Fase 3 y extensiones (Mundo Tenerife, Minijuegos, PWA, Panel `/merengue` y Taller de Ideas):** Implementadas.
+  - Mapa interactivo de Tenerife (`/worlds/tenerife`) y misiones jugables aisladas (`tenerife-airport`, `tenerife-hard-rock` con plano interactivo, Pin-Pon y Snorkel).
+  - PWA instalable a pantalla completa (`manifest.webmanifest`, `sw.js`, `offline.html`).
+  - Panel administrativo `/merengue` con autenticación aislada, analítica de usuarios, grafos de invitaciones/amistades, bloqueo reversible, eliminación controlada y **Buzón de ideas (`/merengue/suggestions`)**.
+  - **Taller de Ideas (`/ideas`):** asistente visual infantil en 5 pasos acompañado por Merengue, con tarjetas ilustradas, pistas rápidas, preguntas guiadas adaptativas, vista previa en postal, seguimiento privado en «Mis ideas enviadas» y respuesta unidireccional vía `/notifications`.

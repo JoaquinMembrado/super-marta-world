@@ -254,4 +254,58 @@
         }
         syncConfirmationState();
     }
+
+    // 4. Gestión del Buzón de Ideas (/merengue/suggestions/{id}): plantillas rápidas y contadores
+    var suggestionForm = document.querySelector('[data-suggestion-manage-form]');
+    if (suggestionForm) {
+        var replyTextarea = suggestionForm.querySelector('[data-reply-textarea]');
+        var statusSelect = suggestionForm.querySelector('[data-suggestion-status]');
+        var notifyCheckbox = suggestionForm.querySelector('[data-suggestion-notify]');
+
+        function updateAdminCharCounter(el) {
+            if (!el) {
+                return;
+            }
+            var key = el.getAttribute('data-char-target');
+            var maxLen = el.getAttribute('data-char-max') || '280';
+            var counter = key ? suggestionForm.querySelector('[data-char-counter="' + key + '"]') : null;
+            if (counter) {
+                counter.textContent = (el.value || '').length + ' / ' + maxLen;
+            }
+        }
+
+        suggestionForm.querySelectorAll('[data-char-target]').forEach(function (field) {
+            field.addEventListener('input', function () {
+                updateAdminCharCounter(field);
+                if (field === replyTextarea && notifyCheckbox && (field.value || '').trim() !== '') {
+                    notifyCheckbox.checked = true;
+                }
+            });
+            updateAdminCharCounter(field);
+        });
+
+        suggestionForm.querySelectorAll('[data-reply-template]').forEach(function (tplBtn) {
+            tplBtn.addEventListener('click', function () {
+                var tplText = tplBtn.getAttribute('data-reply-template') || '';
+                if (!replyTextarea || tplText === '') {
+                    return;
+                }
+                replyTextarea.value = tplText;
+                updateAdminCharCounter(replyTextarea);
+                if (notifyCheckbox) {
+                    notifyCheckbox.checked = true;
+                }
+                replyTextarea.focus();
+            });
+        });
+
+        if (statusSelect && notifyCheckbox) {
+            statusSelect.addEventListener('change', function () {
+                var val = statusSelect.value;
+                if (val === 'planned' || val === 'done') {
+                    notifyCheckbox.checked = true;
+                }
+            });
+        }
+    }
 })();

@@ -7,11 +7,13 @@ declare(strict_types=1);
 /** @var string $activeNav */
 /** @var bool $loadGraphs */
 /** @var array<string, mixed>|null $adminFlash */
+/** @var int|null $pendingSuggestionsCount */
 
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $isAuthenticated = is_array($currentAdmin ?? null);
 $navActive = (string) ($activeNav ?? '');
 $shouldLoadGraphs = !empty($loadGraphs);
+$pendingIdeasCount = max(0, (int) ($pendingSuggestionsCount ?? 0));
 $flash = is_array($adminFlash ?? null) ? $adminFlash : null;
 $flashType = $flash !== null ? (string) ($flash['type'] ?? 'info') : 'info';
 if ($flashType === 'error') {
@@ -47,6 +49,9 @@ $flashRole = in_array($flashType, ['danger', 'warning'], true) ? 'alert' : 'stat
                 <nav class="adm-nav" aria-label="Navegación administrativa">
                     <a href="/merengue/users" class="adm-nav-link<?= $navActive === 'users' ? ' is-active' : '' ?>">
                         Usuarios y analítica
+                    </a>
+                    <a href="/merengue/suggestions" class="adm-nav-link<?= $navActive === 'suggestions' ? ' is-active' : '' ?>">
+                        💡 Buzón de ideas<?php if ($pendingIdeasCount > 0): ?> <span class="adm-nav-badge" title="<?= $pendingIdeasCount ?> sin leer"><?= $pendingIdeasCount ?></span><?php endif; ?>
                     </a>
                     <a href="/" class="adm-nav-link adm-nav-link--muted">
                         Ir a la web ↗

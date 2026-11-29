@@ -5,11 +5,21 @@ declare(strict_types=1);
 /** @var string|null $bodyClass */
 /** @var bool|null $hideHeader */
 /** @var array<string, string>|null $ogMeta */
+/** @var array<int, string>|null $extraStyles */
 /** @var array<int, string>|null $extraScripts */
+/** @var array<string, mixed>|null $currentUser */
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $extraBodyClass = trim((string) ($bodyClass ?? ''));
 $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : '');
 $showHeader = empty($hideHeader);
+$isUserLoggedIn = !empty($currentUser) && is_array($currentUser);
+$footerIdeasHref = '/ideas';
+if ($isUserLoggedIn) {
+    $safeFromPath = \SMW\Services\SuggestionService::sanitizeInternalFromPath((string) ($_SERVER['REQUEST_URI'] ?? ''));
+    if ($safeFromPath !== '') {
+        $footerIdeasHref = '/ideas?from=' . rawurlencode($safeFromPath);
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -29,6 +39,13 @@ $showHeader = empty($hideHeader);
     <link rel="stylesheet" href="/assets/css/smw-phase2.css">
     <link rel="stylesheet" href="/assets/css/smw-world.css">
     <link rel="stylesheet" href="/assets/css/smw-pwa.css">
+    <?php if (!empty($extraStyles) && is_array($extraStyles)): ?>
+        <?php foreach ($extraStyles as $styleHref): ?>
+            <?php if (is_string($styleHref) && str_starts_with($styleHref, '/assets/')): ?>
+                <link rel="stylesheet" href="<?= $e($styleHref) ?>">
+            <?php endif; ?>
+        <?php endforeach; ?>
+    <?php endif; ?>
     <?php if (!empty($ogMeta) && is_array($ogMeta)): ?>
         <?php foreach ($ogMeta as $ogProp => $ogContent): ?>
             <?php if (is_string($ogProp) && $ogProp !== '' && is_scalar($ogContent) && (string) $ogContent !== ''): ?>
@@ -48,6 +65,9 @@ $showHeader = empty($hideHeader);
     <footer class="smw-footer">
         <div class="smw-container smw-footer-inner">
             <span>Super Marta World · Universo de Aventuras</span>
+            <?php if ($isUserLoggedIn): ?>
+                <a href="<?= $e($footerIdeasHref) ?>" class="smw-footer-ideas-link">💡 ¿Tienes una idea para mejorar el juego?</a>
+            <?php endif; ?>
             <span>Privacidad por defecto · Sin chat abierto</span>
         </div>
     </footer>

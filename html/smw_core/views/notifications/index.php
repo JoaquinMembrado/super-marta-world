@@ -36,13 +36,18 @@ $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | 
                         <div><?= $e($n['message'] ?? '') ?></div>
                         <small class="smw-muted"><?= $e($n['created_at'] ?? '') ?> UTC</small>
                     </div>
-                    <?php if (!$isRead): ?>
-                        <form method="post" action="/notifications/read" class="smw-inline-form">
-                            <?= $csrfField ?>
-                            <input type="hidden" name="notification_id" value="<?= (int) $n['id'] ?>">
-                            <button type="submit" class="smw-btn smw-btn-ghost smw-btn-sm">Marcar leída</button>
-                        </form>
-                    <?php endif; ?>
+                    <div class="smw-actions">
+                        <?php if (($n['type'] ?? '') === 'suggestion_status_updated'): ?>
+                            <a href="/ideas#my-ideas" class="smw-btn smw-btn-secondary smw-btn-sm">💡 Ver en Taller de Ideas</a>
+                        <?php endif; ?>
+                        <?php if (!$isRead): ?>
+                            <form method="post" action="/notifications/read" class="smw-inline-form">
+                                <?= $csrfField ?>
+                                <input type="hidden" name="notification_id" value="<?= (int) $n['id'] ?>">
+                                <button type="submit" class="smw-btn smw-btn-ghost smw-btn-sm">Marcar leída</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
                 </article>
             <?php endforeach; ?>
         </div>
