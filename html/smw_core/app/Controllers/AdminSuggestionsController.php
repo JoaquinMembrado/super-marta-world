@@ -11,6 +11,7 @@ use SMW\Core\View;
 use SMW\Security\Csrf;
 use SMW\Security\SessionManager;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminNotificationService;
 use SMW\Services\RateLimiter;
 use SMW\Services\SuggestionService;
 
@@ -35,7 +36,8 @@ final class AdminSuggestionsController
         private readonly AdminAuthService $adminAuth,
         private readonly SuggestionService $suggestions,
         private readonly RateLimiter $rateLimiter,
-        private readonly SessionManager $sessionManager
+        private readonly SessionManager $sessionManager,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -235,15 +237,20 @@ final class AdminSuggestionsController
         $pendingCount = array_key_exists('pendingSuggestionsCount', $data)
             ? (int) $data['pendingSuggestionsCount']
             : $this->suggestions->countNewSuggestions();
+        $unreadAdminNotificationsCount = $this->adminNotifications !== null
+            ? $this->adminNotifications->unreadCount((int) ($admin['id'] ?? 0))
+            : 0;
 
         $html = $this->view->render($template, array_merge($data, [
             'pageTitle' => $title . ' — Merengue Admin · ' . (string) $this->config->get('app.name', 'Super Marta World'),
             'currentAdmin' => $admin,
             'csrfField' => $this->csrf->field(),
+            'csrfToken' => $this->csrf->token(),
             'activeNav' => (string) ($data['activeNav'] ?? 'suggestions'),
             'loadGraphs' => false,
             'adminFlash' => is_array($data['adminFlash'] ?? null) ? $data['adminFlash'] : null,
             'pendingSuggestionsCount' => $pendingCount,
+            'unreadAdminNotificationsCount' => $unreadAdminNotificationsCount,
         ]), 'layouts/admin');
 
         return Response::html($html, $status, self::ADMIN_HEADERS);

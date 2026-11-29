@@ -28,7 +28,8 @@ final class AdminAuthService
         private readonly Config $config,
         private readonly PasswordHasher $hasher,
         private readonly SessionManager $sessionManager,
-        private readonly AuditLogger $audit
+        private readonly AuditLogger $audit,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -196,6 +197,8 @@ final class AdminAuthService
                 'display_name' => $cleanName,
             ], $ipAddress);
 
+            $this->adminNotifications?->notifyAdminBootstrapCompleted($adminId, $cleanName);
+
             return ['ok' => true, 'admin_id' => $adminId];
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -239,6 +242,7 @@ final class AdminAuthService
                 ['email_attempted' => $emailNorm],
                 $ipAddress
             );
+            $this->adminNotifications?->notifyAdminLoginFailed($emailNorm, $ipAddress, 'invalid_credentials');
             return ['ok' => false, 'error' => 'Credenciales de administrador incorrectas.'];
         }
 
@@ -247,6 +251,7 @@ final class AdminAuthService
             $this->audit->logAdmin($adminId, 'admin_login_failed', 'admin', (string) $adminId, [
                 'reason' => 'disabled',
             ], $ipAddress);
+            $this->adminNotifications?->notifyAdminLoginFailed($emailNorm, $ipAddress, 'disabled');
             return ['ok' => false, 'error' => 'Esta cuenta de administración está deshabilitada.'];
         }
 
@@ -280,6 +285,7 @@ final class AdminAuthService
         $this->resolvedAdmin = null;
 
         $this->audit->logAdmin($adminId, 'admin_login_success', 'admin', (string) $adminId, [], $ipAddress);
+        $this->adminNotifications?->notifyAdminLoginSuccess($adminId, (string) $admin['display_name'], $ipAddress);
 
         return ['ok' => true];
     }

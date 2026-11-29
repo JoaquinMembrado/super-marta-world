@@ -192,7 +192,7 @@ final class Mailer
         };
 
         $cleanActionPath = str_replace(["\r", "\n", "\0"], '', trim($actionPath));
-        if ($cleanActionPath === '' || !str_starts_with($cleanActionPath, '/merengue')) {
+        if ($cleanActionPath === '' || ($cleanActionPath !== '/merengue' && !str_starts_with($cleanActionPath, '/merengue/'))) {
             $cleanActionPath = '/merengue/notifications';
         }
 

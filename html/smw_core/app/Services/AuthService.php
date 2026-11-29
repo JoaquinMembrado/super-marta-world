@@ -34,7 +34,8 @@ final class AuthService
         private readonly Mailer $mailer,
         private readonly SessionManager $sessionManager,
         private readonly AuditLogger $audit,
-        private readonly AuthTokenService $authTokens
+        private readonly AuthTokenService $authTokens,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -164,6 +165,8 @@ final class AuthService
                 'invitation_id' => (int) $invitation['id'],
             ], $ipAddress);
 
+            $this->adminNotifications?->notifyUserRegistered($newUserId, $cleanNick, $playerId);
+
             return [
                 'ok' => true,
                 'user' => [
@@ -198,7 +201,7 @@ final class AuthService
 
         try {
             $stmt = $pdo->prepare(
-                'SELECT evt.id, evt.user_id, evt.expires_at, evt.used_at, u.account_status, u.email_verified_at
+                'SELECT evt.id, evt.user_id, evt.expires_at, evt.used_at, u.account_status, u.email_verified_at, u.nickname, u.player_id
                  FROM email_verification_tokens evt
                  INNER JOIN users u ON u.id = evt.user_id
                  WHERE evt.token_hash = :hash
@@ -243,6 +246,12 @@ final class AuthService
             $pdo->commit();
 
             $this->audit->log($userId, 'email_verified', 'user', (string) $userId, [], $ipAddress);
+
+            $this->adminNotifications?->notifyUserEmailVerified(
+                $userId,
+                (string) ($row['nickname'] ?? 'Jugador'),
+                (string) ($row['player_id'] ?? '')
+            );
 
             if ($newStatus === 'suspended') {
                 return ['ok' => false, 'message' => 'Tu correo se ha verificado, pero esta cuenta no se encuentra disponible en este momento.'];

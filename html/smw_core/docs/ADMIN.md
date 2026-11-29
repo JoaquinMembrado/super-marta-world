@@ -66,7 +66,7 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
   - `X-Robots-Tag: noindex, nofollow`
 - **Service Worker (`html/sw.js`):** `/merengue` y `/merengue/*` están excluidos explícitamente en `isExcludedPath()`. Ninguna vista ni JSON administrativo pasa por caché del Service Worker.
 - **CSP estricta (`script-src 'self'`):** sin scripts inline, sin manejadores `onclick="..."` y sin librerías externas desde CDN. Toda la interfaz y los grafos SVG interactivos residen en `html/assets/js/smw-admin.js` y `html/assets/js/smw-admin-graphs.js`.
-- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted` y `admin_user_delete_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
+- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed` y `admin_push_test_sent` quedan registrados en `audit_logs` mediante `actor_admin_id`.
 
 ---
 
@@ -181,7 +181,94 @@ El panel `/merengue` integra la bandeja de gestión del **«Taller de Ideas» (`
 
 ---
 
-## 8. Privacidad de menores y uso responsable
+## 8. Notificaciones al Super-Admin (`/merengue/notifications`), Web Push nativo y PWA independiente «Merengue Admin»
+
+El panel `/merengue` dispone de un sistema propio de alertas internas, **Web Push nativo** (VAPID `ES256` RFC 8292 + cifrado `aes128gcm` RFC 8291 en PHP puro, sin Composer ni servicios de terceros), respaldo por correo SMTP y una **PWA independiente** («Merengue Admin») completamente separada de la PWA de jugadores (`Super Marta World`).
+
+### 8.1. Importación de la migración SQL (`010`) en phpMyAdmin
+
+Antes de activar la bandeja de alertas y las suscripciones Push en producción, importa en MySQL 8 (phpMyAdmin):
+
+```text
+html/smw_core/database/migrations/010_admin_notifications_and_push.sql
+```
+
+La migración es **idempotente** (`CREATE TABLE IF NOT EXISTS`, InnoDB, `utf8mb4_unicode_ci`) y crea tres tablas:
+1. `admin_notifications`: bandeja persistente por administrador con estado de lectura, deduplicación y trazabilidad de entrega (`push_status`, `email_status`).
+2. `admin_push_subscriptions`: múltiples dispositivos suscritos por administrador con limpieza automática ante códigos `404`/`410` o `5` fallos consecutivos.
+3. `admin_notification_preferences`: modo de privacidad (`discreet` por defecto vs `summary`), interruptores Push por categoría y respaldo SMTP.
+
+*(Si la migración aún no se ha importado, `AdminNotificationService::isSchemaReady()` lo detecta limpiamente y degrada sin romper `/merengue`, `/ideas` ni ninguna ruta pública.)*
+
+### 8.2. Generación y configuración de claves VAPID (`config.local.php`)
+
+1. Ejecuta en un entorno local con PHP CLI + OpenSSL:
+
+   ```bash
+   php html/smw_core/scripts/generate_vapid_keys.php
+   ```
+
+   *(También puedes comprobar extensiones y estado con `php html/smw_core/scripts/check_env.php`.)*
+
+2. Copia el bloque `'admin_push'` generado dentro de `html/smw_core/config/config.local.php` (subido únicamente por SFTP; **nunca** subir la clave privada a Git):
+
+   ```php
+   'admin_push' => [
+       'enabled' => true,
+       'vapid_subject' => 'mailto:admin@super-marta-world.com',
+       'vapid_public_key' => 'TU_CLAVE_PUBLICA_P256_BASE64URL_87_CHARS',
+       'vapid_private_key' => 'TU_ESCALAR_PRIVADO_P256_BASE64URL_43_CHARS',
+       'timeout_seconds' => 3,
+       'connect_timeout_seconds' => 2,
+       'ttl_seconds' => 86400,
+   ],
+   ```
+
+3. Verifica en `/merengue/notifications` que el bloque **Web Push y PWA «Merengue Admin»** muestra `OpenSSL: OK`, `cURL: OK` y `Claves VAPID: OK`.
+
+### 8.3. Instalación de la PWA independiente «Merengue Admin» y activación Push
+
+La PWA administrativa sirve `/merengue/manifest.webmanifest` (`scope: "/merengue/"`, `start_url: "/merengue/users?source=pwa"`) y `/merengue/sw.js` (`Service-Worker-Allowed: /merengue/`) a través del front-controller `html/index.php` (**sin crear carpeta física `html/merengue/`**, preservando `html/.htaccess`), y **nunca cachea respuestas HTML ni JSON administrativas**.
+
+- **Escritorio (Chrome / Edge):** inicia sesión en `/merengue/notifications` y pulsa **Instalar app Merengue en este dispositivo** (o el icono de instalación en la barra de direcciones). Después pulsa **Activar Push en este dispositivo** y **Enviar notificación de prueba**.
+- **Android (Chrome / Edge / Firefox):** abre `/merengue/notifications`, pulsa **Instalar app Merengue** (o *Menú → Añadir a pantalla de inicio*), abre la app desde su icono independiente con escudo administrativo y activa Push.
+- **iPhone / iPad (iOS / iPadOS 16.4+):** Apple exige que la PWA esté instalada en la pantalla de inicio antes de permitir Web Push:
+  1. Abre `https://www.super-marta-world.com/merengue/login` en Safari e inicia sesión.
+  2. Pulsa el botón **Compartir** (cuadrado con flecha) → **Añadir a pantalla de inicio** → **Añadir**.
+  3. Cierra Safari y abre el nuevo icono **Merengue** desde la pantalla de inicio (modo `standalone`).
+  4. Entra en **🔔 Alertas**, pulsa **Activar Push en este dispositivo**, acepta el permiso del sistema y pulsa **Enviar notificación de prueba**.
+
+### 8.4. Catálogo de eventos, anti-spam y respaldo SMTP
+
+- **Cuentas (`accounts`):** `user_registered` (`info`), `user_email_verified` (`info`) → enlazan a `/merengue/users/{id}`. Deduplicación 60 s.
+- **Seguridad (`security`):** `security_login_rate_limited` (`warning`, dedupe 600 s por flujo + hash IP), `security_admin_login_failed` (`warning`, escala a `critical` con ≥ 3 fallos recientes en 15 min, dedupe 300 s), `security_admin_login_blocked` (`critical`, dedupe 600 s), `admin_login_success` (`info`, dedupe 60 s), `admin_bootstrap_completed` (`critical`).
+- **Moderación (`moderation`):** `social_user_blocked` (`warning`, enlace a `/merengue/users/{blockedUserId}`, dedupe 300 s), `admin_account_suspended` (`warning`), `admin_account_unsuspended` (`info`), `admin_account_deleted` (`critical`).
+- **Taller de Ideas (`ideas`):**
+  - `suggestion_created`: `info` para `new_idea`, `improvement`, `praise`; `warning` para `bug` no bloqueante y `confusion`.
+  - `suggestion_urgent_bug`: cuando `category = 'bug'` y `feeling_code = 'blocker'` (*«No pude seguir jugando»*) → severidad **`critical`**, cabecera Web Push `Urgency: high` y disparo automático de **respaldo Email SMTP** (si `email_critical_enabled = 1`).
+  - Ambas enlazan directamente a `/merengue/suggestions/{id}` y usan `dedupe_key = 'suggestion:' . $suggestionId`.
+  - **Exclusión explícita:** actualizar o responder una idea desde el panel (`admin_suggestion_updated`) **no** genera notificación a administradores (solo notifica al jugador en `/notifications`).
+- **Respaldo Email SMTP (`Mailer::sendAdminAlertEmail`):**
+  - Se envía a `admins.email` en alertas `critical` si `email_critical_enabled = 1`.
+  - Se envía como respaldo en `warning` o `critical` si `email_fallback_enabled = 1` y el admin no tiene dispositivos Push activos o falló la entrega en todos.
+  - Cooldown anti-inundación: máximo 1 correo cada 10 minutos por `(admin_id, event_type)` en alertas repetitivas de seguridad.
+
+### 8.5. Modos de privacidad (`discreet` vs `summary`) y garantía de cero texto libre
+
+Para proteger a menores ante posibles datos personales escritos accidentalmente en el Taller de Ideas:
+
+| Canal / Modo | Qué incluye | Qué está estrictamente prohibido |
+| :--- | :--- | :--- |
+| **Web Push — Modo `discreet` (por defecto)** | Solo texto genérico por categoría/evento (ej. *«Nueva idea en el Taller de Ideas · Abre Merengue para leerla»* o *«Fallo bloqueante reportado en Super Marta World · Abre Merengue»*) y ruta `/merengue/...`. | `nickname`, `player_id`, `email`, IP, `birth_date`, texto libre (`prompt_primary`/`prompt_secondary`). |
+| **Web Push — Modo `summary` (opcional)** | Metadatos estructurados: categoría + lugar (+ sublugar) + emoción/impacto + `@nickname` (ej. *«Fallo bloqueante en Hotel Hard Rock (Ping-Pong) · por @Marta»*). | **Nunca** `prompt_primary`, `prompt_secondary`, `email`, `birth_date`, contraseñas, tokens ni IPs completas. |
+| **Email SMTP administrativo** | Metadatos estructurados (tipo, lugar, emoción/impacto, `@nickname`/`player_id` cuando aplique) + enlace directo `https://www.super-marta-world.com/merengue/...`. | **Nunca** texto libre de sugerencias, correos de jugadores, fechas de nacimiento ni credenciales. |
+| **`admin_notifications` y `storage/logs/*.log`** | Resumen estructurado y códigos técnicos sanitizados. | **Nunca** `prompt_primary`, `prompt_secondary` ni secretos. |
+
+El texto redactado por el menor en el Taller de Ideas se consulta **exclusivamente dentro de `/merengue/suggestions/{id}`** tras iniciar sesión como administrador.
+
+---
+
+## 9. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 

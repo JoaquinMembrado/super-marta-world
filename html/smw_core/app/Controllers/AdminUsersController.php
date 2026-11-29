@@ -13,6 +13,7 @@ use SMW\Security\SessionManager;
 use SMW\Services\AdminAccountModerationService;
 use SMW\Services\AdminAnalyticsService;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminNotificationService;
 use SMW\Services\AdminUserManagementService;
 use SMW\Services\AuditLogger;
 use SMW\Services\RateLimiter;
@@ -55,7 +56,8 @@ final class AdminUsersController
         private readonly RateLimiter $rateLimiter,
         private readonly SessionManager $sessionManager,
         private readonly AdminAccountModerationService $moderation,
-        private readonly ?SuggestionService $suggestions = null
+        private readonly ?SuggestionService $suggestions = null,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -881,15 +883,20 @@ final class AdminUsersController
     private function renderAdmin(array $admin, string $template, string $title, array $data, int $status = 200): Response
     {
         $pendingSuggestionsCount = $this->suggestions !== null ? $this->suggestions->countNewSuggestions() : 0;
+        $unreadAdminNotificationsCount = $this->adminNotifications !== null
+            ? $this->adminNotifications->unreadCount((int) ($admin['id'] ?? 0))
+            : 0;
 
         $html = $this->view->render($template, array_merge($data, [
             'pageTitle' => $title . ' — Merengue Admin · ' . (string) $this->config->get('app.name', 'Super Marta World'),
             'currentAdmin' => $admin,
             'csrfField' => $this->csrf->field(),
+            'csrfToken' => $this->csrf->token(),
             'activeNav' => (string) ($data['activeNav'] ?? 'users'),
             'loadGraphs' => (bool) ($data['loadGraphs'] ?? false),
             'adminFlash' => is_array($data['adminFlash'] ?? null) ? $data['adminFlash'] : null,
             'pendingSuggestionsCount' => $pendingSuggestionsCount,
+            'unreadAdminNotificationsCount' => $unreadAdminNotificationsCount,
         ]), 'layouts/admin');
 
         return Response::html($html, $status, self::ADMIN_HEADERS);

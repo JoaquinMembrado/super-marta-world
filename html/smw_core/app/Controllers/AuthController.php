@@ -8,6 +8,7 @@ use SMW\Core\Request;
 use SMW\Core\Response;
 use SMW\Core\View;
 use SMW\Security\Csrf;
+use SMW\Services\AdminNotificationService;
 use SMW\Services\AuthService;
 use SMW\Services\InvitationService;
 use SMW\Services\RateLimiter;
@@ -21,7 +22,8 @@ final class AuthController
         private readonly Csrf $csrf,
         private readonly AuthService $auth,
         private readonly RateLimiter $rateLimiter,
-        private readonly InvitationService $invitations
+        private readonly InvitationService $invitations,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -138,6 +140,7 @@ final class AuthController
         $ip = $request->ip();
         $rl = $this->rateLimiter->checkAndHit('register', $ip);
         if (!$rl['allowed']) {
+            $this->adminNotifications?->notifyLoginOrRegisterRateLimited('register', $ip, (int) ($rl['retry_after'] ?? 60));
             return $this->renderAuth('auth/register', 'Registro de jugador', [
                 'errors' => ["Has realizado demasiados intentos de registro. Espera {$rl['retry_after']} segundos."],
                 'old' => [
@@ -320,6 +323,7 @@ final class AuthController
         $ip = $request->ip();
         $rl = $this->rateLimiter->checkAndHit('login', $ip . '|' . mb_strtolower(trim($email)));
         if (!$rl['allowed']) {
+            $this->adminNotifications?->notifyLoginOrRegisterRateLimited('login', $ip, (int) ($rl['retry_after'] ?? 60));
             return $this->renderAuth('auth/login', 'Iniciar sesión', [
                 'errors' => ["Demasiados intentos fallidos. Espera {$rl['retry_after']} segundos antes de intentarlo de nuevo."],
                 'email' => $email,

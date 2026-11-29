@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use SMW\Controllers\AdminAuthController;
+use SMW\Controllers\AdminNotificationController;
 use SMW\Controllers\AdminSuggestionsController;
 use SMW\Controllers\AdminUsersController;
 use SMW\Controllers\AuthController;
@@ -31,7 +32,9 @@ use SMW\Security\SessionManager;
 use SMW\Services\AdminAccountModerationService;
 use SMW\Services\AdminAnalyticsService;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminNotificationService;
 use SMW\Services\AdminUserManagementService;
+use SMW\Services\AdminWebPushClient;
 use SMW\Services\AuditLogger;
 use SMW\Services\AuthService;
 use SMW\Services\GameChallengeRegistry;
@@ -105,24 +108,26 @@ $playerIdGenerator = new PlayerIdGenerator();
 $rateLimiter = new RateLimiter($database, $config);
 $auditLogger = new AuditLogger($database, $logger);
 $mailer = new Mailer($config, $logger);
+$adminWebPushClient = new AdminWebPushClient($config, $logger);
+$adminNotificationService = new AdminNotificationService($database, $config, $adminWebPushClient, $mailer, $auditLogger, $logger);
 $notificationService = new NotificationService($database);
 $invitationService = new InvitationService($database, $config, $notificationService, $auditLogger);
 $authTokenService = new AuthTokenService($database, $config, $auditLogger, $logger);
-$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger, $authTokenService);
+$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger, $authTokenService, $adminNotificationService);
 $authService->setRequestContext($request);
 $profileService = new ProfileService($database, $config, $auditLogger);
-$socialService = new SocialService($database, $profileService, $notificationService, $auditLogger);
+$socialService = new SocialService($database, $profileService, $notificationService, $auditLogger, $adminNotificationService);
 $worldService = new WorldService($database, $config);
 $challengeRegistry = new GameChallengeRegistry();
 $gameSessionService = new GameSessionService($database, $worldService, $challengeRegistry, $notificationService, $auditLogger);
-$adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $sessionManager, $auditLogger);
+$adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $sessionManager, $auditLogger, $adminNotificationService);
 $adminAnalyticsService = new AdminAnalyticsService($database, $config, $profileService, $worldService);
-$adminUserManagementService = new AdminUserManagementService($database, $profileService, $adminAnalyticsService, $auditLogger);
-$adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config);
-$suggestionService = new SuggestionService($database, $config, $worldService, $notificationService, $auditLogger);
+$adminUserManagementService = new AdminUserManagementService($database, $profileService, $adminAnalyticsService, $auditLogger, $adminNotificationService);
+$adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config, $adminNotificationService);
+$suggestionService = new SuggestionService($database, $config, $worldService, $notificationService, $auditLogger, $adminNotificationService);
 
 $homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
-$authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter, $invitationService);
+$authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter, $invitationService, $adminNotificationService);
 $profileController = new ProfileController($config, $view, $csrf, $authService, $profileService, $socialService, $notificationService, $sessionManager, $worldService);
 $invitationController = new InvitationController($config, $view, $csrf, $authService, $invitationService, $notificationService, $rateLimiter, $sessionManager, $mailer, $auditLogger);
 $friendshipController = new FriendshipController($config, $view, $csrf, $authService, $socialService, $notificationService, $rateLimiter, $sessionManager);
@@ -131,9 +136,10 @@ $suggestionController = new SuggestionController($config, $view, $csrf, $authSer
 $worldController = new WorldController($config, $view, $csrf, $authService, $worldService, $notificationService);
 $gameSandboxController = new GameSandboxController($config, $authService);
 $gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
-$adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager);
-$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService, $suggestionService);
-$adminSuggestionsController = new AdminSuggestionsController($config, $view, $csrf, $adminAuthService, $suggestionService, $rateLimiter, $sessionManager);
+$adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager, $adminNotificationService);
+$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService, $suggestionService, $adminNotificationService);
+$adminSuggestionsController = new AdminSuggestionsController($config, $view, $csrf, $adminAuthService, $suggestionService, $rateLimiter, $sessionManager, $adminNotificationService);
+$adminNotificationController = new AdminNotificationController($config, $view, $csrf, $adminAuthService, $adminNotificationService, $rateLimiter, $sessionManager, $suggestionService);
 
 $router = new Router();
 
@@ -205,7 +211,9 @@ $router->post('/api/v1/game-sessions/start', static fn (Request $req): Response 
 $router->post('/api/v1/game-sessions/heartbeat', static fn (Request $req): Response => $gameApiController->heartbeatSession($req));
 $router->post('/api/v1/game-sessions/submit', static fn (Request $req): Response => $gameApiController->submitSession($req));
 
-// Panel de Administración (/merengue): autenticación aislada, analítica de usuarios y grafos
+// Panel de Administración (/merengue): PWA independiente, autenticación aislada, analítica, ideas y alertas Push
+$router->get('/merengue/manifest.webmanifest', static fn (): Response => $adminNotificationController->manifest());
+$router->get('/merengue/sw.js', static fn (): Response => $adminNotificationController->serviceWorker());
 $router->get('/merengue', static fn (Request $req): Response => $adminUsersController->index($req));
 $router->get('/merengue/setup', static fn (Request $req): Response => $adminAuthController->showSetup($req));
 $router->post('/merengue/setup', static fn (Request $req): Response => $adminAuthController->setup($req));
@@ -223,8 +231,15 @@ $router->get('/merengue/api/users/{id}/friendship-graph', static fn (Request $re
 $router->get('/merengue/suggestions', static fn (Request $req): Response => $adminSuggestionsController->index($req));
 $router->get('/merengue/suggestions/{id}', static fn (Request $req, array $params): Response => $adminSuggestionsController->show($req, $params));
 $router->post('/merengue/suggestions/{id}/update', static fn (Request $req, array $params): Response => $adminSuggestionsController->update($req, $params));
+$router->get('/merengue/notifications', static fn (Request $req): Response => $adminNotificationController->index($req));
+$router->post('/merengue/notifications/read', static fn (Request $req): Response => $adminNotificationController->markRead($req));
+$router->post('/merengue/notifications/preferences', static fn (Request $req): Response => $adminNotificationController->savePreferences($req));
+$router->get('/merengue/api/notifications/unread-count', static fn (): Response => $adminNotificationController->unreadCountApi());
+$router->post('/merengue/api/push/subscribe', static fn (Request $req): Response => $adminNotificationController->subscribePushApi($req));
+$router->post('/merengue/api/push/unsubscribe', static fn (Request $req): Response => $adminNotificationController->unsubscribePushApi($req));
+$router->post('/merengue/api/push/test', static fn (Request $req): Response => $adminNotificationController->testPushApi($req));
 
-$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $adminAuthService, $csrf, $notificationService, $suggestionService): Response {
+$response = $router->dispatch($request, static function (int $statusCode, string $path, array $params, array $allowedMethods) use ($view, $config, $authService, $adminAuthService, $csrf, $notificationService, $suggestionService, $adminNotificationService): Response {
     $headers = $statusCode === 405 && $allowedMethods !== []
         ? ['Allow' => implode(', ', $allowedMethods)]
         : [];
@@ -269,9 +284,11 @@ $response = $router->dispatch($request, static function (int $statusCode, string
             'showLoginLink' => $adminCurrent === null,
             'currentAdmin' => $adminCurrent,
             'csrfField' => $csrf->field(),
+            'csrfToken' => $csrf->token(),
             'activeNav' => '',
             'loadGraphs' => false,
             'pendingSuggestionsCount' => $adminCurrent !== null ? $suggestionService->countNewSuggestions() : 0,
+            'unreadAdminNotificationsCount' => $adminCurrent !== null ? $adminNotificationService->unreadCount((int) ($adminCurrent['id'] ?? 0)) : 0,
         ], 'layouts/admin');
 
         return Response::html($adminHtml, $statusCode, $adminHeaders);

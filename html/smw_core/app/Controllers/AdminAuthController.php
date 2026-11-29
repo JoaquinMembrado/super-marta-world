@@ -10,6 +10,7 @@ use SMW\Core\View;
 use SMW\Security\Csrf;
 use SMW\Security\SessionManager;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminNotificationService;
 use SMW\Services\RateLimiter;
 
 final class AdminAuthController
@@ -26,7 +27,8 @@ final class AdminAuthController
         private readonly Csrf $csrf,
         private readonly AdminAuthService $adminAuth,
         private readonly RateLimiter $rateLimiter,
-        private readonly SessionManager $sessionManager
+        private readonly SessionManager $sessionManager,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -178,6 +180,11 @@ final class AdminAuthController
         $ip = $request->ip();
         $rl = $this->rateLimiter->checkAndHit('admin_login', $ip . '|' . mb_strtolower(trim($email), 'UTF-8'));
         if (!$rl['allowed']) {
+            $this->adminNotifications?->notifyAdminLoginBlocked(
+                AdminAuthService::normalizeEmail($email),
+                $ip,
+                (int) ($rl['retry_after'] ?? 60)
+            );
             return $this->renderAdmin('admin/login', 'Acceso a Merengue', [
                 'errors' => ["Demasiados intentos fallidos. Espera {$rl['retry_after']} segundos antes de intentarlo de nuevo."],
                 'email' => $email,
@@ -219,12 +226,19 @@ final class AdminAuthController
      */
     private function renderAdmin(string $template, string $title, array $data, int $status = 200): Response
     {
+        $currentAdmin = $this->adminAuth->currentAdmin();
+        $unreadAdminNotificationsCount = ($currentAdmin !== null && $this->adminNotifications !== null)
+            ? $this->adminNotifications->unreadCount((int) $currentAdmin['id'])
+            : 0;
+
         $html = $this->view->render($template, array_merge($data, [
             'pageTitle' => $title . ' — Merengue Admin · ' . (string) $this->config->get('app.name', 'Super Marta World'),
-            'currentAdmin' => $this->adminAuth->currentAdmin(),
+            'currentAdmin' => $currentAdmin,
             'csrfField' => $this->csrf->field(),
+            'csrfToken' => $this->csrf->token(),
             'activeNav' => '',
             'loadGraphs' => false,
+            'unreadAdminNotificationsCount' => $unreadAdminNotificationsCount,
         ]), 'layouts/admin');
 
         return Response::html($html, $status, self::ADMIN_HEADERS);

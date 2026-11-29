@@ -317,7 +317,8 @@ final class SuggestionService
         private readonly Config $config,
         private readonly WorldService $worldService,
         private readonly NotificationService $notifications,
-        private readonly AuditLogger $audit
+        private readonly AuditLogger $audit,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -902,6 +903,41 @@ final class SuggestionService
             ],
             $ip
         );
+
+        // Notificación al super-admin (/merengue) — EXCLUSIVAMENTE metadatos estructurados, jamás texto libre
+        if ($this->adminNotifications !== null) {
+            try {
+                $userStmt = $pdo->prepare('SELECT nickname, player_id FROM users WHERE id = :uid LIMIT 1');
+                $userStmt->execute(['uid' => $userId]);
+                $author = $userStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+                $userStmt->closeCursor();
+
+                $catMeta = self::CATEGORIES[$category] ?? ['short_label' => $category];
+                $areaMeta = $areas[$areaCode] ?? ['label' => $areaCode, 'sub_areas' => []];
+                $subAreaLabel = null;
+                if ($subAreaCode !== '' && is_array($areaMeta['sub_areas'] ?? null) && isset($areaMeta['sub_areas'][$subAreaCode])) {
+                    $subAreaLabel = (string) ($areaMeta['sub_areas'][$subAreaCode]['label'] ?? $subAreaCode);
+                }
+                $allFeelings = self::allFeelings();
+                $feelingLabel = (string) ($allFeelings[$feelingCode]['label'] ?? $feelingCode);
+
+                $this->adminNotifications->notifySuggestionCreated([
+                    'suggestion_id' => $newId,
+                    'category' => $category,
+                    'category_label' => (string) ($catMeta['short_label'] ?? $catMeta['label'] ?? $category),
+                    'area_code' => $areaCode,
+                    'area_label' => (string) ($areaMeta['label'] ?? $areaCode),
+                    'sub_area_code' => $subAreaCode !== '' ? $subAreaCode : null,
+                    'sub_area_label' => $subAreaLabel,
+                    'feeling_code' => $feelingCode,
+                    'feeling_label' => $feelingLabel,
+                    'nickname' => (string) ($author['nickname'] ?? 'Jugador'),
+                    'player_id' => (string) ($author['player_id'] ?? ''),
+                ]);
+            } catch (\Throwable) {
+                // Tolerancia absoluta a fallos: nunca interrumpir la creación de la idea del jugador.
+            }
+        }
 
         return [
             'ok' => true,

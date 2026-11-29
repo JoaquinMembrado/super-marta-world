@@ -747,11 +747,12 @@ Cada fase deberá tener:
 Siempre que una etapa/misión disponga de **más de una fase activa** (`total_phases > 1`), deberá contar obligatoriamente con una **imagen / plano interactivo a modo de mapa** que la represente visualmente, siguiendo un patrón común en toda la plataforma:
 
 - **Imagen de diseño / referencia obligatoria:** Cada etapa multi-fase deberá partir de una imagen de referencia o propuesta visual de mapa (guardada en `referencias/` y adaptada como arte original 16-bit de Super Marta World, sin copiar material protegido).
-- **Presentación visual sin marcos ni textos extensos (análoga al mapa del mundo y a pantalla completa):**
-  - El mapa de etapa deberá renderizarse en modo **full-bleed** ocupando el área visual completa (análogo al mapa interactivo de la Isla de Tenerife y al modo pantalla completa), eliminando tarjetas contenedoras, marcos exteriores, cabeceras textuales largas, leyendas fijas al pie y bloques de tarjetas con scroll debajo del plano.
+- **Presentación visual limpia sin título externo, marcos ni elementos debajo del plano (análoga al mapa del mundo y a pantalla completa):**
+  - El mapa de etapa deberá renderizarse en modo **full-bleed** ocupando el área visual completa (análogo al mapa interactivo de la Isla de Tenerife y al modo pantalla completa), eliminando tarjetas contenedoras, marcos exteriores, títulos visibles encima, textos descriptivos, leyendas fijas al pie y bloques de tarjetas con scroll debajo del plano.
+  - En vista normal no se duplicarán botones flotantes sueltos para volver al mapa del mundo (ya accesible desde el menú superior); el acceso de retorno solo se integra dentro del HUD del mapa cuando el menú superior se oculta (pantalla completa o modo rotado).
   - En móvil y tablet deberá mantener la experiencia horizontal inmersiva (botón de pantalla completa, bloqueo de orientación horizontal y respaldo rotado cuando el giro esté bloqueado).
-- **Resumen de retos y avance integrado en el propio mapa:**
-  - El avance de la etapa (`X/Y`, porcentaje, estado del sello) y el **resumen interactivo de sus retos/fases** (icono, nombre corto, estado, acceso directo y detalle bajo demanda en modal retro) deberán mostrarse **integrados sobre el escenario mediante un HUD flotante compacto** estilo 16-bit, sin sacar al jugador de la vista del mapa.
+- **Recuadro clásico de retos y avance integrado en el propio mapa:**
+  - El recuadro compacto 16-bit de progreso de la etapa (`X/Y retos...`, porcentaje, barra de progreso y pill del sello) deberá mostrarse **integrado sobre una esquina despejada del mapa** junto al botón de pantalla completa (`⛶`), sin chips repetidos ni barras sobrecargadas, permitiendo abrir un modal retro de detalle (puntuaciones, fragmentos y ficha) al pulsar sobre la pill del sello.
 - **Interactividad sobre el mapa:**
   - Nodos visuales claramente diferenciados por estado (`Disponible`, `En curso`, `Completada`), accesibles por ratón, tacto y teclado, permitiendo jugar las fases en cualquier orden.
   - Puntos de interés decorativos (POIs) y posibles *easter eggs* con cuadros de diálogo flotantes discretos sobre el escenario.

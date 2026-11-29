@@ -38,7 +38,8 @@ final class AdminUserManagementService
         private readonly Database $database,
         private readonly ProfileService $profileService,
         private readonly AdminAnalyticsService $analytics,
-        private readonly AuditLogger $audit
+        private readonly AuditLogger $audit,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -461,6 +462,14 @@ final class AdminUserManagementService
             (string) $sourceUserId,
             $auditMeta,
             $ipAddress
+        );
+
+        $this->adminNotifications?->notifyAdminAccountDeleted(
+            (int) $result['deleted_user_id'],
+            (string) $result['deleted_nickname'],
+            (string) $result['deleted_player_id'],
+            $mode,
+            $reasonCode
         );
 
         $result['mode'] = $mode;

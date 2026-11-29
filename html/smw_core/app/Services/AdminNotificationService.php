@@ -1750,8 +1750,8 @@ final class AdminNotificationService
 
         $stmt = $pdo->prepare(
             'UPDATE admin_push_subscriptions
-             SET fail_count = LEAST(255, fail_count + 1),
-                 is_active = CASE WHEN (fail_count + 1) >= :max_fail THEN 0 ELSE is_active END,
+             SET is_active = CASE WHEN (fail_count + 1) >= :max_fail THEN 0 ELSE is_active END,
+                 fail_count = LEAST(255, fail_count + 1),
                  last_error_at = UTC_TIMESTAMP(),
                  last_error_code = :code,
                  updated_at = UTC_TIMESTAMP()
@@ -1767,7 +1767,7 @@ final class AdminNotificationService
     public static function sanitizeAdminActionUrl(string $rawUrl): string
     {
         $clean = str_replace(["\r", "\n", "\0"], '', trim($rawUrl));
-        if ($clean === '' || !str_starts_with($clean, '/merengue') || str_starts_with($clean, '//')) {
+        if ($clean === '' || ($clean !== '/merengue' && !str_starts_with($clean, '/merengue/')) || str_starts_with($clean, '//')) {
             return '/merengue/notifications';
         }
         return mb_substr($clean, 0, 255, 'UTF-8');

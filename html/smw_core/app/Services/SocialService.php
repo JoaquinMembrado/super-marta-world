@@ -12,7 +12,8 @@ final class SocialService
         private readonly Database $database,
         private readonly ProfileService $profileService,
         private readonly NotificationService $notifications,
-        private readonly AuditLogger $audit
+        private readonly AuditLogger $audit,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -333,18 +334,26 @@ final class SocialService
         $pdo->beginTransaction();
 
         try {
-            $uStmt = $pdo->prepare('SELECT id FROM users WHERE id = :id LIMIT 1');
+            $uStmt = $pdo->prepare('SELECT id, nickname, player_id FROM users WHERE id = :id LIMIT 1');
             $uStmt->execute(['id' => $targetUserId]);
-            if ($uStmt->fetchColumn() === false) {
+            $targetUser = $uStmt->fetch(PDO::FETCH_ASSOC);
+            $uStmt->closeCursor();
+            if (!is_array($targetUser)) {
                 $pdo->rollBack();
                 return ['ok' => false, 'error' => 'El jugador indicado no existe.'];
             }
+
+            $blockerStmt = $pdo->prepare('SELECT nickname FROM users WHERE id = :id LIMIT 1');
+            $blockerStmt->execute(['id' => $blockerId]);
+            $blockerNickname = (string) ($blockerStmt->fetchColumn() ?: 'Jugador');
+            $blockerStmt->closeCursor();
 
             $insBlk = $pdo->prepare(
                 'INSERT IGNORE INTO user_blocks (blocker_user_id, blocked_user_id, created_at)
                  VALUES (:blocker, :blocked, UTC_TIMESTAMP())'
             );
             $insBlk->execute(['blocker' => $blockerId, 'blocked' => $targetUserId]);
+            $insertedBlock = $insBlk->rowCount() > 0;
 
             [$minId, $maxId] = self::canonicalPair($blockerId, $targetUserId);
             $delFr = $pdo->prepare('DELETE FROM friendships WHERE user_a_id = :a AND user_b_id = :b');
@@ -361,6 +370,17 @@ final class SocialService
 
             $pdo->commit();
             $this->audit->log($blockerId, 'user_blocked', 'user', (string) $targetUserId, [], $ipAddress);
+
+            if ($insertedBlock) {
+                $this->adminNotifications?->notifySocialUserBlocked(
+                    $blockerId,
+                    $blockerNickname,
+                    $targetUserId,
+                    (string) ($targetUser['nickname'] ?? 'Jugador'),
+                    (string) ($targetUser['player_id'] ?? '')
+                );
+            }
+
             return ['ok' => true];
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {

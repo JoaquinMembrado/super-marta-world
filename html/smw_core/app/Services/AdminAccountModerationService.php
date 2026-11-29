@@ -49,7 +49,8 @@ final class AdminAccountModerationService
         private readonly Database $database,
         private readonly AuthTokenService $authTokens,
         private readonly AuditLogger $audit,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly ?AdminNotificationService $adminNotifications = null
     ) {
     }
 
@@ -291,6 +292,14 @@ final class AdminAccountModerationService
             $ipAddress
         );
 
+        $reasonLabel = self::resolveReasonLabel('admin_user_suspended', $reasonCode);
+        $this->adminNotifications?->notifyAdminAccountSuspended(
+            $userId,
+            (string) $user['nickname'],
+            (string) $user['player_id'],
+            $reasonLabel
+        );
+
         return [
             'ok' => true,
             'result' => [
@@ -300,7 +309,7 @@ final class AdminAccountModerationService
                 'previous_status' => $previousStatus,
                 'new_status' => 'suspended',
                 'reason_code' => $reasonCode,
-                'reason_label' => self::resolveReasonLabel('admin_user_suspended', $reasonCode),
+                'reason_label' => $reasonLabel,
                 'reason_note' => $cleanNote,
                 'revoked_active_sessions' => $revokedActiveSessions,
                 'new_session_version' => $newSessionVersion,
@@ -420,6 +429,13 @@ final class AdminAccountModerationService
             (string) $userId,
             $auditMeta,
             $ipAddress
+        );
+
+        $this->adminNotifications?->notifyAdminAccountUnsuspended(
+            $userId,
+            (string) $user['nickname'],
+            (string) $user['player_id'],
+            $restoredStatus
         );
 
         return [
