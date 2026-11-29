@@ -147,6 +147,102 @@ final class Mailer
         return $this->sendHtml($cleanToEmail, $subject, $body, 'invitation_email');
     }
 
+    /**
+     * Envía una alerta administrativa estructurada al correo del super-admin.
+     * Por privacidad de menores, nunca acepta ni incluye texto libre de sugerencias,
+     * correos de jugadores, fechas de nacimiento ni contraseñas/tokens.
+     *
+     * @param array<string, string> $structuredMeta Pares etiqueta => valor ya sanitizados
+     */
+    public function sendAdminAlertEmail(
+        string $toEmail,
+        string $adminDisplayName,
+        string $severity,
+        string $categoryLabel,
+        string $title,
+        string $summaryBody,
+        string $actionPath,
+        array $structuredMeta = []
+    ): bool {
+        if (preg_match('/[\r\n\0]/', $toEmail) === 1) {
+            return false;
+        }
+        $cleanToEmail = trim($toEmail);
+        if ($cleanToEmail === '' || strlen($cleanToEmail) > 190 || filter_var($cleanToEmail, FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+
+        $rawAppName = str_replace(["\r", "\n", "\0"], '', trim((string) $this->config->get('app.name', 'Super Marta World')));
+        if ($rawAppName === '') {
+            $rawAppName = 'Super Marta World';
+        }
+        $rawTitle = str_replace(["\r", "\n", "\0"], ' ', trim($title));
+        $rawTitle = mb_substr($rawTitle !== '' ? $rawTitle : 'Nueva alerta administrativa', 0, 140, 'UTF-8');
+
+        $sevClean = in_array($severity, ['info', 'warning', 'critical'], true) ? $severity : 'info';
+        $sevBadgeLabel = match ($sevClean) {
+            'critical' => 'CRÍTICA',
+            'warning' => 'AVISO',
+            default => 'INFO',
+        };
+        $sevColor = match ($sevClean) {
+            'critical' => '#dc2626',
+            'warning' => '#d97706',
+            default => '#0284c7',
+        };
+
+        $cleanActionPath = str_replace(["\r", "\n", "\0"], '', trim($actionPath));
+        if ($cleanActionPath === '' || !str_starts_with($cleanActionPath, '/merengue')) {
+            $cleanActionPath = '/merengue/notifications';
+        }
+
+        $baseUrl = rtrim((string) $this->config->get('app.url', 'https://www.super-marta-world.com'), '/');
+        if ($baseUrl === '') {
+            $baseUrl = 'https://www.super-marta-world.com';
+        }
+        $actionFullUrl = $baseUrl . $cleanActionPath;
+
+        $safeAppName = htmlspecialchars($rawAppName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeAdmin = htmlspecialchars(trim($adminDisplayName) !== '' ? $adminDisplayName : 'Administrador', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeCat = htmlspecialchars($categoryLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeTitle = htmlspecialchars($rawTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeBody = htmlspecialchars(mb_substr(trim($summaryBody), 0, 500, 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeUrl = htmlspecialchars($actionFullUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $metaRowsHtml = '';
+        foreach ($structuredMeta as $metaLabel => $metaValue) {
+            $k = htmlspecialchars(mb_substr((string) $metaLabel, 0, 60, 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $v = htmlspecialchars(mb_substr((string) $metaValue, 0, 140, 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            if ($k !== '' && $v !== '') {
+                $metaRowsHtml .= "<tr><td style=\"padding:6px 10px;color:#94a3b8;font-size:13px;border-bottom:1px solid #1e293b;\">{$k}</td>"
+                    . "<td style=\"padding:6px 10px;color:#f8fafc;font-size:13px;font-weight:bold;border-bottom:1px solid #1e293b;\">{$v}</td></tr>";
+            }
+        }
+
+        $metaTableHtml = $metaRowsHtml !== ''
+            ? "<table role=\"presentation\" style=\"width:100%;border-collapse:collapse;background:#0f172a;border:1px solid #334155;border-radius:6px;margin:16px 0;\">{$metaRowsHtml}</table>"
+            : '';
+
+        $subject = "[Merengue Admin · {$sevBadgeLabel}] {$rawTitle}";
+        $html = "<!DOCTYPE html><html lang=\"es\"><body style=\"font-family:Arial,sans-serif;background:#0b1120;color:#e2e8f0;padding:24px;margin:0;\">"
+            . "<div style=\"max-width:560px;margin:0 auto;background:#111827;border:1px solid #334155;border-top:4px solid {$sevColor};padding:24px;border-radius:8px;\">"
+            . "<div style=\"font-size:12px;color:#94a3b8;margin-bottom:8px;\">Merengue Admin &middot; {$safeAppName}</div>"
+            . "<div style=\"margin-bottom:12px;\">"
+            . "<span style=\"display:inline-block;background:{$sevColor};color:#ffffff;font-size:11px;font-weight:bold;padding:3px 8px;border-radius:4px;letter-spacing:0.04em;\">{$sevBadgeLabel}</span> "
+            . "<span style=\"display:inline-block;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:bold;padding:3px 8px;border-radius:4px;\">{$safeCat}</span>"
+            . "</div>"
+            . "<h1 style=\"color:#f8fafc;font-size:19px;margin:0 0 10px;\">{$safeTitle}</h1>"
+            . "<p style=\"color:#cbd5e1;font-size:14px;line-height:1.55;margin:0 0 14px;\">Hola <strong>{$safeAdmin}</strong>, {$safeBody}</p>"
+            . $metaTableHtml
+            . "<p style=\"margin:20px 0;\"><a href=\"{$safeUrl}\" style=\"display:inline-block;background:#4f46e5;color:#ffffff;font-weight:bold;padding:11px 18px;text-decoration:none;border-radius:6px;\">Abrir en Merengue Admin</a></p>"
+            . "<p style=\"font-size:12px;color:#94a3b8;word-break:break-all;line-height:1.45;\">Enlace directo:<br>{$safeUrl}</p>"
+            . "<hr style=\"border:0;border-top:1px solid #1e293b;margin:18px 0;\">"
+            . "<p style=\"font-size:11px;color:#64748b;line-height:1.5;margin:0;\">Por protección de menores y privacidad, este correo contiene únicamente metadatos estructurados y nunca incluye texto libre ni datos sensibles. Revisa el detalle completo tras iniciar sesión en /merengue.</p>"
+            . "</div></body></html>";
+
+        return $this->sendHtml($cleanToEmail, $subject, $html, 'admin_alert');
+    }
+
     private function sendHtml(string $toEmail, string $subject, string $htmlBody, string $purpose): bool
     {
         if (!$this->isReady()) {

@@ -19,9 +19,10 @@ Documento técnico de referencia para diseñar, desarrollar e integrar nuevos mi
    - **Sin `allow-same-origin`**, **sin `allow-top-navigation`**, **sin `allow-forms`**, **sin `allow-popups`**.
    - El iframe se ejecuta con origen opaco (`null`), sin acceso a cookies ni al DOM principal.
    - La respuesta del sandbox aplica una CSP restrictiva con `connect-src 'none'` (el minijuego no hace peticiones de red directas).
-3. **Selector automático en `/play` para misiones multi-fase:**
+3. **Mapa visual inmersivo obligatorio en `/play` para misiones multi-fase:**
    - Al entrar a `/worlds/<world-slug>/missions/<mission-slug>/play` **sin** `?phase=` (o con un `phase` no válido):
-     - Si la misión tiene **2 o más fases activas**, la vista `missions/play.php` muestra automáticamente un **selector de fases integrado** (tarjetas seleccionables, progreso global hacia el sello, mejor puntuación y estado de cada fragmento) sin cargar el `<iframe>` ni iniciar todavía sesión en `/api/v1/game-sessions/start`.
+     - Si la misión tiene **2 o más fases activas**, debe presentarse mediante un **mapa visual interactivo full-bleed** (parcial en `views/missions/partials/<etapa>_map.php` registrado en `$customSelectorPartials` y renderizado en modo inmersivo análogo a `views/world/map.php`, sin marcos exteriores, cabeceras largas ni tarjetas con scroll debajo), mostrando un **HUD flotante integrado** con el resumen de los retos, el progreso global hacia el sello, acceso a pantalla completa, soporte de orientación horizontal en móvil y detalle bajo demanda en modal retro — sin cargar todavía el `<iframe>` ni iniciar sesión en `/api/v1/game-sessions/start`.
+     - Toda etapa multi-fase debe contar con una **imagen de referencia o concepto visual de mapa** (ubicada en `referencias/`) traducida a arte 16-bit original de Super Marta World. El selector genérico de tarjetas en `play.php` queda únicamente como respaldo técnico provisional si todavía no existe el parcial del mapa.
      - Si la misión tiene **1 sola fase activa**, entra directamente a jugar sin paso intermedio.
    - Todas las fases activas de una misión desbloqueada son jugables en **cualquier orden**; el sello de la misión y el desbloqueo de misiones dependientes se otorgan únicamente al completar **todas** sus fases activas.
    - Al acceder con `?phase=<phase-code>` válido, la vista carga directamente el iframe apuntando a `/games/sandbox/<module-slug>/<phase-code>`.
@@ -139,12 +140,25 @@ La página anfitriona (`html/assets/js/smw-game-host.js`) se encarga de la auten
 
 ## 6. Procedimiento paso a paso para añadir un nuevo minijuego (ej. Hotel Hard Rock o Siam Park)
 
-1. **Copia la plantilla:** duplica `html/smw_core/games/templates/starter-minigame/index.html` a `html/smw_core/games/missions/<nuevo-modulo>/index.html` (módulo único) **o** crea un archivo independiente `html/smw_core/games/missions/<nuevo-modulo>/<phase-code>.html` para cada fase activa (ej. `tenerife-hard-rock/check-in-ritmo.html` y `tenerife-hard-rock/llave-suite.html`).
-2. **Registra sus retos en servidor:** añade el generador y validador de cada `phase_code` en `html/smw_core/app/Services/GameChallengeRegistry.php`.
-3. **Activa el módulo en MySQL:** actualiza únicamente la columna `game_module` de la misión correspondiente:
+### 6.1. Análisis previo obligatorio para etapas con más de una fase
+
+Antes de diseñar, redactar el prompt o programar una nueva misión/etapa con **2 o más fases activas**, el analista/IA **debe preguntar obligatoriamente al usuario sobre el diseño del mapa de la etapa**:
+
+1. **Imagen de referencia del mapa:** ¿Aportará una imagen base en `referencias/` o desea definir/generar primero el boceto visual del mapa?
+2. **Escenario, perspectiva y paleta 16-bit:** Qué entorno representa la etapa, qué elementos icónicos deben aparecer y cómo debe integrarse el fondo en modo full-bleed sin marcos.
+3. **Posición de los nodos de fase:** Dónde se ubica cada minijuego dentro del mapa, qué icono y título corto tendrá, y si se incluye una ruta visual sugerida entre retos.
+4. **POIs decorativos y *easter eggs*:** Qué puntos interactivos secundarios o guiños secretos (100% SVG 16-bit original, sin fotos reales ni datos personales) desea añadir.
+5. **HUD integrado y etiquetas de navegación:** Cómo resumir los retos y su avance en el HUD flotante y qué texto usar para el botón de regreso desde los minijuegos (ej. `← Plano del aeropuerto`).
+
+### 6.2. Integración técnica
+
+1. **Diseña el mapa inmersivo de la etapa (obligatorio si tiene > 1 fase):** crea el parcial `html/smw_core/views/missions/partials/<etapa>_map.php` siguiendo el patrón común full-bleed (sin marcos ni tarjetas debajo, con HUD flotante de resumen de retos/avance, pantalla completa y control de orientación horizontal en móvil) y regístralo en `WorldController.php` y `views/missions/play.php` (`$customSelectorPartials` y `$selectorLabelMap`).
+2. **Copia la plantilla del minijuego:** duplica `html/smw_core/games/templates/starter-minigame/index.html` a `html/smw_core/games/missions/<nuevo-modulo>/index.html` (módulo único) **o** crea un archivo independiente `html/smw_core/games/missions/<nuevo-modulo>/<phase-code>.html` para cada fase activa (ej. `tenerife-hard-rock/ping-pong.html` y `tenerife-hard-rock/snorkel.html`).
+3. **Registra sus retos en servidor:** añade el generador y validador de cada `phase_code` en `html/smw_core/app/Services/GameChallengeRegistry.php`.
+4. **Activa el módulo en MySQL:** actualiza únicamente la columna `game_module` de la misión correspondiente:
    ```sql
    UPDATE missions
    SET game_module = 'tenerife-hard-rock', updated_at = UTC_TIMESTAMP()
    WHERE slug = 'tenerife-hard-rock-adeje';
    ```
-4. **Sube los archivos por SFTP:** el mapa de Tenerife y la ficha de la misión habilitarán automáticamente el botón **"Entrar y jugar"** sin tocar rutas, vistas ni el mapa SVG. Si la misión tiene 2 o más fases activas, `/play` mostrará automáticamente el selector integrado de fases.
+5. **Sube los archivos por SFTP:** el mapa del mundo y la ficha de la misión habilitarán automáticamente el botón **"Entrar y jugar"**. Al acceder sin `?phase=`, las etapas multi-fase mostrarán su mapa visual inmersivo y las de una sola fase abrirán el minijuego directamente.

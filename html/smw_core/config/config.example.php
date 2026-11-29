@@ -84,6 +84,9 @@ return [
         'admin_user_delete' => ['max_hits' => 10, 'window_seconds' => 600, 'block_seconds' => 900],
         'admin_user_moderation' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
         'admin_suggestion_update' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
+        'admin_notification_action' => ['max_hits' => 60, 'window_seconds' => 300, 'block_seconds' => 300],
+        'admin_push_subscribe' => ['max_hits' => 20, 'window_seconds' => 600, 'block_seconds' => 300],
+        'admin_push_test' => ['max_hits' => 5, 'window_seconds' => 300, 'block_seconds' => 300],
         'suggestion_cooldown' => ['max_hits' => 1, 'window_seconds' => 60, 'block_seconds' => 60],
         'suggestion_create' => ['max_hits' => 5, 'window_seconds' => 3600, 'block_seconds' => 1800],
         'register' => ['max_hits' => 6, 'window_seconds' => 3600, 'block_seconds' => 1800],
@@ -111,6 +114,23 @@ return [
         'bootstrap_email' => '',
         // Tiempo máximo de inactividad de la sesión de administrador en segundos (7200 = 2 horas).
         'session_idle_timeout' => 7200,
+    ],
+
+    'admin_push' => [
+        // Actívalo a true en config.local.php tras generar el par VAPID P-256 con:
+        // php html/smw_core/scripts/generate_vapid_keys.php
+        'enabled' => false,
+        // Identificador del emisor VAPID ('mailto:...' o 'https://...')
+        'vapid_subject' => 'mailto:admin@super-marta-world.com',
+        // Clave pública P-256 descomprimida (65 bytes -> 87 caracteres Base64URL sin padding)
+        'vapid_public_key' => '',
+        // Escalar privado P-256 (32 bytes -> 43 caracteres Base64URL sin padding) o clave privada PEM
+        'vapid_private_key' => '',
+        // Timeouts estrictos cURL (en segundos) para no ralentizar peticiones del juego
+        'timeout_seconds' => 3,
+        'connect_timeout_seconds' => 2,
+        // Tiempo de vida del mensaje en el servicio Push del navegador (86400 = 24 horas)
+        'ttl_seconds' => 86400,
     ],
 
     'security' => [

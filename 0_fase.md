@@ -742,6 +742,21 @@ Cada fase deberá tener:
 - Recompensa.
 - Estado.
 
+### 12.3.1. Mapa visual inmersivo obligatorio para etapas con más de una fase
+
+Siempre que una etapa/misión disponga de **más de una fase activa** (`total_phases > 1`), deberá contar obligatoriamente con una **imagen / plano interactivo a modo de mapa** que la represente visualmente, siguiendo un patrón común en toda la plataforma:
+
+- **Imagen de diseño / referencia obligatoria:** Cada etapa multi-fase deberá partir de una imagen de referencia o propuesta visual de mapa (guardada en `referencias/` y adaptada como arte original 16-bit de Super Marta World, sin copiar material protegido).
+- **Presentación visual sin marcos ni textos extensos (análoga al mapa del mundo y a pantalla completa):**
+  - El mapa de etapa deberá renderizarse en modo **full-bleed** ocupando el área visual completa (análogo al mapa interactivo de la Isla de Tenerife y al modo pantalla completa), eliminando tarjetas contenedoras, marcos exteriores, cabeceras textuales largas, leyendas fijas al pie y bloques de tarjetas con scroll debajo del plano.
+  - En móvil y tablet deberá mantener la experiencia horizontal inmersiva (botón de pantalla completa, bloqueo de orientación horizontal y respaldo rotado cuando el giro esté bloqueado).
+- **Resumen de retos y avance integrado en el propio mapa:**
+  - El avance de la etapa (`X/Y`, porcentaje, estado del sello) y el **resumen interactivo de sus retos/fases** (icono, nombre corto, estado, acceso directo y detalle bajo demanda en modal retro) deberán mostrarse **integrados sobre el escenario mediante un HUD flotante compacto** estilo 16-bit, sin sacar al jugador de la vista del mapa.
+- **Interactividad sobre el mapa:**
+  - Nodos visuales claramente diferenciados por estado (`Disponible`, `En curso`, `Completada`), accesibles por ratón, tacto y teclado, permitiendo jugar las fases en cualquier orden.
+  - Puntos de interés decorativos (POIs) y posibles *easter eggs* con cuadros de diálogo flotantes discretos sobre el escenario.
+- El selector genérico de tarjetas quedará reservado exclusivamente como respaldo técnico provisional mientras no exista el plano de la etapa.
+
 ## 12.4. Progreso
 
 El sistema deberá registrar:
@@ -1517,17 +1532,16 @@ No colocar credenciales, logs, tokens, archivos de configuración o archivos de 
 
 ## 21.3. Flujo de juego
 
-1. Acceder al mapa.
+1. Acceder al mapa del mundo (vista full-bleed inmersiva, sin marcos ni scroll).
 2. Seleccionar una misión disponible.
-3. Consultar descripción.
-4. Iniciar misión.
-5. Iniciar fase.
-6. Jugar.
-7. Enviar resultado.
-8. Validación en servidor.
-9. Registrar progreso.
-10. Obtener recompensa.
-11. Desbloquear nuevas fases o misiones.
+3. Si la misión tiene **una sola fase**, entrar directamente a jugar. Si la misión tiene **más de una fase**, acceder a su **mapa visual inmersivo de etapa** (análogo al mapa del mundo y a pantalla completa, sin marcos ni textos extensos, con el resumen de retos y avance integrado en un HUD flotante).
+4. Elegir cualquiera de las fases directamente desde los nodos del mapa o desde el resumen integrado de retos.
+5. Jugar el minijuego en entorno aislado.
+6. Enviar resultado.
+7. Validación en servidor.
+8. Registrar progreso.
+9. Obtener fragmento y, al completar todas las fases, obtener el sello/recompensa de la etapa.
+10. Volver al mapa de la etapa o al mapa del mundo y desbloquear nuevas misiones.
 
 ---
 
@@ -1825,6 +1839,19 @@ Estas reglas son obligatorias.
 18. No cambiar la arquitectura sin explicar el motivo.
 19. Mantener documentación actualizada.
 20. Mantener una lista de funcionalidades implementadas y pendientes.
+21. **Regla obligatoria para etapas con más de una fase:** Nunca diseñar ni generar un prompt o desarrollo de una etapa multi-fase usando únicamente tarjetas genéricas ni marcos textuales. Toda etapa con más de una fase requiere un mapa visual inmersivo full-bleed (análogo al mapa del mundo) y una imagen/diseño de mapa previamente acordado con el usuario.
+
+## Protocolo obligatorio de análisis previo para etapas con más de una fase
+
+Siempre que en un futuro análisis, diseño o generación de prompt se vaya a crear o rediseñar una **etapa/misión que contenga más de una fase**, la IA analista/diseñadora **DEBE detenerse antes de redactar el prompt o escribir código y preguntar expresamente al usuario sobre el diseño del mapa**, cubriendo como mínimo:
+
+1. **Imagen de referencia o estilo base del mapa:** ¿Aportará el usuario una imagen de referencia en `referencias/` o desea que se proponga/genere primero el concepto visual del mapa?
+2. **Escenario, perspectiva y atmósfera:** Qué entorno representa la etapa (isla, recinto, costa, montaña, interior...), paleta 16-bit, momento del día y elementos icónicos o de identidad local que deben aparecer.
+3. **Ubicación de los nodos de cada fase:** En qué zona concreta del mapa se sitúa cada reto/minijuego y si existe una ruta visual sugerida entre ellos (manteniendo acceso libre en cualquier orden).
+4. **Elementos interactivos secundarios (POIs) y *easter eggs*:** Qué puntos decorativos clicables desea incluir (carteles, miradores, edificios) y si quiere algún detalle secreto o guiño personalizado (siempre en pixel art SVG original, sin fotografías reales ni datos personales).
+5. **Resumen integrado de retos y etiquetas de navegación:** Qué nombres cortos e iconos representan cada reto en el HUD flotante integrado del mapa y qué etiqueta de retorno se usará al volver desde los minijuegos (p. ej. `← Plano del aeropuerto`, `← Mapa del parque`).
+
+Solo tras consensuar estas respuestas con el usuario se deberá generar el prompt de desarrollo o pasar a implementación.
 
 ## En cada fase
 
