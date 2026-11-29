@@ -34,6 +34,16 @@ foreach ($phases as $idx => $ph) {
 $pingPongPhase = $phasesByCode['ping-pong'] ?? ($phases[0] ?? null);
 $snorkelPhase = $phasesByCode['snorkel'] ?? ($phases[1] ?? null);
 
+// Metadatos de escena para el chrome reutilizable de mapa inmersivo
+$missionMapMeta = [
+    'default_name' => 'Hotel Hard Rock (Adeje)',
+    'default_code' => 'TFN-02',
+    'default_zone' => 'Costa Adeje',
+    'icon' => '🎸',
+    'default_poi_icon' => '🌴',
+    'progress_noun' => 'retos del resort',
+];
+
 // Coordenadas separadas y limpias en viewBox 1000x620 para facilitar ajustes futuros
 $mapNodesConfig = [
     'ping-pong' => [
@@ -56,19 +66,12 @@ $mapNodesConfig = [
     ],
 ];
 
-// Elegir en qué nodo mostrar el gorro con merengue flotante (en todos los pendientes, o ninguno si ambos completados)
+// Color de estado del medallón en el plano SVG
 $nodeFillColor = static fn (string $state): string => match ($state) {
     'completed' => '#22c55e',
     'in_progress' => '#38bdf8',
     'available' => '#f7c948',
     default => '#475569',
-};
-
-$nodeStrokeColor = static fn (string $state): string => match ($state) {
-    'completed' => '#14532d',
-    'in_progress' => '#0c4a6e',
-    'available' => '#713f12',
-    default => '#1e293b',
 };
 
 // Puntos de interés decorativos (micro-interacciones sin estorbar a los dos juegos)
@@ -126,81 +129,20 @@ $umbrellas = [
     [458, 444, '#ef4444'], [514, 474, '#f97316'],
 ];
 ?>
-<section id="smw-hardrock-stage" class="smw-card smw-hr-stage" aria-labelledby="smw-hr-title">
-    <div class="smw-row-between smw-hr-topbar">
-        <div class="smw-actions">
-            <a href="<?= $e($worldUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">← Mapa de <?= $e($worldName) ?></a>
-            <a href="<?= $e($missionUrl) ?>" class="smw-btn smw-btn-ghost smw-btn-sm">Ficha</a>
-        </div>
-        <div class="smw-hr-topbar-right">
-            <?php if (!empty($mission['code']) || !empty($mission['zone_label'])): ?>
-                <span class="smw-mission-code">
-                    <?= $e($mission['code'] ?? '') ?><?= (!empty($mission['code']) && !empty($mission['zone_label'])) ? ' · ' : '' ?><?= $e($mission['zone_label'] ?? '') ?>
-                </span>
-            <?php endif; ?>
-            <button type="button"
-                    id="smw-hr-fullscreen-btn"
-                    class="smw-btn smw-btn-ghost smw-btn-sm smw-hr-fullscreen-btn"
-                    aria-pressed="false"
-                    aria-label="Activar pantalla completa del plano"
-                    title="Pantalla completa">
-                ⛶ Pantalla completa
-            </button>
-        </div>
-    </div>
+<section id="smw-mission-stage"
+         class="smw-mission-stage smw-hr-stage"
+         data-smw-mission-map="1"
+         data-mission-name="<?= $e($mission['name'] ?? 'Hotel Hard Rock (Adeje)') ?>"
+         aria-label="Mapa interactivo de <?= $e($mission['name'] ?? 'Hotel Hard Rock (Adeje)') ?>">
+    <?php
+    $chromePart = 'hud';
+    require __DIR__ . '/_mission_map_chrome.php';
+    ?>
 
-    <header class="smw-hr-header">
-        <div class="smw-hr-header-copy">
-            <p class="smw-kicker">Plano interactivo 16-bit · Elige tu reto en cualquier orden</p>
-            <h1 id="smw-hr-title" class="smw-title smw-title--small"><?= $e($mission['name'] ?? 'Hotel Hard Rock (Adeje)') ?></h1>
-            <?php if (!empty($mission['short_description'])): ?>
-                <p class="smw-text"><?= $e($mission['short_description']) ?></p>
-            <?php endif; ?>
-        </div>
-
-        <div class="smw-hr-progress-box" role="region" aria-label="Progreso de la misión Hotel Hard Rock">
-            <div class="smw-phase-selector-progress-top">
-                <strong class="smw-phase-selector-progress-label">
-                    <?php if ($totalPhases > 0 && $completedPhases >= $totalPhases): ?>
-                        ¡<?= $completedPhases ?>/<?= $totalPhases ?> retos superados!
-                    <?php else: ?>
-                        <?= $completedPhases ?>/<?= $totalPhases ?> retos del resort
-                    <?php endif; ?>
-                </strong>
-                <span class="smw-phase-selector-progress-pct"><?= $progressPercent ?>%</span>
-            </div>
-            <div class="smw-progress-track"
-                 role="progressbar"
-                 aria-label="Fases completadas de <?= $e($mission['name'] ?? '') ?>"
-                 aria-valuenow="<?= $progressPercent ?>"
-                 aria-valuemin="0"
-                 aria-valuemax="100">
-                <div class="smw-progress-fill" style="width: <?= $progressPercent ?>%;"></div>
-            </div>
-            <?php if ($rewards !== []): ?>
-                <div class="smw-phase-selector-rewards">
-                    <?php foreach ($rewards as $rew): ?>
-                        <?php $obtained = !empty($rew['obtained']); ?>
-                        <span class="smw-pill <?= $obtained ? 'smw-pill-ok' : 'smw-pill-available' ?>">
-                            <?= $obtained ? '🏅 ' : '🔒 ' ?><?= $e($rew['title'] ?? '') ?>
-                        </span>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-        </div>
-    </header>
-
-    <!-- Plano interactivo SVG 16-bit inspirado en referencias/hotel-hard-rock-plano.jpg (arte 100% original SMW) -->
-    <div id="smw-hr-map-frame" class="smw-hr-map-frame">
-        <button type="button"
-                id="smw-hr-fullscreen-exit-btn"
-                class="smw-btn smw-btn-secondary smw-btn-sm smw-hr-fullscreen-exit-btn"
-                hidden
-                aria-label="Salir de pantalla completa del plano">
-            ✕ Salir pantalla completa
-        </button>
+    <!-- Plano interactivo SVG 16-bit full-bleed del Hotel Hard Rock (Adeje) (arte 100% original SMW) -->
+    <div class="smw-mission-canvas">
         <svg id="smw-hr-svg"
-             class="smw-hr-svg"
+             class="smw-mission-svg smw-hr-svg"
              viewBox="0 0 1000 620"
              preserveAspectRatio="xMidYMid meet"
              role="img"
@@ -209,8 +151,8 @@ $umbrellas = [
             <desc id="smw-hr-svg-desc">Mapa isométrico estilo 16 bits del resort con dos retos jugables: Pin-Pon en la terraza central y Snorkel en la calita atlántica, además de 4 puntos de interés interactivos.</desc>
 
             <defs>
-                <!-- Cielo soleado de Costa Adeje -->
-                <linearGradient id="hrSkyGrad" x1="0" y1="0" x2="0" y2="1">
+                <!-- Cielo soleado de Costa Adeje (userSpaceOnUse para extensión full-bleed sin deformación) -->
+                <linearGradient id="hrSkyGrad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="146">
                     <stop offset="0%" stop-color="#38a6f7"/>
                     <stop offset="56%" stop-color="#6cc7ff"/>
                     <stop offset="100%" stop-color="#b9e6ff"/>
@@ -222,8 +164,8 @@ $umbrellas = [
                     <rect x="4" y="4" width="4" height="4" fill="#ffffff" fill-opacity="0.22"/>
                 </pattern>
 
-                <!-- Océano Atlántico profundo -->
-                <linearGradient id="hrOceanGrad" x1="0" y1="0" x2="0.4" y2="1">
+                <!-- Océano Atlántico profundo (userSpaceOnUse para extensión full-bleed sin costuras) -->
+                <linearGradient id="hrOceanGrad" gradientUnits="userSpaceOnUse" x1="0" y1="146" x2="220" y2="620">
                     <stop offset="0%" stop-color="#1769cc"/>
                     <stop offset="55%" stop-color="#1155b3"/>
                     <stop offset="100%" stop-color="#0b3e8a"/>
@@ -290,10 +232,10 @@ $umbrellas = [
                 </g>
             </defs>
 
-            <!-- 1. CIELO Y HORIZONTE TRAMADO -->
-            <rect x="0" y="0" width="1000" height="146" fill="url(#hrSkyGrad)"/>
-            <rect x="0" y="72" width="1000" height="74" fill="url(#hrSkyDither)"/>
-            <rect x="0" y="142" width="1000" height="4" fill="#d8f2ff" opacity="0.85"/>
+            <!-- 1. CIELO Y HORIZONTE TRAMADO (EXTENDIDOS FULL-BLEED DE BORDE A BORDE) -->
+            <rect x="-1400" y="-900" width="3800" height="1046" fill="url(#hrSkyGrad)"/>
+            <rect x="-1400" y="72" width="3800" height="74" fill="url(#hrSkyDither)"/>
+            <rect x="-1400" y="142" width="3800" height="4" fill="#d8f2ff" opacity="0.85"/>
 
             <!-- Nubes pixel-art esponjosas -->
             <g class="smw-hr-cloud" fill="#ffffff" stroke="#5aa5db" stroke-width="2">
@@ -340,9 +282,9 @@ $umbrellas = [
                 <text x="54" y="43" fill="#bae6fd" font-family="Courier New, monospace" font-size="10.5" font-weight="700">COSTA ADEJE · RESORT MAP</text>
             </g>
 
-            <!-- 2. OCÉANO ATLÁNTICO Y OLAS PIXELADAS -->
-            <rect x="0" y="146" width="1000" height="474" fill="url(#hrOceanGrad)"/>
-            <rect x="0" y="146" width="1000" height="474" fill="url(#hrOceanWaves)" class="smw-hr-wave"/>
+            <!-- 2. OCÉANO ATLÁNTICO Y OLAS PIXELADAS (EXTENDIDOS FULL-BLEED DE BORDE A BORDE) -->
+            <rect x="-1400" y="146" width="3800" height="1600" fill="url(#hrOceanGrad)"/>
+            <rect x="-1400" y="146" width="3800" height="1600" fill="url(#hrOceanWaves)" class="smw-hr-wave"/>
 
             <!-- Destellos decorativos en el mar (estilo 16-bit) -->
             <g fill="#7dd3fc" opacity="0.45" class="smw-hr-wave">
@@ -693,9 +635,12 @@ $umbrellas = [
 
             <!-- 15. CARTEL DE BIENVENIDA DE MADERA (ESQUINA INFERIOR IZQUIERDA) -->
             <g transform="translate(18, 462)" aria-hidden="true">
+                <!-- Espuma sutil en la base de los postes (continuidad visual en pantallas 4:3) -->
+                <ellipse cx="27" cy="150" rx="16" ry="4" fill="#67d2ff" opacity="0.45"/>
+                <ellipse cx="191" cy="150" rx="16" ry="4" fill="#67d2ff" opacity="0.45"/>
                 <!-- Postes de madera -->
-                <rect x="20" y="-10" width="14" height="162" fill="#8c5429" stroke="#241509" stroke-width="2.8"/>
-                <rect x="184" y="-10" width="14" height="162" fill="#8c5429" stroke="#241509" stroke-width="2.8"/>
+                <rect x="20" y="-10" width="14" height="160" rx="3" fill="#8c5429" stroke="#241509" stroke-width="2.8"/>
+                <rect x="184" y="-10" width="14" height="160" rx="3" fill="#8c5429" stroke="#241509" stroke-width="2.8"/>
                 <!-- Tablón principal -->
                 <rect x="0" y="0" width="218" height="132" rx="10" fill="url(#hrWoodGrad)" stroke="#241509" stroke-width="3.5"/>
                 <rect x="8" y="8" width="202" height="116" rx="6" fill="none" stroke="#6b3e1c" stroke-width="2.2"/>
@@ -714,9 +659,9 @@ $umbrellas = [
             <!-- 16. PUNTOS DE INTERÉS DECORATIVOS CLICABLES (4 POIs) -->
             <g aria-label="Puntos de interés del resort">
                 <?php foreach ($resortPois as $poi): ?>
-                    <a href="#smw-hr-poi-panel"
+                    <a href="#smw-mission-poi-panel"
                        role="button"
-                       class="smw-hr-poi"
+                       class="smw-map-poi smw-hr-poi"
                        data-poi-id="<?= $e($poi['id']) ?>"
                        data-poi-title="<?= $e($poi['title']) ?>"
                        data-poi-icon="<?= $e($poi['icon']) ?>"
@@ -745,7 +690,6 @@ $umbrellas = [
                 $cx = (int) $cfg['cx'];
                 $cy = (int) $cfg['cy'];
                 $fill = $nodeFillColor($pState);
-                $stroke = $nodeStrokeColor($pState);
                 $isCompleted = $pState === 'completed';
                 $isActivePulse = in_array($pState, ['available', 'in_progress'], true);
                 $ariaDesc = 'Jugar ' . $pName . ' — ' . $stateLabel($pState)
@@ -753,7 +697,7 @@ $umbrellas = [
                     . ($pFragment !== '' ? ' · Fragmento ' . $pFragment : '');
                 ?>
                 <a href="<?= $e($phaseHref) ?>"
-                   class="smw-hr-game-node smw-hr-game-node--<?= $e($pState) ?>"
+                   class="smw-mission-game-node smw-hr-game-node smw-mission-game-node--<?= $e($pState) ?>"
                    data-phase-code="<?= $e($pCode) ?>"
                    aria-label="<?= $e($ariaDesc) ?>">
 
@@ -797,90 +741,11 @@ $umbrellas = [
                 </a>
             <?php endforeach; ?>
         </svg>
-
-        <!-- Cuadro de diálogo discreto para los puntos de interés (sin estorbar a los dos juegos) -->
-        <div id="smw-hr-poi-panel" class="smw-hr-poi-panel" role="status" aria-live="polite" hidden>
-            <div class="smw-hr-poi-panel-content">
-                <span id="smw-hr-poi-icon" class="smw-hr-poi-icon" aria-hidden="true">🌴</span>
-                <div class="smw-hr-poi-copy">
-                    <strong id="smw-hr-poi-title" class="smw-hr-poi-title"></strong>
-                    <p id="smw-hr-poi-text" class="smw-hr-poi-text"></p>
-                </div>
-            </div>
-            <button type="button" id="smw-hr-poi-close" class="smw-btn smw-btn-ghost smw-btn-sm" aria-label="Cerrar mensaje del resort">✕</button>
-        </div>
-
-        <div class="smw-map-legend smw-hr-legend">
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--available"></span> Disponible</span>
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--progress"></span> En curso</span>
-            <span class="smw-legend-item"><span class="smw-legend-dot smw-legend-dot--completed"></span> Completada</span>
-            <span class="smw-legend-item smw-hr-legend-hint">💡 Toca 🏓 o 🤿 para jugar, o explora los iconos del resort</span>
-        </div>
     </div>
 
-    <!-- Respaldo accesible y táctil (siempre visible, ideal para móviles de 360 px) -->
-    <div class="smw-hr-quick-grid" aria-label="Acceso rápido a los juegos del Hotel Hard Rock">
-        <?php foreach ($phases as $index => $ph): ?>
-            <?php
-            $pState = (string) ($ph['state'] ?? 'available');
-            $pCode = strtolower((string) ($ph['phase_code'] ?? ''));
-            $pOrder = (int) ($ph['display_order'] ?? ($index + 1));
-            $pScore = $ph['score'] ?? null;
-            $pFragment = $ph['fragment_obtained'] ?? null;
-            $phasePlayUrl = $playBaseUrl . '?phase=' . rawurlencode($pCode);
-            $canLaunch = $pState !== 'locked' && ($pState !== 'completed' || $isRepeatable);
-
-            $shortGameName = $pCode === 'ping-pong' ? 'Pin-Pon' : ($pCode === 'snorkel' ? 'Snorkel' : 'fase');
-            $ctaLabel = match ($pState) {
-                'completed' => '↻ Repetir ' . $shortGameName,
-                'in_progress' => '▶ Continuar ' . $shortGameName,
-                default => '▶ Jugar ' . $shortGameName,
-            };
-            $zoneHint = $mapNodesConfig[$pCode]['zone_hint'] ?? ('Reto ' . $pOrder);
-            ?>
-            <article class="smw-phase-card smw-phase-card--<?= $e($pState) ?> smw-hr-phase-card"
-                     data-phase-code="<?= $e($pCode) ?>">
-                <div class="smw-phase-card-top">
-                    <div class="smw-phase-card-badge">
-                        <span class="smw-phase-card-icon" aria-hidden="true"><?= $phaseBadgeIcon($ph) ?></span>
-                        <div>
-                            <span class="smw-phase-card-order">Reto <?= $pOrder ?></span>
-                            <div class="smw-hr-card-zone"><?= $e($zoneHint) ?></div>
-                        </div>
-                    </div>
-                    <span class="smw-pill <?= $e($statePillClass($pState)) ?>">
-                        <?= $e($stateLabel($pState)) ?>
-                    </span>
-                </div>
-
-                <h2 class="smw-phase-card-title"><?= $e($ph['name'] ?? '') ?></h2>
-                <p class="smw-phase-card-desc"><?= $e($ph['description'] ?? '') ?></p>
-
-                <div class="smw-phase-card-meta">
-                    <?php if ($pScore !== null): ?>
-                        <span class="smw-phase-card-score">🏆 Mejor: <strong><?= (int) $pScore ?>/100</strong></span>
-                    <?php endif; ?>
-                    <?php if (!empty($pFragment)): ?>
-                        <span class="smw-fragment-tag">★ Fragmento: <?= $e($pFragment) ?></span>
-                    <?php else: ?>
-                        <span class="smw-phase-card-frag-pending">Fragmento: <?= $e($ph['fragment_code'] ?? 'Pendiente') ?> (pendiente)</span>
-                    <?php endif; ?>
-                </div>
-
-                <div class="smw-phase-card-footer">
-                    <?php if ($canLaunch): ?>
-                        <a href="<?= $e($phasePlayUrl) ?>"
-                           class="smw-btn <?= $pState === 'completed' ? 'smw-btn-secondary' : 'smw-btn-primary' ?> smw-btn-block">
-                            <?= $e($ctaLabel) ?>
-                        </a>
-                    <?php elseif ($pState === 'completed'): ?>
-                        <span class="smw-pill smw-pill-ok">✓ Reto completado</span>
-                    <?php else: ?>
-                        <span class="smw-pill smw-pill-locked">🔒 Bloqueado</span>
-                    <?php endif; ?>
-                </div>
-            </article>
-        <?php endforeach; ?>
-    </div>
+    <?php
+    $chromePart = 'overlays';
+    require __DIR__ . '/_mission_map_chrome.php';
+    ?>
 </section>
-<script src="/assets/js/smw-hard-rock-map.js" defer></script>
+<script src="/assets/js/smw-mission-map.js" defer></script>

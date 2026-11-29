@@ -41,6 +41,7 @@ $missionMapMeta = [
     'default_zone' => 'Sur · Llegada',
     'icon' => '✈️',
     'default_poi_icon' => '📡',
+    'progress_noun' => 'retos del aeropuerto',
 ];
 
 // Coordenadas centralizadas en viewBox 1000x620 para facilitar ajustes futuros

@@ -24,7 +24,7 @@ $airportConfig = [
 
 $hardRockConfig = [
     'partial' => __DIR__ . '/hard_rock_map.php',
-    'immersive' => false,
+    'immersive' => true,
     'page_title_prefix' => 'Plano del hotel: ',
     'back_label' => '← Plano del hotel',
     'celebration_label' => '← Volver al plano del hotel',

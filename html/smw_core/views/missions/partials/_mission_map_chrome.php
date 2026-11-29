@@ -35,6 +35,7 @@ $missionCodeLabel = $missionCode . ($missionCode !== '' && $missionZone !== '' ?
 $defaultBackWorldLabel = preg_replace('/^Isla de\s+/iu', '', $worldName) ?: $worldName;
 $backWorldLabel = (string) ($missionMapMeta['back_world_label'] ?? $defaultBackWorldLabel);
 $defaultPoiIcon = (string) ($missionMapMeta['default_poi_icon'] ?? '🗺️');
+$progressNoun = (string) ($missionMapMeta['progress_noun'] ?? 'retos de la etapa');
 
 $primaryReward = $rewards[0] ?? null;
 $allRewardsObtained = $rewards !== [];
@@ -44,118 +45,29 @@ foreach ($rewards as $rewItem) {
         break;
     }
 }
-$stampTitle = is_array($primaryReward) ? (string) ($primaryReward['title'] ?? 'Sello de la etapa') : 'Sello de la etapa';
-$stampStatusText = $allRewardsObtained
-    ? ('Sello conseguido: ' . $stampTitle)
-    : ('Sello pendiente: ' . $stampTitle);
+$stampTitle = is_array($primaryReward) ? (string) ($primaryReward['title'] ?? 'Sello de la etapa') : 'Ver retos y ficha';
+$stampStatusText = $rewards === []
+    ? ('Ver detalle de retos y ficha de ' . $missionName)
+    : ($allRewardsObtained
+        ? ('Sello conseguido: ' . $stampTitle . ' · Pulsar para ver retos y ficha')
+        : ('Sello pendiente: ' . $stampTitle . ' · Pulsar para ver retos y ficha'));
+$progressSummaryText = ($totalPhases > 0 && $completedPhases >= $totalPhases)
+    ? ('¡' . $completedPhases . '/' . $totalPhases . ' retos superados!')
+    : ($completedPhases . '/' . $totalPhases . ' ' . $progressNoun);
 ?>
 <?php if ($chromePart === 'hud'): ?>
     <h1 class="smw-sr-only"><?= $e($missionName) ?> — Plano interactivo</h1>
 
-    <!-- Ancla flotante superior izquierda: regreso rápido al mapa del mundo -->
-    <div class="smw-mission-hud-nav" role="navigation" aria-label="Navegación del mapa de etapa">
-        <a href="<?= $e($worldUrl) ?>"
-           class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-btn--back"
-           aria-label="Volver al mapa de <?= $e($worldName) ?>"
-           title="Volver al mapa de <?= $e($worldName) ?>">
-            ← <?= $e($backWorldLabel) ?>
-        </a>
-    </div>
-
-    <!-- HUD flotante integrado superior derecho: avance, sello, retos interactivos y controles -->
-    <div class="smw-mission-hud" role="region" aria-label="Resumen de retos y avance de <?= $e($missionName) ?>">
-        <div class="smw-hud-progress">
-            <div class="smw-hud-progress-meta">
-                <span><?= $completedPhases ?>/<?= $totalPhases ?></span>
-                <strong><?= $progressPercent ?>%</strong>
-                <?php if ($rewards !== []): ?>
-                    <span class="smw-hud-stamp-indicator<?= $allRewardsObtained ? ' is-obtained' : '' ?>"
-                          title="<?= $e($stampStatusText) ?>"
-                          aria-label="<?= $e($stampStatusText) ?>">
-                        <?= $allRewardsObtained ? '🏅' : '🔒' ?>
-                    </span>
-                <?php endif; ?>
-            </div>
-            <div class="smw-hud-progress-track"
-                 role="progressbar"
-                 aria-label="Avance de retos en <?= $e($missionName) ?>"
-                 aria-valuenow="<?= $progressPercent ?>"
-                 aria-valuemin="0"
-                 aria-valuemax="100">
-                <div class="smw-hud-progress-fill" style="width: <?= $progressPercent ?>%;"></div>
-            </div>
-        </div>
-
-        <div class="smw-hud-challenges" role="list" aria-label="Retos disponibles en <?= $e($missionName) ?>">
-            <?php foreach ($phases as $index => $ph): ?>
-                <?php
-                $pCode = strtolower((string) ($ph['phase_code'] ?? ''));
-                $pState = (string) ($ph['state'] ?? 'available');
-                $pScore = $ph['score'] ?? null;
-                $nodeCfg = $mapNodesConfig[$pCode] ?? [];
-                $chipIcon = (string) ($nodeCfg['icon'] ?? $phaseBadgeIcon($ph));
-                $chipLabel = (string) ($nodeCfg['hud_label'] ?? $nodeCfg['cta_short'] ?? ('Reto ' . ($index + 1)));
-                $phasePlayUrl = $playBaseUrl . '?phase=' . rawurlencode($pCode);
-                $canLaunch = $pState !== 'locked' && ($pState !== 'completed' || $isRepeatable);
-                $statusGlyph = match ($pState) {
-                    'completed' => '✓',
-                    'in_progress' => '◐',
-                    'available' => '▶',
-                    default => '🔒',
-                };
-                $chipAria = $chipLabel . ' — ' . $stateLabel($pState)
-                    . ($pScore !== null ? ' · Mejor puntuación ' . (int) $pScore . '/100' : '');
-                ?>
-                <?php if ($canLaunch): ?>
-                    <a href="<?= $e($phasePlayUrl) ?>"
-                       role="listitem"
-                       class="smw-hud-challenge-chip smw-hud-challenge-chip--<?= $e($pState) ?>"
-                       data-hud-phase-code="<?= $e($pCode) ?>"
-                       aria-label="<?= $e($chipAria) ?>"
-                       title="<?= $e($chipAria) ?>">
-                        <span class="smw-hud-chip-icon" aria-hidden="true"><?= $chipIcon ?></span>
-                        <span class="smw-hud-chip-name"><?= $e($chipLabel) ?></span>
-                        <span class="smw-hud-chip-status" aria-hidden="true"><?= $statusGlyph ?></span>
-                        <?php if ($pState === 'completed' && $pScore !== null): ?>
-                            <span class="smw-hud-chip-score" aria-hidden="true"><?= (int) $pScore ?></span>
-                        <?php endif; ?>
-                    </a>
-                <?php else: ?>
-                    <span role="listitem"
-                          class="smw-hud-challenge-chip smw-hud-challenge-chip--<?= $e($pState) ?>"
-                          data-hud-phase-code="<?= $e($pCode) ?>"
-                          aria-label="<?= $e($chipAria) ?>"
-                          title="<?= $e($chipAria) ?>">
-                        <span class="smw-hud-chip-icon" aria-hidden="true"><?= $chipIcon ?></span>
-                        <span class="smw-hud-chip-name"><?= $e($chipLabel) ?></span>
-                        <span class="smw-hud-chip-status" aria-hidden="true"><?= $statusGlyph ?></span>
-                    </span>
-                <?php endif; ?>
-            <?php endforeach; ?>
-        </div>
-
-        <div class="smw-hud-actions">
-            <button type="button"
-                    id="smw-mission-challenges-open-btn"
-                    class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-btn--stamps"
-                    aria-haspopup="dialog"
-                    aria-controls="smw-mission-challenges-modal"
-                    aria-label="Ver detalle de retos y sello de <?= $e($missionName) ?> (<?= $completedPhases ?> de <?= $totalPhases ?>)"
-                    title="Retos y sello de <?= $e($missionName) ?>">
-                <span aria-hidden="true">🏅</span>
-                <span class="smw-hud-btn-label">Retos</span>
-                <span class="smw-hud-count"><?= $completedPhases ?>/<?= $totalPhases ?></span>
-            </button>
-
-            <button type="button"
-                    id="smw-mission-fullscreen-btn"
-                    class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-btn--fullscreen"
-                    aria-pressed="false"
-                    aria-label="Activar pantalla completa"
-                    title="Pantalla completa">
-                ⛶
-            </button>
-
+    <!-- Recuadro clásico 16-bit de progreso y sello integrado sobre el océano (esquina inferior derecha) -->
+    <div class="smw-mission-progress-hud" role="region" aria-label="Progreso de retos y sello de <?= $e($missionName) ?>">
+        <!-- Micro-barra integrada: solo visible en pantalla completa o modo rotado 90° cuando se oculta el menú superior -->
+        <div class="smw-hud-fullscreen-bar" role="navigation" aria-label="Controles de pantalla completa">
+            <a href="<?= $e($worldUrl) ?>"
+               class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-back-fullscreen"
+               aria-label="Volver al mapa de <?= $e($worldName) ?>"
+               title="Volver al mapa de <?= $e($worldName) ?>">
+                ← <?= $e($backWorldLabel) ?>
+            </a>
             <button type="button"
                     id="smw-mission-exit-rotate-btn"
                     class="smw-btn smw-btn-secondary smw-hud-btn smw-hud-btn--exit-rotate"
@@ -163,6 +75,49 @@ $stampStatusText = $allRewardsObtained
                     aria-label="Desactivar vista rotada"
                     title="Salir de vista rotada">
                 ↺ Normal
+            </button>
+        </div>
+
+        <!-- Fila superior: contador real de retos, porcentaje dorado y botón de pantalla completa -->
+        <div class="smw-mission-progress-top">
+            <strong class="smw-mission-progress-label"><?= $e($progressSummaryText) ?></strong>
+            <div class="smw-mission-progress-right">
+                <span class="smw-mission-progress-pct"><?= $progressPercent ?>%</span>
+                <button type="button"
+                        id="smw-mission-fullscreen-btn"
+                        class="smw-btn smw-btn-ghost smw-hud-btn smw-hud-btn--fullscreen"
+                        aria-pressed="false"
+                        aria-label="Activar pantalla completa"
+                        title="Pantalla completa">
+                    ⛶
+                </button>
+            </div>
+        </div>
+
+        <!-- Fila central: barra de progreso 16-bit -->
+        <div class="smw-progress-track"
+             role="progressbar"
+             aria-label="Avance de retos en <?= $e($missionName) ?>"
+             aria-valuenow="<?= $progressPercent ?>"
+             aria-valuemin="0"
+             aria-valuemax="100">
+            <div class="smw-progress-fill" style="width: <?= $progressPercent ?>%;"></div>
+        </div>
+
+        <!-- Fila inferior: pill interactiva del sello que abre el modal accesible de Retos, Puntuaciones, Fragmentos y Ficha -->
+        <div class="smw-mission-progress-stamp-row">
+            <button type="button"
+                    id="smw-mission-challenges-open-btn"
+                    class="smw-pill <?= ($rewards !== [] && $allRewardsObtained) ? 'smw-pill-ok' : 'smw-pill-available' ?> smw-hud-stamp-btn"
+                    aria-haspopup="dialog"
+                    aria-controls="smw-mission-challenges-modal"
+                    aria-label="<?= $e($stampStatusText) ?>"
+                    title="<?= $e($stampStatusText) ?>">
+                <span class="smw-hud-stamp-copy">
+                    <span aria-hidden="true"><?= ($rewards !== [] && $allRewardsObtained) ? '🏅' : ($rewards !== [] ? '🔒' : '🏅') ?></span>
+                    <span class="smw-hud-stamp-text"><?= $e($stampTitle) ?></span>
+                </span>
+                <span class="smw-hud-stamp-info" aria-hidden="true">ⓘ</span>
             </button>
         </div>
     </div>

@@ -83,7 +83,7 @@
         showPoi(triggerEl);
     }
 
-    var poiTriggers = stageEl.querySelectorAll('.smw-map-poi, .smw-map-easter-egg, .smw-ap-poi, .smw-ap-easter-egg');
+    var poiTriggers = stageEl.querySelectorAll('.smw-map-poi, .smw-map-easter-egg, .smw-ap-poi, .smw-ap-easter-egg, .smw-hr-poi');
     Array.prototype.forEach.call(poiTriggers, function (el) {
         el.addEventListener('click', function (event) {
             event.preventDefault();
@@ -104,11 +104,11 @@
     }
 
     /* ----------------------------------------------------------------------
-       Sincronización bidireccional entre chips del HUD y nodos del SVG
+       Sincronización opcional si una etapa define chips [data-hud-phase-code]
        ---------------------------------------------------------------------- */
 
     var hudChips = stageEl.querySelectorAll('[data-hud-phase-code]');
-    var gameNodes = stageEl.querySelectorAll('.smw-mission-game-node[data-phase-code], .smw-ap-game-node[data-phase-code]');
+    var gameNodes = stageEl.querySelectorAll('.smw-mission-game-node[data-phase-code], .smw-ap-game-node[data-phase-code], .smw-hr-game-node[data-phase-code]');
 
     function highlightPhase(phaseCode, active) {
         Array.prototype.forEach.call(hudChips, function (chip) {
@@ -123,27 +123,29 @@
         });
     }
 
-    Array.prototype.forEach.call(hudChips, function (chip) {
-        var code = chip.getAttribute('data-hud-phase-code') || '';
-        if (!code) {
-            return;
-        }
-        chip.addEventListener('mouseenter', function () { highlightPhase(code, true); });
-        chip.addEventListener('mouseleave', function () { highlightPhase(code, false); });
-        chip.addEventListener('focus', function () { highlightPhase(code, true); });
-        chip.addEventListener('blur', function () { highlightPhase(code, false); });
-    });
+    if (hudChips.length > 0) {
+        Array.prototype.forEach.call(hudChips, function (chip) {
+            var code = chip.getAttribute('data-hud-phase-code') || '';
+            if (!code) {
+                return;
+            }
+            chip.addEventListener('mouseenter', function () { highlightPhase(code, true); });
+            chip.addEventListener('mouseleave', function () { highlightPhase(code, false); });
+            chip.addEventListener('focus', function () { highlightPhase(code, true); });
+            chip.addEventListener('blur', function () { highlightPhase(code, false); });
+        });
 
-    Array.prototype.forEach.call(gameNodes, function (node) {
-        var code = node.getAttribute('data-phase-code') || '';
-        if (!code) {
-            return;
-        }
-        node.addEventListener('mouseenter', function () { highlightPhase(code, true); });
-        node.addEventListener('mouseleave', function () { highlightPhase(code, false); });
-        node.addEventListener('focus', function () { highlightPhase(code, true); });
-        node.addEventListener('blur', function () { highlightPhase(code, false); });
-    });
+        Array.prototype.forEach.call(gameNodes, function (node) {
+            var code = node.getAttribute('data-phase-code') || '';
+            if (!code) {
+                return;
+            }
+            node.addEventListener('mouseenter', function () { highlightPhase(code, true); });
+            node.addEventListener('mouseleave', function () { highlightPhase(code, false); });
+            node.addEventListener('focus', function () { highlightPhase(code, true); });
+            node.addEventListener('blur', function () { highlightPhase(code, false); });
+        });
+    }
 
     /* ----------------------------------------------------------------------
        Modal accesible de Retos y Sello
