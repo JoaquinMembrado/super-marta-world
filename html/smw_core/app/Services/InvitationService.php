@@ -33,8 +33,131 @@ final class InvitationService
         return hash('sha256', $normalizedCode);
     }
 
+    public function buildInviteUrl(string $codeDisplay): string
+    {
+        $baseUrl = rtrim((string) $this->config->get('app.url', 'https://www.super-marta-world.com'), '/');
+        if ($baseUrl === '') {
+            $baseUrl = 'https://www.super-marta-world.com';
+        }
+        $normalized = self::normalizeCode($codeDisplay);
+        return $baseUrl . '/invite/' . rawurlencode($normalized);
+    }
+
     /**
-     * @return array{ok: bool, error?: string, code_display?: string}
+     * Consulta de solo lectura para previsualizar una invitación en /invite/{code} o /register?invite=...
+     * No bloquea filas ni consume usos, y únicamente devuelve datos públicos del invitador si el código es válido.
+     *
+     * @return array{
+     *     state: 'valid'|'expired'|'exhausted'|'revoked'|'invalid',
+     *     code_display: string,
+     *     inviter_nickname: ?string,
+     *     inviter_avatar_url: ?string
+     * }
+     */
+    public function previewForRegistration(string $rawCode): array
+    {
+        $normalized = self::normalizeCode($rawCode);
+        if ($normalized === '' || strlen($normalized) < 6) {
+            return [
+                'state' => 'invalid',
+                'code_display' => $normalized,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        $codeHash = self::hashCode($normalized);
+        $stmt = $this->database->getConnection()->prepare(
+            'SELECT i.code_display, i.max_uses, i.usage_count, i.expires_at, i.status,
+                    u.nickname AS inviter_nickname, u.avatar_key AS inviter_avatar_key, u.account_status AS inviter_status
+             FROM invitations i
+             INNER JOIN users u ON u.id = i.inviter_user_id
+             WHERE i.code_hash = :hash
+             LIMIT 1'
+        );
+        $stmt->execute(['hash' => $codeHash]);
+        $inv = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        if (!is_array($inv)) {
+            return [
+                'state' => 'invalid',
+                'code_display' => $normalized,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        $codeDisplay = (string) $inv['code_display'];
+        $inviterStatus = (string) ($inv['inviter_status'] ?? '');
+        if ($inviterStatus === 'suspended') {
+            return [
+                'state' => 'invalid',
+                'code_display' => $codeDisplay,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        $status = (string) $inv['status'];
+        if ($status === 'revoked') {
+            return [
+                'state' => 'revoked',
+                'code_display' => $codeDisplay,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        if ($status === 'exhausted' || (int) $inv['usage_count'] >= (int) $inv['max_uses']) {
+            return [
+                'state' => 'exhausted',
+                'code_display' => $codeDisplay,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        if ($status === 'expired') {
+            return [
+                'state' => 'expired',
+                'code_display' => $codeDisplay,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        if ($inv['expires_at'] !== null) {
+            $nowUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+            if ((string) $inv['expires_at'] <= $nowUtc) {
+                return [
+                    'state' => 'expired',
+                    'code_display' => $codeDisplay,
+                    'inviter_nickname' => null,
+                    'inviter_avatar_url' => null,
+                ];
+            }
+        }
+
+        if ($status !== 'active') {
+            return [
+                'state' => 'invalid',
+                'code_display' => $codeDisplay,
+                'inviter_nickname' => null,
+                'inviter_avatar_url' => null,
+            ];
+        }
+
+        return [
+            'state' => 'valid',
+            'code_display' => $codeDisplay,
+            'inviter_nickname' => (string) $inv['inviter_nickname'],
+            'inviter_avatar_url' => $this->resolvePublicAvatarUrl((string) ($inv['inviter_avatar_key'] ?? '')),
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, error?: string, invitation_id?: int, code_display?: string, expires_at?: ?string, invite_url?: string}
      */
     public function createInvitation(int $userId, int $maxUses, ?int $ttlDays, ?string $ipAddress = null): array
     {
@@ -107,7 +230,13 @@ final class InvitationService
                 'has_expiration' => $expiresAtStr !== null,
             ], $ipAddress);
 
-            return ['ok' => true, 'code_display' => $codeDisplay];
+            return [
+                'ok' => true,
+                'invitation_id' => $invId,
+                'code_display' => $codeDisplay,
+                'expires_at' => $expiresAtStr,
+                'invite_url' => $this->buildInviteUrl($codeDisplay),
+            ];
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -308,11 +437,27 @@ final class InvitationService
         }
 
         foreach ($invitations as &$inv) {
+            $inv['invite_url'] = $this->buildInviteUrl((string) $inv['code_display']);
             $inv['uses'] = $usesByInvitation[(int) $inv['id']] ?? [];
         }
         unset($inv);
 
         return $invitations;
+    }
+
+    private function resolvePublicAvatarUrl(string $avatarKey): ?string
+    {
+        $avatars = $this->config->get('profile.avatars', []);
+        if (!is_array($avatars) || $avatars === []) {
+            return null;
+        }
+        $fallbackKey = (string) $this->config->get('profile.default_avatar', 'marta_explorer');
+        $entry = $avatars[$avatarKey] ?? $avatars[$fallbackKey] ?? null;
+        if (!is_array($entry) || empty($entry['file'])) {
+            return null;
+        }
+        $file = basename((string) $entry['file']);
+        return $file !== '' ? '/assets/images/avatars/' . $file : null;
     }
 
     private function generateUniqueCode(PDO $pdo): string

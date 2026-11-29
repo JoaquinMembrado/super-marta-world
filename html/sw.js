@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'smw-static-v4';
+const CACHE_NAME = 'smw-static-v5';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
@@ -18,6 +18,8 @@ const PRECACHE_URLS = [
     '/assets/js/smw-base.js',
     '/assets/js/smw-pwa.js',
     '/assets/js/smw-offline.js',
+    '/assets/js/smw-qr.js',
+    '/assets/js/smw-invitations.js',
     '/assets/images/merengue-cap.svg',
     '/assets/icons/icon-192.png'
 ];
@@ -28,6 +30,8 @@ function isExcludedPath(pathname) {
     return (
         pathname === '/merengue' ||
         pathname.startsWith('/merengue/') ||
+        pathname === '/invite' ||
+        pathname.startsWith('/invite/') ||
         pathname.startsWith('/api/') ||
         pathname === '/api' ||
         pathname.startsWith('/games/sandbox/') ||

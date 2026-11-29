@@ -118,9 +118,9 @@ $adminUserManagementService = new AdminUserManagementService($database, $profile
 $adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config);
 
 $homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
-$authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter);
+$authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter, $invitationService);
 $profileController = new ProfileController($config, $view, $csrf, $authService, $profileService, $socialService, $notificationService, $sessionManager, $worldService);
-$invitationController = new InvitationController($config, $view, $csrf, $authService, $invitationService, $notificationService, $rateLimiter, $sessionManager);
+$invitationController = new InvitationController($config, $view, $csrf, $authService, $invitationService, $notificationService, $rateLimiter, $sessionManager, $mailer, $auditLogger);
 $friendshipController = new FriendshipController($config, $view, $csrf, $authService, $socialService, $notificationService, $rateLimiter, $sessionManager);
 $notificationController = new NotificationController($config, $view, $csrf, $authService, $notificationService, $sessionManager);
 $worldController = new WorldController($config, $view, $csrf, $authService, $worldService, $notificationService);
@@ -136,6 +136,7 @@ $router->get('/', static fn (Request $req): Response => $homeController->index($
 $router->get('/infra/salud', static fn (Request $req): Response => $healthController->check($req));
 
 // Rutas de Fase 2: Autenticación, verificación y recuperación
+$router->get('/invite/{code}', static fn (Request $req, array $params): Response => $authController->showRegisterFromInvite($req, $params));
 $router->get('/register', static fn (Request $req): Response => $authController->showRegister($req));
 $router->post('/register', static fn (Request $req): Response => $authController->register($req));
 $router->get('/verify-email', static fn (Request $req): Response => $authController->verifyEmail($req));

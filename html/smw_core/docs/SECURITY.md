@@ -10,6 +10,11 @@
 - **Protección de archivos en `html/`:** bloqueo de `smw_core/` y archivos ocultos en `html/.htaccess` (sin modificarlo), `.htaccess` `Require all denied` / `Deny from all` e `index.php` 403 en todas las subcarpetas de `smw_core/`.
 - **Rate Limiting sin Cron:** tabla `rate_limits` en MySQL usando `REMOTE_ADDR` (no cabeceras `X-Forwarded-For` falsificables) y limpieza acotada oportunista.
 - **Privacidad de menores:** sin chat abierto ni mensajería privada, sin mecánicas de presión emocional, fecha de cumpleaños privada por defecto (con cálculo dinámico de edad y sin registrar la fecha en `audit_logs`), búsqueda de jugadores exclusivamente mediante `player_id` y ocultación de perfiles públicos al usuario bloqueado sin revelar el bloqueo.
+- **Invitaciones compartibles, QR local y cero retención de PII por correo:**
+  - Las rutas `/invite/{code}` y `/register?invite=...` devuelven `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store, no-cache, must-revalidate, private` y `Referrer-Policy: no-referrer`, limitan consultas anti-enumeración (`invitation_preview`) y solo exponen `nickname` y avatar público cuando el código es válido y el invitador no está suspendido.
+  - La tarjeta QR se genera al 100% en cliente (`assets/js/smw-qr.js` y `assets/js/smw-invitations.js`) sin llamadas a APIs externas ni CDNs, cumpliendo `script-src 'self'` e `img-src 'self' data:` y evitando filtrar códigos privados a terceros.
+  - El envío opcional de invitación por e-mail valida cabeceras contra inyección (`\r`, `\n`, `\0`), aplica límites dedicados (`invitation_email_cooldown` e `invitation_email_send`) y **nunca** persiste el correo destinatario en MySQL, `audit_logs`, `storage/logs/` ni sesión.
+  - El Service Worker (`html/sw.js`) excluye `/invite/*` y nunca cachea HTML de `/invite/*` ni `/invitations`.
 
 ## Limitaciones documentadas
 - **SMTP pendiente de contraseña:** `config.local.php` ya incluye `smtp.buzondecorreo.com:465` (SSL) y `no-reply@super-marta-world.com`, pero hasta completar `smtp_password` y `'configured' => true`, no saldrán correos reales de verificación ni recuperación.

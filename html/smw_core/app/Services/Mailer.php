@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace SMW\Services;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use SMW\Core\Config;
 use SMW\Core\Logger;
 use Throwable;
@@ -71,6 +73,78 @@ final class Mailer
             . "</div></body></html>";
 
         return $this->sendHtml($toEmail, $subject, $body, 'password_reset');
+    }
+
+    public function sendInvitationEmail(
+        string $toEmail,
+        string $inviterNickname,
+        string $codeDisplay,
+        string $inviteUrl,
+        ?string $expiresAtUtc,
+        int $maxUses
+    ): bool {
+        if (preg_match('/[\r\n\0]/', $toEmail) === 1) {
+            return false;
+        }
+        $cleanToEmail = trim($toEmail);
+        if ($cleanToEmail === '' || strlen($cleanToEmail) > 190 || filter_var($cleanToEmail, FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+
+        $rawAppName = str_replace(["\r", "\n", "\0"], '', trim((string) $this->config->get('app.name', 'Super Marta World')));
+        if ($rawAppName === '') {
+            $rawAppName = 'Super Marta World';
+        }
+        $rawNick = str_replace(["\r", "\n", "\0"], '', trim($inviterNickname));
+        if ($rawNick === '') {
+            $rawNick = 'Un jugador';
+        }
+
+        $safeAppName = htmlspecialchars($rawAppName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeNick = htmlspecialchars($rawNick, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeCode = htmlspecialchars($codeDisplay, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeInviteUrl = htmlspecialchars($inviteUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $baseUrl = rtrim((string) $this->config->get('app.url', 'https://www.super-marta-world.com'), '/');
+        if ($baseUrl === '') {
+            $baseUrl = 'https://www.super-marta-world.com';
+        }
+        $registerUrl = $baseUrl . '/register';
+        $safeRegisterUrl = htmlspecialchars($registerUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $expirationText = 'Sin caducidad';
+        if ($expiresAtUtc !== null && trim($expiresAtUtc) !== '') {
+            try {
+                $tzName = trim((string) $this->config->get('app.timezone', 'Europe/Madrid'));
+                $targetTz = new DateTimeZone($tzName !== '' ? $tzName : 'Europe/Madrid');
+                $dtUtc = new DateTimeImmutable($expiresAtUtc, new DateTimeZone('UTC'));
+                $expirationText = $dtUtc->setTimezone($targetTz)->format('d/m/Y H:i');
+            } catch (Throwable) {
+                $expirationText = $expiresAtUtc . ' UTC';
+            }
+        }
+        $safeExpiration = htmlspecialchars($expirationText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $usesText = $maxUses === 1 ? '1 uso disponible' : "{$maxUses} usos disponibles";
+        $safeUsesText = htmlspecialchars($usesText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $subject = "{$rawAppName} — ¡{$rawNick} te ha invitado a jugar!";
+        $body = "<!DOCTYPE html><html lang=\"es\"><body style=\"font-family:Arial,sans-serif;background:#121629;color:#f4f7ff;padding:24px;margin:0;\">"
+            . "<div style=\"max-width:540px;margin:0 auto;background:#1d2442;border:3px solid #f7c948;padding:24px;border-radius:8px;\">"
+            . "<h1 style=\"color:#f7c948;font-size:21px;margin-top:0;margin-bottom:12px;\">{$safeAppName}</h1>"
+            . "<p style=\"line-height:1.55;\">¡Hola! <strong>{$safeNick}</strong> te ha invitado a unirte a la aventura en <strong>{$safeAppName}</strong>.</p>"
+            . "<p style=\"line-height:1.55;\">Pulsa el botón para entrar directamente al registro con tu invitación ya completada:</p>"
+            . "<p style=\"margin:20px 0;\"><a href=\"{$safeInviteUrl}\" style=\"display:inline-block;background:#38bdf8;color:#08101e;font-weight:bold;padding:12px 20px;text-decoration:none;border-radius:6px;\">Aceptar invitación y crear mi personaje</a></p>"
+            . "<div style=\"background:#0b0f1f;border:2px solid #3b4b80;border-radius:6px;padding:14px;margin:18px 0;text-align:center;\">"
+            . "<div style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px;\">Tu código de invitación (también puedes introducirlo manualmente en <a href=\"{$safeRegisterUrl}\" style=\"color:#38bdf8;\">super-marta-world.com/register</a>):</div>"
+            . "<div style=\"font-family:'Courier New',Courier,monospace;font-size:20px;font-weight:bold;color:#f7c948;letter-spacing:1px;\">{$safeCode}</div>"
+            . "</div>"
+            . "<p style=\"font-size:13px;color:#cbd5e1;line-height:1.5;\"><strong>Caducidad:</strong> {$safeExpiration} &middot; <strong>Capacidad:</strong> {$safeUsesText}</p>"
+            . "<p style=\"font-size:12px;color:#cbd5e1;word-break:break-all;line-height:1.5;\">Si el botón no funciona, copia y pega este enlace en tu navegador:<br>{$safeInviteUrl}</p>"
+            . "<hr style=\"border:0;border-top:1px solid #334155;margin:18px 0;\">"
+            . "<p style=\"font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:0;\">Si no esperabas este mensaje, puedes ignorarlo con tranquilidad. Por privacidad, {$safeAppName} no almacena tu dirección de correo electrónico salvo que decidas registrarte.</p>"
+            . "</div></body></html>";
+
+        return $this->sendHtml($cleanToEmail, $subject, $body, 'invitation_email');
     }
 
     private function sendHtml(string $toEmail, string $subject, string $htmlBody, string $purpose): bool
@@ -200,8 +274,8 @@ final class Mailer
             }
         }
 
-        $cleanFrom = str_replace(["\r", "\n"], '', trim($fromEmail));
-        $cleanTo = str_replace(["\r", "\n"], '', trim($toEmail));
+        $cleanFrom = str_replace(["\r", "\n", "\0"], '', trim($fromEmail));
+        $cleanTo = str_replace(["\r", "\n", "\0"], '', trim($toEmail));
 
         if (!$sendCmd($socket, "MAIL FROM:<{$cleanFrom}>", [250])) {
             fclose($socket);

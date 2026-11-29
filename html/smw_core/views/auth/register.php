@@ -4,11 +4,37 @@ declare(strict_types=1);
 /** @var array<string, string> $old */
 /** @var string $csrfField */
 /** @var bool $mailConfigured */
+/** @var array{state?: string, code_display?: string, inviter_nickname?: ?string, inviter_avatar_url?: ?string}|null $invitePreview */
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$previewState = is_array($invitePreview ?? null) ? (string) ($invitePreview['state'] ?? '') : '';
+$previewMessages = [
+    'expired' => 'Este enlace de invitación ha caducado. Puedes introducir otro código de invitación válido en el campo inferior.',
+    'exhausted' => 'Este enlace de invitación ya ha agotado todos sus usos disponibles. Puedes introducir otro código válido en el campo inferior.',
+    'revoked' => 'Este enlace de invitación ha sido revocado por su creador. Puedes introducir otro código válido en el campo inferior.',
+    'invalid' => 'El código de invitación del enlace no es válido o no existe. Comprueba el código o introduce otro válido en el campo inferior.',
+];
 ?>
 <section class="smw-card smw-card-narrow">
     <h1 class="smw-title">Crear cuenta de jugador</h1>
     <p class="smw-subtitle">El acceso a Super Marta World requiere un código de invitación válido.</p>
+
+    <?php if ($previewState === 'valid' && !empty($invitePreview['inviter_nickname'])): ?>
+        <div class="smw-invite-banner smw-invite-banner-valid" role="status">
+            <?php if (!empty($invitePreview['inviter_avatar_url'])): ?>
+                <img src="<?= $e($invitePreview['inviter_avatar_url']) ?>"
+                     alt="Avatar de <?= $e($invitePreview['inviter_nickname']) ?>"
+                     class="smw-avatar-sm smw-invite-banner-avatar">
+            <?php endif; ?>
+            <div class="smw-invite-banner-body">
+                <p class="smw-invite-banner-title">¡<strong><?= $e($invitePreview['inviter_nickname']) ?></strong> te ha invitado a Super Marta World!</p>
+                <p class="smw-invite-banner-text">Tu código de invitación ya está completado. Solo crea tu personaje para comenzar la aventura.</p>
+            </div>
+        </div>
+    <?php elseif ($previewState !== '' && isset($previewMessages[$previewState])): ?>
+        <div class="smw-alert smw-alert-warn" role="status">
+            <?= $e($previewMessages[$previewState]) ?>
+        </div>
+    <?php endif; ?>
 
     <?php if (!$mailConfigured): ?>
         <div class="smw-alert smw-alert-warn">

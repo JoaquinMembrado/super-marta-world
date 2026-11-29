@@ -9,7 +9,9 @@ use SMW\Core\Response;
 use SMW\Core\View;
 use SMW\Security\Csrf;
 use SMW\Services\AuthService;
+use SMW\Services\InvitationService;
 use SMW\Services\RateLimiter;
+use Throwable;
 
 final class AuthController
 {
@@ -18,22 +20,101 @@ final class AuthController
         private readonly View $view,
         private readonly Csrf $csrf,
         private readonly AuthService $auth,
-        private readonly RateLimiter $rateLimiter
+        private readonly RateLimiter $rateLimiter,
+        private readonly InvitationService $invitations
     ) {
     }
 
     public function showRegister(Request $request): Response
     {
+        return $this->renderRegisterFromRawCode($request, $request->queryString('invite', ''), false);
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    public function showRegisterFromInvite(Request $request, array $params): Response
+    {
+        $rawCode = (string) ($params['code'] ?? '');
+        return $this->renderRegisterFromRawCode($request, $rawCode, true);
+    }
+
+    private function renderRegisterFromRawCode(Request $request, string $rawCode, bool $isInviteRoute): Response
+    {
         if ($this->auth->currentUser() !== null) {
             return Response::redirect('/worlds/tenerife');
         }
 
-        $prefillInvite = strtoupper(trim((string) $request->query('invite', '')));
+        $normalizedCode = InvitationService::normalizeCode($rawCode);
+        $invitePreview = null;
+
+        if ($normalizedCode !== '') {
+            $previewAllowed = true;
+            try {
+                $rl = $this->rateLimiter->checkAndHit('invitation_preview', $request->ip(), [
+                    'max_hits' => 30,
+                    'window_seconds' => 600,
+                    'block_seconds' => 600,
+                ]);
+                $previewAllowed = (bool) ($rl['allowed'] ?? false);
+            } catch (Throwable) {
+                $previewAllowed = false;
+            }
+
+            if ($previewAllowed) {
+                $invitePreview = $this->invitations->previewForRegistration($normalizedCode);
+            }
+        }
+
+        $hasInviteContext = $isInviteRoute || $normalizedCode !== '';
+        $headers = [];
+        $ogMeta = [];
+
+        if ($hasInviteContext) {
+            $headers = [
+                'X-Robots-Tag' => 'noindex, nofollow',
+                'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+                'Referrer-Policy' => 'no-referrer',
+            ];
+
+            $baseUrl = rtrim((string) $this->config->get('app.url', 'https://www.super-marta-world.com'), '/');
+            if ($baseUrl === '') {
+                $baseUrl = 'https://www.super-marta-world.com';
+            }
+            $appName = (string) $this->config->get('app.name', 'Super Marta World');
+            $isValidPreview = is_array($invitePreview)
+                && ($invitePreview['state'] ?? '') === 'valid'
+                && is_string($invitePreview['inviter_nickname'] ?? null)
+                && $invitePreview['inviter_nickname'] !== '';
+
+            $ogTitle = $isValidPreview
+                ? '¡' . $invitePreview['inviter_nickname'] . ' te invita a ' . $appName . '!'
+                : 'Invitación a ' . $appName;
+            $ogUrl = $normalizedCode !== ''
+                ? $this->invitations->buildInviteUrl($normalizedCode)
+                : $baseUrl . '/register';
+
+            $ogMeta = [
+                'og:type' => 'website',
+                'og:site_name' => $appName,
+                'og:title' => $ogTitle,
+                'og:description' => 'Únete a la aventura en Super Marta World. Entra con tu invitación y crea tu personaje en segundos.',
+                'og:image' => $baseUrl . '/assets/icons/icon-512.png',
+                'og:url' => $ogUrl,
+            ];
+        }
+
+        $prefillCode = is_array($invitePreview) && !empty($invitePreview['code_display'])
+            ? (string) $invitePreview['code_display']
+            : $normalizedCode;
+
         return $this->renderAuth('auth/register', 'Registro de jugador', [
             'errors' => [],
-            'old' => ['nickname' => '', 'email' => '', 'invitation_code' => $prefillInvite],
+            'old' => ['nickname' => '', 'email' => '', 'invitation_code' => $prefillCode],
             'mailConfigured' => (bool) $this->config->get('mail.configured', false),
-        ]);
+            'invitePreview' => $invitePreview,
+            'ogMeta' => $ogMeta,
+        ], 200, $headers);
     }
 
     public function register(Request $request): Response
@@ -521,8 +602,9 @@ final class AuthController
 
     /**
      * @param array<string, mixed> $data
+     * @param array<string, string> $headers
      */
-    private function renderAuth(string $template, string $title, array $data, int $status = 200): Response
+    private function renderAuth(string $template, string $title, array $data, int $status = 200, array $headers = []): Response
     {
         $html = $this->view->render($template, array_merge($data, [
             'pageTitle' => $title . ' — ' . (string) $this->config->get('app.name', 'Super Marta World'),
@@ -531,6 +613,6 @@ final class AuthController
             'unreadNotifications' => 0,
         ]));
 
-        return Response::html($html, $status);
+        return Response::html($html, $status, $headers);
     }
 }

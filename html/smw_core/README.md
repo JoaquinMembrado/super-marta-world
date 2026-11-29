@@ -16,6 +16,6 @@ Plataforma web de aventuras diseñada para **PHP 8.5**, **MySQL 8** y **Apache**
   - Inicio/cierre de sesión seguro, recuperación de contraseña y cambio de contraseña autenticado con invalidación global de sesiones (`session_version`).
   - ID público único (`SMW-XXXXXX`) con botón de copiado.
   - Perfil propio, edición (nickname, avatar SVG original, fecha de cumpleaños privada con cálculo dinámico de edad) y perfil público con privacidad por defecto.
-  - Invitaciones configurables (usos, caducidad UTC, historial y revocación).
+  - Invitaciones configurables (usos, caducidad UTC, historial, revocación, enlace corto `/invite/{code}` con pre-relleno y bienvenida en `/register`, compartición nativa móvil/WhatsApp, tarjeta QR descargable 100% local con `super-marta-world.com` y envío opcional por correo electrónico sin retención de PII).
   - Búsqueda exclusiva por ID, solicitudes de amistad, aceptación automática ante solicitud inversa, amistades canónicas bidireccionales, bloqueos privados y notificaciones internas.
 - **Fases posteriores (Mapa del mundo, misiones, minijuegos y panel `/merengue`):** Pendientes (`/api/v1/estado` y `/merengue` devuelven HTTP `501`).

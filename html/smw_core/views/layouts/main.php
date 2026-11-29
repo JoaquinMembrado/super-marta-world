@@ -4,6 +4,8 @@ declare(strict_types=1);
 /** @var string $content */
 /** @var string|null $bodyClass */
 /** @var bool|null $hideHeader */
+/** @var array<string, string>|null $ogMeta */
+/** @var array<int, string>|null $extraScripts */
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $extraBodyClass = trim((string) ($bodyClass ?? ''));
 $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : '');
@@ -27,6 +29,13 @@ $showHeader = empty($hideHeader);
     <link rel="stylesheet" href="/assets/css/smw-phase2.css">
     <link rel="stylesheet" href="/assets/css/smw-world.css">
     <link rel="stylesheet" href="/assets/css/smw-pwa.css">
+    <?php if (!empty($ogMeta) && is_array($ogMeta)): ?>
+        <?php foreach ($ogMeta as $ogProp => $ogContent): ?>
+            <?php if (is_string($ogProp) && $ogProp !== '' && is_scalar($ogContent) && (string) $ogContent !== ''): ?>
+                <meta property="<?= $e($ogProp) ?>" content="<?= $e((string) $ogContent) ?>">
+            <?php endif; ?>
+        <?php endforeach; ?>
+    <?php endif; ?>
 </head>
 <body class="<?= $e($bodyClassAttr) ?>">
     <div class="smw-sky-layer" aria-hidden="true"></div>
@@ -44,5 +53,12 @@ $showHeader = empty($hideHeader);
     </footer>
     <script src="/assets/js/smw-base.js" defer></script>
     <script src="/assets/js/smw-pwa.js" defer></script>
+    <?php if (!empty($extraScripts) && is_array($extraScripts)): ?>
+        <?php foreach ($extraScripts as $scriptSrc): ?>
+            <?php if (is_string($scriptSrc) && str_starts_with($scriptSrc, '/assets/')): ?>
+                <script src="<?= $e($scriptSrc) ?>" defer></script>
+            <?php endif; ?>
+        <?php endforeach; ?>
+    <?php endif; ?>
 </body>
 </html>
