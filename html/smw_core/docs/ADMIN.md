@@ -104,6 +104,6 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
 
 De acuerdo con `0_fase.md` (§19 y §29):
 
-- Los datos sensibles (correo electrónico, edad privada, última conexión, horas de juego y grafos completos) son visibles **únicamente** en `/merengue` para administradores autenticados y nunca se exponen en perfiles públicos ni en los minijuegos.
+- Los datos sensibles (correo electrónico, fecha de cumpleaños privada y edad calculada dinámicamente, última conexión, horas de juego y grafos completos) son visibles **únicamente** en `/merengue` para administradores autenticados y nunca se exponen en perfiles públicos ni en los minijuegos.
 - Las métricas de actividad y horas de juego tienen un propósito de soporte técnico, seguridad y supervisión parental/administrativa. No deben utilizarse para generar presión emocional, rankings comparativos ni reproches por tiempo de conexión.
 - Las medidas técnicas implementadas no sustituyen el cumplimiento legal aplicable (RGPD / LOPDGDD en España y la UE) ni los consentimientos parentales que correspondan según el uso real de la plataforma.

@@ -9,7 +9,7 @@
 - **CSRF y XSS:** token CSRF verificado en todas las operaciones `POST` que modifican estado, escape de salida con `htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')` y redirecciones internas validadas en `Response::redirect()`.
 - **Protección de archivos en `html/`:** bloqueo de `smw_core/` y archivos ocultos en `html/.htaccess` (sin modificarlo), `.htaccess` `Require all denied` / `Deny from all` e `index.php` 403 en todas las subcarpetas de `smw_core/`.
 - **Rate Limiting sin Cron:** tabla `rate_limits` en MySQL usando `REMOTE_ADDR` (no cabeceras `X-Forwarded-For` falsificables) y limpieza acotada oportunista.
-- **Privacidad de menores:** sin chat abierto ni mensajería privada, sin mecánicas de presión emocional, edad privada por defecto, búsqueda de jugadores exclusivamente mediante `player_id` y ocultación de perfiles públicos al usuario bloqueado sin revelar el bloqueo.
+- **Privacidad de menores:** sin chat abierto ni mensajería privada, sin mecánicas de presión emocional, fecha de cumpleaños privada por defecto (con cálculo dinámico de edad y sin registrar la fecha en `audit_logs`), búsqueda de jugadores exclusivamente mediante `player_id` y ocultación de perfiles públicos al usuario bloqueado sin revelar el bloqueo.
 
 ## Limitaciones documentadas
 - **SMTP pendiente de contraseña:** `config.local.php` ya incluye `smtp.buzondecorreo.com:465` (SSL) y `no-reply@super-marta-world.com`, pero hasta completar `smtp_password` y `'configured' => true`, no saldrán correos reales de verificación ni recuperación.

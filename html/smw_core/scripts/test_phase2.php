@@ -35,6 +35,7 @@ use SMW\Security\Csrf;
 use SMW\Security\PasswordHasher;
 use SMW\Security\Sanitizer;
 use SMW\Services\AuditLogger;
+use SMW\Validators\BirthDateValidator;
 use SMW\Validators\NicknameValidator;
 
 $passed = 0;
@@ -57,6 +58,37 @@ $n2 = NicknameValidator::validate('ab');
 $assert($n2['ok'] === false, 'NicknameValidator rechaza longitud < 3');
 $n3 = NicknameValidator::validate('<script>alert(1)</script>');
 $assert($n3['ok'] === false, 'NicknameValidator rechaza caracteres HTML/XSS');
+
+// 1b. BirthDateValidator
+$refDate = new DateTimeImmutable('2026-06-15 12:00:00', new DateTimeZone('Europe/Madrid'));
+$bEmpty = BirthDateValidator::validate('   ', 'Europe/Madrid', $refDate);
+$assert($bEmpty['ok'] === true && $bEmpty['value'] === null && $bEmpty['age'] === null, 'BirthDateValidator acepta vacío/espacios como null');
+$bNull = BirthDateValidator::validate(null, 'Europe/Madrid', $refDate);
+$assert($bNull['ok'] === true && $bNull['value'] === null, 'BirthDateValidator acepta null');
+$bDayOf = BirthDateValidator::validate('2014-06-15', 'Europe/Madrid', $refDate);
+$assert($bDayOf['ok'] === true && $bDayOf['value'] === '2014-06-15' && $bDayOf['age'] === 12, 'BirthDateValidator calcula edad exacta el día del cumpleaños');
+$bBefore = BirthDateValidator::validate('2014-06-16', 'Europe/Madrid', $refDate);
+$assert($bBefore['ok'] === true && $bBefore['age'] === 11, 'BirthDateValidator calcula edad exacta el día anterior al cumpleaños');
+$bMinOk = BirthDateValidator::validate('2022-06-15', 'Europe/Madrid', $refDate);
+$assert($bMinOk['ok'] === true && $bMinOk['age'] === 4, 'BirthDateValidator acepta exactamente 4 años');
+$bUnder = BirthDateValidator::validate('2022-06-16', 'Europe/Madrid', $refDate);
+$assert($bUnder['ok'] === false, 'BirthDateValidator rechaza menor de 4 años');
+$bMaxOk = BirthDateValidator::validate('1906-06-15', 'Europe/Madrid', $refDate);
+$assert($bMaxOk['ok'] === true && $bMaxOk['age'] === 120, 'BirthDateValidator acepta exactamente 120 años');
+$bOver = BirthDateValidator::validate('1905-06-15', 'Europe/Madrid', $refDate);
+$assert($bOver['ok'] === false, 'BirthDateValidator rechaza mayor de 120 años');
+$bFuture = BirthDateValidator::validate('2026-06-16', 'Europe/Madrid', $refDate);
+$assert($bFuture['ok'] === false, 'BirthDateValidator rechaza fechas futuras');
+$bBadFmt = BirthDateValidator::validate('15/06/2014', 'Europe/Madrid', $refDate);
+$assert($bBadFmt['ok'] === false, 'BirthDateValidator rechaza formato dd/mm/yyyy');
+$bImpossible1 = BirthDateValidator::validate('2020-02-31', 'Europe/Madrid', $refDate);
+$assert($bImpossible1['ok'] === false, 'BirthDateValidator rechaza fecha imposible 2020-02-31');
+$bImpossible2 = BirthDateValidator::validate('2019-02-29', 'Europe/Madrid', $refDate);
+$assert($bImpossible2['ok'] === false, 'BirthDateValidator rechaza 29 de febrero en año no bisiesto');
+$assert(BirthDateValidator::formatDisplay('2014-06-15') === '15/06/2014', 'BirthDateValidator formatea a dd/mm/yyyy');
+$assert(BirthDateValidator::calculateAge('2026-06-16', 'Europe/Madrid', $refDate) === null, 'BirthDateValidator::calculateAge devuelve null para fecha futura');
+$bounds = BirthDateValidator::inputBounds('Europe/Madrid', $refDate);
+$assert($bounds['min'] === '1906-06-15' && $bounds['max'] === '2022-06-15', 'BirthDateValidator::inputBounds calcula min/max sincronizados');
 
 // 2. PasswordHasher
 $hasher = new PasswordHasher();

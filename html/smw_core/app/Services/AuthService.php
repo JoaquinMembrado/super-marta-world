@@ -129,7 +129,7 @@ final class AuthService
             $insUser = $pdo->prepare(
                 "INSERT INTO users (
                     player_id, nickname, nickname_normalized, email, email_normalized,
-                    password_hash, age, avatar_key, account_status, email_verified_at,
+                    password_hash, birth_date, avatar_key, account_status, email_verified_at,
                     invited_by_user_id, created_at, updated_at
                 ) VALUES (
                     :player_id, :nickname, :nick_norm, :email, :email_norm,
@@ -838,7 +838,7 @@ final class AuthService
     private function fetchActiveVerifiedUser(int $userId): ?array
     {
         $stmt = $this->database->getConnection()->prepare(
-            'SELECT id, player_id, nickname, email, age, avatar_key, account_status, email_verified_at, session_version, invited_by_user_id, created_at, last_login_at
+            'SELECT id, player_id, nickname, email, birth_date, avatar_key, account_status, email_verified_at, session_version, invited_by_user_id, created_at, last_login_at
              FROM users WHERE id = :id LIMIT 1'
         );
         $stmt->execute(['id' => $userId]);

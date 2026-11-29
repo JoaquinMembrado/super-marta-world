@@ -45,9 +45,15 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
                 <code><?= $e($u['player_id']) ?></code>
                 <span>·</span>
                 <span><?= $e($u['email']) ?></span>
-                <?php if ($u['age'] !== null): ?>
+                <?php if (!empty($u['birth_date_formatted'])): ?>
                     <span>·</span>
-                    <span><?= (int) $u['age'] ?> años (dato privado)</span>
+                    <span>
+                        Cumpleaños: <?= $e((string) $u['birth_date_formatted']) ?>
+                        <?php if ($u['age'] !== null): ?>
+                            · <?= (int) $u['age'] ?> años
+                        <?php endif; ?>
+                        (dato privado)
+                    </span>
                 <?php endif; ?>
             </div>
         </div>
@@ -98,6 +104,20 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
         <article class="adm-card">
             <h2 class="adm-h2">Datos de la cuenta y acceso</h2>
             <dl class="adm-dl">
+                <dt>Fecha de cumpleaños</dt>
+                <dd>
+                    <?php if (!empty($u['birth_date_formatted'])): ?>
+                        <?= $e((string) $u['birth_date_formatted']) ?>
+                        <?php if ($u['age'] !== null): ?>
+                            <span class="adm-muted">(<?= (int) $u['age'] ?> años · dato privado)</span>
+                        <?php else: ?>
+                            <span class="adm-muted">(dato privado)</span>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <span class="adm-muted">No indicada</span>
+                    <?php endif; ?>
+                </dd>
+
                 <dt>Fecha de registro</dt>
                 <dd><?= $e($u['created_at_formatted']) ?></dd>
 

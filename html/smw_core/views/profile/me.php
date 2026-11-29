@@ -41,7 +41,19 @@ $playerId = (string) ($profile['player_id'] ?? '');
             <h2 class="smw-h2">Datos personales (privados)</h2>
             <ul class="smw-kv-list">
                 <li><strong>Correo electrónico:</strong> <?= $e($profile['email'] ?? '') ?> <small class="smw-muted">(no modificable en esta fase)</small></li>
-                <li><strong>Edad:</strong> <?= $profile['age'] !== null ? $e((string) $profile['age']) . ' años (privada)' : 'No indicada' ?></li>
+                <li>
+                    <strong>Fecha de cumpleaños:</strong>
+                    <?php if (!empty($profile['birth_date_formatted'])): ?>
+                        <?= $e((string) $profile['birth_date_formatted']) ?>
+                        <?php if ($profile['age'] !== null): ?>
+                            (<?= (int) $profile['age'] ?> años · privada)
+                        <?php else: ?>
+                            (privada)
+                        <?php endif; ?>
+                    <?php else: ?>
+                        No indicada
+                    <?php endif; ?>
+                </li>
                 <li><strong>Amigos actuales:</strong> <?= (int) ($profile['friends_count'] ?? 0) ?></li>
                 <li><strong>Invitaciones generadas:</strong> <?= (int) ($profile['invitations_count'] ?? 0) ?></li>
             </ul>

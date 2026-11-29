@@ -6,6 +6,7 @@ namespace SMW\Services;
 use PDO;
 use SMW\Core\Config;
 use SMW\Core\Database;
+use SMW\Validators\BirthDateValidator;
 use SMW\Validators\NicknameValidator;
 
 final class ProfileService
@@ -43,7 +44,7 @@ final class ProfileService
         $pdo = $this->database->getConnection();
 
         $stmt = $pdo->prepare(
-            'SELECT u.id, u.player_id, u.nickname, u.email, u.age, u.avatar_key, u.account_status,
+            'SELECT u.id, u.player_id, u.nickname, u.email, u.birth_date, u.avatar_key, u.account_status,
                     u.email_verified_at, u.created_at, u.last_login_at,
                     inv.nickname AS inviter_nickname, inv.player_id AS inviter_player_id
              FROM users u
@@ -72,6 +73,14 @@ final class ProfileService
         $invitationsCount = (int) $invCountStmt->fetchColumn();
         $invCountStmt->closeCursor();
 
+        $timezone = (string) $this->config->get('app.timezone', BirthDateValidator::DEFAULT_TIMEZONE);
+        $birthDate = is_string($profile['birth_date'] ?? null) && trim($profile['birth_date']) !== ''
+            ? trim($profile['birth_date'])
+            : null;
+
+        $profile['birth_date'] = $birthDate;
+        $profile['birth_date_formatted'] = BirthDateValidator::formatDisplay($birthDate);
+        $profile['age'] = BirthDateValidator::calculateAge($birthDate, $timezone);
         $profile['avatar_url'] = $this->resolveAvatarUrl((string) $profile['avatar_key']);
         $profile['friends_count'] = $friendsCount;
         $profile['invitations_count'] = $invitationsCount;
@@ -134,25 +143,18 @@ final class ProfileService
         $avatarKey = is_string($input['avatar_key'] ?? null) ? trim((string) $input['avatar_key']) : '';
         $avatars = $this->availableAvatars();
 
-        $rawAge = trim((string) ($input['age'] ?? ''));
-        $ageValue = null;
+        $rawBirthDate = is_string($input['birth_date'] ?? null) ? (string) $input['birth_date'] : '';
+        $timezone = (string) $this->config->get('app.timezone', BirthDateValidator::DEFAULT_TIMEZONE);
+        $birthDateCheck = BirthDateValidator::validate($rawBirthDate, $timezone);
+        $birthDateValue = $birthDateCheck['value'];
         $errors = $nickCheck['errors'];
 
         if ($avatarKey === '' || !array_key_exists($avatarKey, $avatars)) {
             $errors[] = 'Selecciona un avatar válido de Super Marta World.';
         }
 
-        if ($rawAge !== '') {
-            if (filter_var($rawAge, FILTER_VALIDATE_INT) === false) {
-                $errors[] = 'La edad debe ser un número entero válido.';
-            } else {
-                $intAge = (int) $rawAge;
-                if ($intAge < 4 || $intAge > 120) {
-                    $errors[] = 'La edad introducida no es válida.';
-                } else {
-                    $ageValue = $intAge;
-                }
-            }
+        foreach ($birthDateCheck['errors'] as $birthErr) {
+            $errors[] = $birthErr;
         }
 
         if ($errors !== []) {
@@ -177,7 +179,7 @@ final class ProfileService
                  SET nickname = :nick,
                      nickname_normalized = :nick_norm,
                      avatar_key = :avatar,
-                     age = :age,
+                     birth_date = :birth_date,
                      updated_at = UTC_TIMESTAMP()
                  WHERE id = :uid'
             );
@@ -185,7 +187,7 @@ final class ProfileService
                 'nick' => $cleanNick,
                 'nick_norm' => $nickNorm,
                 'avatar' => $avatarKey,
-                'age' => $ageValue,
+                'birth_date' => $birthDateValue,
                 'uid' => $userId,
             ]);
 
@@ -198,7 +200,7 @@ final class ProfileService
 
             $this->audit->log($userId, 'profile_updated', 'user', (string) $userId, [
                 'avatar_key' => $avatarKey,
-                'age_set' => $ageValue !== null,
+                'birth_date_set' => $birthDateValue !== null,
             ], $ipAddress);
 
             return ['ok' => true];

@@ -14,6 +14,7 @@ use SMW\Services\NotificationService;
 use SMW\Services\ProfileService;
 use SMW\Services\SocialService;
 use SMW\Services\WorldService;
+use SMW\Validators\BirthDateValidator;
 
 final class ProfileController
 {
@@ -67,10 +68,13 @@ final class ProfileController
             return Response::redirect('/login');
         }
 
+        $timezone = (string) $this->config->get('app.timezone', BirthDateValidator::DEFAULT_TIMEZONE);
+
         return $this->renderPage('profile/edit', 'Editar perfil', [
             'currentUser' => $user,
             'profile' => $profile,
             'avatars' => $this->profileService->availableAvatars(),
+            'birthDateBounds' => BirthDateValidator::inputBounds($timezone),
             'errors' => [],
         ]);
     }
@@ -84,12 +88,15 @@ final class ProfileController
 
         $userId = (int) $user['id'];
         $profile = $this->profileService->getOwnProfileSummary($userId) ?? [];
+        $timezone = (string) $this->config->get('app.timezone', BirthDateValidator::DEFAULT_TIMEZONE);
+        $birthDateBounds = BirthDateValidator::inputBounds($timezone);
 
         if (!$this->csrf->verify($request->postString((string) $this->config->get('security.csrf_token_key', '_smw_csrf_token')))) {
             return $this->renderPage('profile/edit', 'Editar perfil', [
                 'currentUser' => $user,
                 'profile' => $profile,
                 'avatars' => $this->profileService->availableAvatars(),
+                'birthDateBounds' => $birthDateBounds,
                 'errors' => ['La sesión del formulario ha caducado. Vuelve a intentarlo.'],
             ], 419);
         }
@@ -97,20 +104,21 @@ final class ProfileController
         $res = $this->profileService->updateProfile($userId, [
             'nickname' => $request->postString('nickname'),
             'avatar_key' => $request->postString('avatar_key'),
-            'age' => $request->postString('age'),
+            'birth_date' => $request->postString('birth_date'),
         ], $request->ip());
 
         if (!$res['ok']) {
             $updatedProfile = $this->profileService->getOwnProfileSummary($userId) ?? $profile;
             $updatedProfile['nickname'] = $request->postString('nickname');
             $updatedProfile['avatar_key'] = $request->postString('avatar_key');
-            $rawAge = trim($request->postString('age'));
-            $updatedProfile['age'] = $rawAge === '' ? null : $rawAge;
+            $rawBirthDate = trim($request->postString('birth_date'));
+            $updatedProfile['birth_date'] = $rawBirthDate === '' ? null : $rawBirthDate;
 
             return $this->renderPage('profile/edit', 'Editar perfil', [
                 'currentUser' => $user,
                 'profile' => $updatedProfile,
                 'avatars' => $this->profileService->availableAvatars(),
+                'birthDateBounds' => $birthDateBounds,
                 'errors' => $res['errors'] ?? ['No se ha podido actualizar el perfil.'],
             ], 422);
         }

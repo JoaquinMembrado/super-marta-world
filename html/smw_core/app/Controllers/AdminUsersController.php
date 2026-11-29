@@ -53,7 +53,7 @@ final class AdminUsersController
             return $this->renderAdmin($admin, 'admin/error', 'Migración pendiente', [
                 'statusCode' => 503,
                 'title' => 'Esquema de analítica pendiente',
-                'message' => 'Importa la migración 007_admin_panel_and_user_analytics.sql en phpMyAdmin para habilitar las métricas de última conexión y horas de juego.',
+                'message' => 'Importa las migraciones 007_admin_panel_and_user_analytics.sql y 008_replace_age_with_birth_date.sql en phpMyAdmin para habilitar el esquema de analítica y cumpleaños.',
                 'showLoginLink' => false,
             ], 503);
         }

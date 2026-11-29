@@ -1,8 +1,9 @@
 -- Super Marta World — Arranque inicial opcional (phpMyAdmin)
--- Uso: como el registro exige obligatoriamente un código de invitación válido y aún no
--- existe el panel /merengue en Fase 2, ejecuta este script UNA SOLA VEZ tras importar
--- 001_phase1_infrastructure_check.sql y 002_phase2_users_social.sql para disponer de una
--- cuenta fundadora y un primer código de invitación reutilizable.
+-- Uso: como el registro exige obligatoriamente un código de invitación válido,
+-- ejecuta este script UNA SOLA VEZ tras importar las migraciones del esquema
+-- actualizado (incluyendo `008_replace_age_with_birth_date.sql`, donde `users.age`
+-- fue sustituido por `users.birth_date`) para disponer de una cuenta fundadora
+-- y un primer código de invitación reutilizable.
 --
 -- IMPORTANTE:
 -- 1) Cambia 'tu-correo@super-marta-world.com' por tu correo real ANTES de ejecutar.
@@ -23,7 +24,7 @@ INSERT INTO `users` (
     `email_normalized`,
     `password_hash`,
     `session_version`,
-    `age`,
+    `birth_date`,
     `avatar_key`,
     `account_status`,
     `email_verified_at`,
@@ -39,7 +40,7 @@ SELECT
     'jmembradoillueca@gmail.com',
     '!BOOTSTRAP_RESET_REQUIRED!',
     1,
-    45,
+    DATE_SUB(DATE(UTC_TIMESTAMP()), INTERVAL 45 YEAR),
     'marta_explorer',
     'active',
     UTC_TIMESTAMP(),

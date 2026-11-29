@@ -335,7 +335,7 @@ final class AuthTokenService
             $stmt = $pdo->prepare(
                 'SELECT rt.id, rt.user_id, rt.family_id, rt.session_version AS rt_session_version,
                         rt.expires_at, rt.rotated_at, rt.replaced_by_token_id, rt.revoked_at,
-                        u.id AS u_id, u.player_id, u.nickname, u.email, u.age, u.avatar_key,
+                        u.id AS u_id, u.player_id, u.nickname, u.email, u.birth_date, u.avatar_key,
                         u.account_status, u.email_verified_at, u.session_version AS u_session_version,
                         u.invited_by_user_id, u.created_at, u.last_login_at
                  FROM auth_refresh_tokens rt
@@ -362,7 +362,7 @@ final class AuthTokenService
                 'player_id' => (string) $row['player_id'],
                 'nickname' => (string) $row['nickname'],
                 'email' => (string) $row['email'],
-                'age' => $row['age'],
+                'birth_date' => $row['birth_date'],
                 'avatar_key' => (string) $row['avatar_key'],
                 'account_status' => (string) $row['account_status'],
                 'email_verified_at' => $row['email_verified_at'],
@@ -730,7 +730,7 @@ final class AuthTokenService
     private function fetchActiveVerifiedUser(int $userId): ?array
     {
         $stmt = $this->database->getConnection()->prepare(
-            'SELECT id, player_id, nickname, email, age, avatar_key, account_status,
+            'SELECT id, player_id, nickname, email, birth_date, avatar_key, account_status,
                     email_verified_at, session_version, invited_by_user_id, created_at, last_login_at
              FROM users
              WHERE id = :id

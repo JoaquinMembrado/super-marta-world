@@ -1,5 +1,13 @@
 # Changelog
 
+## Sustitución de Edad Estática (`age`) por Fecha de Cumpleaños (`birth_date`)
+- Añadida migración idempotente `008_replace_age_with_birth_date.sql` para MySQL 8 y phpMyAdmin: añade `users.birth_date` (`DATE NULL`), calcula retroactivamente la fecha de los registros previos a partir de `created_at` y `age` (`DATE_SUB(DATE(created_at), INTERVAL age YEAR)`), elimina la restricción `CHECK` `chk_users_age_range` y borra definitivamente la columna `users.age`.
+- Actualizada la semilla `database/seeds/001_bootstrap_first_invite.sql` para insertar `birth_date` en lugar de `age`.
+- Creado el validador centralizado `app/Validators/BirthDateValidator.php` (`validate()`, `calculateAge()`, `formatDisplay()` e `inputBounds()`) con comprobación de calendario real, rechazo de fechas futuras, rango lógico de 4–120 años en `Europe/Madrid` y límites sincronizados para `<input type="date">`.
+- Actualizados `AuthService`, `AuthTokenService`, `ProfileService`, `ProfileController` y `AdminAnalyticsService` para eliminar cualquier referencia SQL a `users.age`, calcular la edad dinámicamente en servidor y registrar únicamente `birth_date_set` (booleano) en `audit_logs` sin almacenar el valor de la fecha.
+- Actualizadas las vistas `views/profile/edit.php` (`<input type="date">` nativo sin JS inline), `views/profile/me.php`, `views/admin/users_index.php` y `views/admin/user_detail.php` para mostrar la fecha de cumpleaños formateada (`dd/mm/yyyy`) y la edad actual calculada, manteniendo la privacidad estricta en `/players/{player_id}`.
+- Actualizada la documentación técnica (`docs/DATABASE.md`, `docs/USERS.md`, `docs/ADMIN.md`, `docs/SECURITY.md` y `README.md`) con el nuevo esquema y la guía de despliegue seguro de la migración `008`.
+
 ## PWA a Pantalla Completa Sin Marcos (Edge-to-Edge)
 - Añadido Web App Manifest (`html/manifest.webmanifest`) con `display: "fullscreen"`, `display_override: ["fullscreen", "standalone", "minimal-ui"]`, `orientation: "any"`, `start_url: "/?source=pwa"` e iconos `any` y `maskable`.
 - Generados 5 iconos pixel-art estáticos en `html/assets/icons/` (`icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`) 100% originales desde `merengue-cap.svg` con escalado entero *nearest-neighbor* (script local `smw_core/scripts/generate_pwa_icons.mjs`).

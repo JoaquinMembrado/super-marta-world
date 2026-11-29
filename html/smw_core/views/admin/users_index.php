@@ -302,8 +302,12 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                         </a>
                                         <div class="adm-user-sub">
                                             <code><?= $e($u['player_id']) ?></code>
-                                            <?php if ($u['age'] !== null): ?>
+                                            <?php if (!empty($u['birth_date_formatted']) && $u['age'] !== null): ?>
+                                                <span title="Cumpleaños: <?= $e((string) $u['birth_date_formatted']) ?>">· <?= (int) $u['age'] ?> años (<?= $e((string) $u['birth_date_formatted']) ?>)</span>
+                                            <?php elseif ($u['age'] !== null): ?>
                                                 <span>· <?= (int) $u['age'] ?> años</span>
+                                            <?php elseif (!empty($u['birth_date_formatted'])): ?>
+                                                <span title="Cumpleaños: <?= $e((string) $u['birth_date_formatted']) ?>">· <?= $e((string) $u['birth_date_formatted']) ?></span>
                                             <?php endif; ?>
                                         </div>
                                         <div class="adm-user-email"><?= $e($u['email']) ?></div>

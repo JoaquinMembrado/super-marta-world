@@ -8,6 +8,7 @@ use DateTimeZone;
 use PDO;
 use SMW\Core\Config;
 use SMW\Core\Database;
+use SMW\Validators\BirthDateValidator;
 
 /**
  * Servicio de analítica integral para el panel `/merengue`:
@@ -326,7 +327,7 @@ final class AdminAnalyticsService
                 u.player_id,
                 u.nickname,
                 u.email,
-                u.age,
+                u.birth_date,
                 u.avatar_key,
                 u.account_status,
                 u.email_verified_at,
@@ -425,6 +426,7 @@ final class AdminAnalyticsService
         $lastMissionsMap = $this->fetchLastMissionByUserIds($pdo, $userIds);
         $play7dMap = $this->fetchPlaytime7dByUserIds($pdo, $userIds);
 
+        $tzName = $this->displayTimezone()->getName();
         $users = [];
         foreach ($rows as $row) {
             $uid = (int) $row['id'];
@@ -435,13 +437,16 @@ final class AdminAnalyticsService
             $play7d = $play7dMap[$uid] ?? 0;
             $effectiveLastSeen = is_string($row['effective_last_seen_at'] ?? null) ? $row['effective_last_seen_at'] : null;
             $lastMission = $lastMissionsMap[$uid] ?? null;
+            $birthDate = is_string($row['birth_date'] ?? null) && trim($row['birth_date']) !== '' ? trim($row['birth_date']) : null;
 
             $users[] = [
                 'id' => $uid,
                 'player_id' => (string) $row['player_id'],
                 'nickname' => (string) $row['nickname'],
                 'email' => (string) $row['email'],
-                'age' => $row['age'] !== null ? (int) $row['age'] : null,
+                'birth_date' => $birthDate,
+                'birth_date_formatted' => BirthDateValidator::formatDisplay($birthDate),
+                'age' => BirthDateValidator::calculateAge($birthDate, $tzName),
                 'avatar_url' => $this->profileService->resolveAvatarUrl((string) $row['avatar_key']),
                 'account_status' => (string) $row['account_status'],
                 'email_verified_at' => $row['email_verified_at'],
@@ -513,7 +518,7 @@ final class AdminAnalyticsService
         $pdo = $this->database->getConnection();
 
         $uStmt = $pdo->prepare(
-            'SELECT u.id, u.player_id, u.nickname, u.email, u.age, u.avatar_key, u.account_status,
+            'SELECT u.id, u.player_id, u.nickname, u.email, u.birth_date, u.avatar_key, u.account_status,
                     u.email_verified_at, u.invited_by_user_id, u.created_at, u.updated_at,
                     u.last_login_at, u.last_seen_at, u.total_play_seconds,
                     inv.id AS inviter_id, inv.nickname AS inviter_nickname, inv.player_id AS inviter_player_id,
@@ -747,13 +752,17 @@ final class AdminAnalyticsService
             ? round(($completedPhasesAll / $totalPhasesAll) * 100, 1)
             : ($totalMissionsAll > 0 ? round(($completedMissionsAll / $totalMissionsAll) * 100, 1) : 0.0);
 
+        $birthDate = is_string($user['birth_date'] ?? null) && trim($user['birth_date']) !== '' ? trim($user['birth_date']) : null;
+
         return [
             'user' => [
                 'id' => (int) $user['id'],
                 'player_id' => (string) $user['player_id'],
                 'nickname' => (string) $user['nickname'],
                 'email' => (string) $user['email'],
-                'age' => $user['age'] !== null ? (int) $user['age'] : null,
+                'birth_date' => $birthDate,
+                'birth_date_formatted' => BirthDateValidator::formatDisplay($birthDate),
+                'age' => BirthDateValidator::calculateAge($birthDate, $tz->getName()),
                 'avatar_url' => $this->profileService->resolveAvatarUrl((string) $user['avatar_key']),
                 'account_status' => (string) $user['account_status'],
                 'created_at_formatted' => $this->formatDateTime((string) $user['created_at']),
