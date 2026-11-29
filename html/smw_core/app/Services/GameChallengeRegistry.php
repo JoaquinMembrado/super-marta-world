@@ -22,6 +22,7 @@ final class GameChallengeRegistry
         return match ($gameModule) {
             'tenerife-airport' => $this->createTenerifeAirportChallenge($phaseCode, $phaseConfig),
             'tenerife-hard-rock' => $this->createTenerifeHardRockChallenge($phaseCode, $phaseConfig),
+            'tenerife-buggy-teide' => $this->createTenerifeBuggyTeideChallenge($phaseCode, $phaseConfig),
             default => throw new RuntimeException("No existe un generador de retos registrado para el módulo '{$gameModule}'."),
         };
     }
@@ -42,6 +43,7 @@ final class GameChallengeRegistry
         return match ($gameModule) {
             'tenerife-airport' => $this->validateTenerifeAirportSubmission($phaseCode, $serverSecret, $submission),
             'tenerife-hard-rock' => $this->validateTenerifeHardRockSubmission($phaseCode, $serverSecret, $submission),
+            'tenerife-buggy-teide' => $this->validateTenerifeBuggyTeideSubmission($phaseCode, $serverSecret, $submission),
             default => ['ok' => false, 'score' => 0, 'feedback' => 'Módulo de validación no reconocido.'],
         };
     }
@@ -971,5 +973,394 @@ final class GameChallengeRegistry
         }
 
         return ['ok' => false, 'score' => 0, 'feedback' => 'Fase desconocida en Hotel Hard Rock.'];
+    }
+
+    /**
+     * Generador de retos en servidor para la misión Excursión en buggy por el Teide (TFN-08):
+     * - Fase única ('rally-buggy-teide'): Rally arcade 3D 16-bit en Las Cañadas del Teide contra máquinas IA.
+     *
+     * @param array<string, mixed> $phaseConfig
+     * @return array{client_payload: array<string, mixed>, server_secret: array<string, mixed>}
+     */
+    private function createTenerifeBuggyTeideChallenge(string $phaseCode, array $phaseConfig): array
+    {
+        if ($phaseCode !== 'rally-buggy-teide') {
+            throw new RuntimeException("Fase no soportada en tenerife-buggy-teide: {$phaseCode}");
+        }
+
+        $validDifficulties = ['easy', 'normal', 'hard', 'arcade1993'];
+        $cfgDiffs = is_array($phaseConfig['difficulties'] ?? null)
+            ? $phaseConfig['difficulties']
+            : (is_array($phaseConfig['allowed_difficulties'] ?? null) ? $phaseConfig['allowed_difficulties'] : $validDifficulties);
+        $allowedDifficulties = array_values(array_intersect(
+            $validDifficulties,
+            array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $cfgDiffs)
+        ));
+        if ($allowedDifficulties === []) {
+            $allowedDifficulties = $validDifficulties;
+        }
+
+        $validBuggies = ['merengue-gt', 'teide-4x4', 'lava-turbo', 'arena-drift'];
+        $cfgBuggies = is_array($phaseConfig['buggies'] ?? null)
+            ? $phaseConfig['buggies']
+            : (is_array($phaseConfig['allowed_buggies'] ?? null) ? $phaseConfig['allowed_buggies'] : $validBuggies);
+        $allowedBuggies = array_values(array_intersect(
+            $validBuggies,
+            array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $cfgBuggies)
+        ));
+        if ($allowedBuggies === []) {
+            $allowedBuggies = $validBuggies;
+        }
+
+        $laps = max(1, min(3, (int) ($phaseConfig['laps'] ?? 2)));
+        $checkpointCount = max(3, min(6, (int) ($phaseConfig['checkpoint_count'] ?? 4)));
+        $rivalCount = max(2, min(5, (int) ($phaseConfig['rival_count'] ?? 3)));
+        $mineralCount = max(6, min(14, (int) ($phaseConfig['mineral_count'] ?? 10)));
+        $totalRacers = $rivalCount + 1;
+        $trackSeed = random_int(1000, 999999);
+
+        $difficultyRules = [
+            'easy' => [
+                'start_time_sec' => 42,
+                'checkpoint_bonus_sec' => 28,
+                'max_finish_position' => $totalRacers,
+                'label' => 'Fácil · Explorador de Las Cañadas',
+            ],
+            'normal' => [
+                'start_time_sec' => 34,
+                'checkpoint_bonus_sec' => 22,
+                'max_finish_position' => min(3, $totalRacers),
+                'label' => 'Normal · Piloto del Teide',
+            ],
+            'hard' => [
+                'start_time_sec' => 28,
+                'checkpoint_bonus_sec' => 18,
+                'max_finish_position' => min(2, $totalRacers),
+                'label' => 'Difícil · Desafío Volcánico',
+            ],
+            'arcade1993' => [
+                'start_time_sec' => 24,
+                'checkpoint_bonus_sec' => 15,
+                'max_finish_position' => min(2, $totalRacers),
+                'label' => 'Arcade 1993 · Experto MAME',
+            ],
+        ];
+
+        $checkpointIds = [];
+        for ($lap = 1; $lap <= $laps; $lap++) {
+            for ($cp = 1; $cp <= $checkpointCount; $cp++) {
+                $checkpointIds[] = "l{$lap}-cp{$cp}";
+            }
+        }
+        $checkpointIds[] = 'finish';
+
+        $mineralIds = [];
+        $minerals = [];
+        for ($m = 1; $m <= $mineralCount; $m++) {
+            $mid = 'min-' . $m;
+            $mineralIds[] = $mid;
+            $minerals[] = [
+                'id' => $mid,
+                'kind' => ($m % 3 === 0) ? 'merengue' : 'crystal',
+            ];
+        }
+
+        $rivalCatalog = [
+            ['id' => 'mk-01', 'code' => 'MK-01', 'name' => 'CRONOS', 'personality' => 'technical'],
+            ['id' => 'mk-02', 'code' => 'MK-02', 'name' => 'VULCANO', 'personality' => 'aggressive'],
+            ['id' => 'mk-03', 'code' => 'MK-03', 'name' => 'SIROCO', 'personality' => 'speedster'],
+            ['id' => 'mk-04', 'code' => 'MK-04', 'name' => 'CALDERA', 'personality' => 'technical'],
+            ['id' => 'mk-05', 'code' => 'MK-05', 'name' => 'OBSIDIANA', 'personality' => 'aggressive'],
+        ];
+        $rivals = array_slice($rivalCatalog, 0, $rivalCount);
+
+        $minRealisticMs = max(20000, $laps * 10000);
+
+        return [
+            'client_payload' => [
+                'mode' => 'rally-buggy-teide',
+                'title' => 'Rally Volcánico en Buggy · Las Cañadas',
+                'instructions' => 'Elige tu nivel de dificultad y tu buggy, compite contra las máquinas piloto por Las Cañadas del Teide, sigue los avisos del copiloto y cruza todos los checkpoints antes de que se agote el reloj.',
+                'track_seed' => $trackSeed,
+                'allowed_difficulties' => $allowedDifficulties,
+                'allowed_buggies' => $allowedBuggies,
+                'laps' => $laps,
+                'checkpoint_count' => $checkpointCount,
+                'checkpoint_ids' => $checkpointIds,
+                'rival_count' => $rivalCount,
+                'total_racers' => $totalRacers,
+                'rivals' => $rivals,
+                'mineral_count' => $mineralCount,
+                'minerals' => $minerals,
+                'difficulty_rules' => $difficultyRules,
+            ],
+            'server_secret' => [
+                'track_seed' => $trackSeed,
+                'allowed_difficulties' => $allowedDifficulties,
+                'allowed_buggies' => $allowedBuggies,
+                'laps' => $laps,
+                'checkpoint_count' => $checkpointCount,
+                'checkpoint_ids' => $checkpointIds,
+                'rival_count' => $rivalCount,
+                'total_racers' => $totalRacers,
+                'minerals' => $mineralIds,
+                'difficulty_rules' => $difficultyRules,
+                'min_realistic_ms' => $minRealisticMs,
+            ],
+        ];
+    }
+
+    /**
+     * Validación en servidor de los resultados enviados por el rally 3D de buggies por el Teide.
+     *
+     * @param array<string, mixed> $serverSecret
+     * @param array<string, mixed> $submission
+     * @return array{ok: bool, score: int, feedback: string}
+     */
+    private function validateTenerifeBuggyTeideSubmission(
+        string $phaseCode,
+        array $serverSecret,
+        array $submission
+    ): array {
+        if ($phaseCode !== 'rally-buggy-teide') {
+            return ['ok' => false, 'score' => 0, 'feedback' => 'Fase desconocida en Excursión en buggy por el Teide.'];
+        }
+
+        $expectedSeed = (int) ($serverSecret['track_seed'] ?? 0);
+        if (array_key_exists('track_seed', $submission)) {
+            $submittedSeed = (int) $submission['track_seed'];
+            if ($expectedSeed <= 0 || $submittedSeed !== $expectedSeed) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'La carrera no coincide con la sesión activa del servidor. Reinicia el rally para volver a correr.',
+                ];
+            }
+        }
+
+        $allowedDifficulties = is_array($serverSecret['allowed_difficulties'] ?? null)
+            ? $serverSecret['allowed_difficulties']
+            : ['easy', 'normal', 'hard', 'arcade1993'];
+        $allowedBuggies = is_array($serverSecret['allowed_buggies'] ?? null)
+            ? $serverSecret['allowed_buggies']
+            : ['merengue-gt', 'teide-4x4', 'lava-turbo', 'arena-drift'];
+
+        $difficulty = strtolower(trim((string) ($submission['difficulty'] ?? '')));
+        if (!in_array($difficulty, $allowedDifficulties, true)) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El nivel de dificultad seleccionado no es válido para este rally.',
+            ];
+        }
+
+        $buggyId = strtolower(trim((string) ($submission['buggy_id'] ?? '')));
+        if (!in_array($buggyId, $allowedBuggies, true)) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El buggy seleccionado no es válido.',
+            ];
+        }
+
+        $completed = ($submission['completed'] ?? false) === true;
+        $expectedLaps = max(1, (int) ($serverSecret['laps'] ?? 2));
+        $lapsCompleted = (int) ($submission['laps_completed'] ?? 0);
+        if (!$completed || $lapsCompleted !== $expectedLaps) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => "Debes completar las {$expectedLaps} vueltas del circuito de Las Cañadas para superar la misión.",
+            ];
+        }
+
+        $expectedCheckpoints = is_array($serverSecret['checkpoint_ids'] ?? null)
+            ? array_values(array_map('strval', $serverSecret['checkpoint_ids']))
+            : [];
+        $submittedCheckpointsRaw = is_array($submission['checkpoints_passed'] ?? null)
+            ? $submission['checkpoints_passed']
+            : [];
+        $submittedCheckpoints = [];
+        $seenCheckpoints = [];
+        foreach ($submittedCheckpointsRaw as $cpVal) {
+            if (!is_string($cpVal)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El registro de checkpoints no tiene un formato válido.',
+                ];
+            }
+            $cleanCp = trim($cpVal);
+            if ($cleanCp === '' || isset($seenCheckpoints[$cleanCp])) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Se han detectado checkpoints duplicados o inválidos en el recorrido.',
+                ];
+            }
+            $seenCheckpoints[$cleanCp] = true;
+            $submittedCheckpoints[] = $cleanCp;
+        }
+
+        if ($expectedCheckpoints === [] || $submittedCheckpoints !== $expectedCheckpoints) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'Debes cruzar todos los arcos de checkpoint en orden antes de llegar a la línea de meta.',
+            ];
+        }
+
+        $minRealisticMs = max(20000, (int) ($serverSecret['min_realistic_ms'] ?? 20000));
+        $elapsedMs = (int) ($submission['elapsed_ms'] ?? 0);
+        if ($elapsedMs < $minRealisticMs || $elapsedMs > (30 * 60 * 1000)) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El tiempo total de la carrera no es coherente. Completa las vueltas en pista.',
+            ];
+        }
+
+        $lapTimesRaw = is_array($submission['lap_times_ms'] ?? null) ? $submission['lap_times_ms'] : [];
+        if (count($lapTimesRaw) !== $expectedLaps) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'Faltan tiempos parciales de vuelta para validar el rally.',
+            ];
+        }
+
+        $sumLapMs = 0;
+        $minLapMs = max(6000, (int) floor($minRealisticMs / $expectedLaps) - 3000);
+        foreach ($lapTimesRaw as $lt) {
+            $lapMs = (int) $lt;
+            if ($lapMs < $minLapMs || $lapMs > (20 * 60 * 1000)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Uno de los tiempos de vuelta registrados no es coherente.',
+                ];
+            }
+            $sumLapMs += $lapMs;
+        }
+        if (abs($sumLapMs - $elapsedMs) > 2500) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'La suma de los tiempos por vuelta no coincide con el cronómetro total.',
+            ];
+        }
+
+        $timeRemainingMs = (int) ($submission['time_remaining_ms'] ?? 0);
+        if ($timeRemainingMs <= 0) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El reloj de checkpoint llegó a cero antes de cruzar la meta. ¡Lanza el turbo y vuelve a intentarlo!',
+            ];
+        }
+
+        $expectedTotalRacers = max(2, (int) ($serverSecret['total_racers'] ?? 4));
+        $submittedTotalRacers = (int) ($submission['total_racers'] ?? $expectedTotalRacers);
+        if ($submittedTotalRacers !== $expectedTotalRacers) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'El número de corredores de la parrilla no coincide con el reto activo.',
+            ];
+        }
+
+        $finishPosition = (int) ($submission['finish_position'] ?? 0);
+        if ($finishPosition < 1 || $finishPosition > $expectedTotalRacers) {
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => 'La posición final registrada no es válida.',
+            ];
+        }
+
+        $difficultyRules = is_array($serverSecret['difficulty_rules'] ?? null) ? $serverSecret['difficulty_rules'] : [];
+        $rule = is_array($difficultyRules[$difficulty] ?? null) ? $difficultyRules[$difficulty] : [];
+        $maxFinishPos = max(1, min($expectedTotalRacers, (int) ($rule['max_finish_position'] ?? match ($difficulty) {
+            'easy' => $expectedTotalRacers,
+            'normal' => min(3, $expectedTotalRacers),
+            default => min(2, $expectedTotalRacers),
+        })));
+
+        if ($finishPosition > $maxFinishPos) {
+            $targetText = $maxFinishPos === 1
+                ? 'en 1ª posición'
+                : "entre los {$maxFinishPos} primeros";
+            return [
+                'ok' => false,
+                'score' => 0,
+                'feedback' => "¡Gran carrera por Las Cañadas! En este nivel necesitas terminar {$targetText} (terminaste {$finishPosition}º). Ajusta la dificultad o repite con más derrape y turbo.",
+            ];
+        }
+
+        $expectedMinerals = is_array($serverSecret['minerals'] ?? null)
+            ? array_values(array_map('strval', $serverSecret['minerals']))
+            : [];
+        $mineralSet = array_fill_keys($expectedMinerals, true);
+        $submittedMineralsRaw = is_array($submission['minerals_collected'] ?? null)
+            ? $submission['minerals_collected']
+            : [];
+        $seenMinerals = [];
+        foreach ($submittedMineralsRaw as $mVal) {
+            if (!is_string($mVal)) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'El listado de muestras minerales recogidas no es válido.',
+                ];
+            }
+            $cleanMid = trim($mVal);
+            if ($cleanMid === '' || !isset($mineralSet[$cleanMid]) || isset($seenMinerals[$cleanMid])) {
+                return [
+                    'ok' => false,
+                    'score' => 0,
+                    'feedback' => 'Se han detectado muestras minerales no válidas o duplicadas.',
+                ];
+            }
+            $seenMinerals[$cleanMid] = true;
+        }
+
+        $mineralCount = count($seenMinerals);
+        $totalMinerals = max(1, count($expectedMinerals));
+        $driftSeconds = max(0.0, min(600.0, (float) ($submission['drift_seconds'] ?? 0.0)));
+
+        $posBonus = match ($finishPosition) {
+            1 => 18,
+            2 => 12,
+            3 => 6,
+            default => 0,
+        };
+        $diffBonus = match ($difficulty) {
+            'arcade1993' => 14,
+            'hard' => 10,
+            'normal' => 6,
+            default => 0,
+        };
+        $mineralPts = (int) round(($mineralCount / $totalMinerals) * 5);
+        $driftPts = $driftSeconds >= 8.0 ? 3 : ($driftSeconds >= 4.0 ? 2 : ($driftSeconds >= 1.5 ? 1 : 0));
+        $extraBonus = min(8, $mineralPts + $driftPts);
+        $score = min(100, 60 + $posBonus + $diffBonus + $extraBonus);
+
+        $diffLabel = (string) ($rule['label'] ?? match ($difficulty) {
+            'arcade1993' => 'Arcade 1993',
+            'hard' => 'Difícil',
+            'normal' => 'Normal',
+            default => 'Fácil',
+        });
+        $totalSec = $elapsedMs / 1000.0;
+        $mins = (int) floor($totalSec / 60.0);
+        $secs = $totalSec - ($mins * 60.0);
+        $timeStr = sprintf('%d:%04.1f', $mins, $secs);
+        $medalLabel = $finishPosition === 1 ? '🏆 ¡CAMPEONA DEL TEIDE!' : '🏁 ¡RALLY VOLCÁNICO COMPLETADO!';
+
+        return [
+            'ok' => true,
+            'score' => $score,
+            'feedback' => "{$medalLabel} Puesto: {$finishPosition}º/{$expectedTotalRacers} · Nivel: {$diffLabel} · Tiempo: {$timeStr} · Muestras: {$mineralCount}/{$totalMinerals} · Puntuación: {$score}/100.",
+        ];
     }
 }

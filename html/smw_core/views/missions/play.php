@@ -58,6 +58,9 @@ $phaseBadgeIcon = static function (array $phase): string {
     if (str_contains($code, 'delfin') || str_contains($code, 'kayak') || str_contains($code, 'remada')) {
         return '🐬';
     }
+    if (str_contains($code, 'buggy') || str_contains($code, 'rally')) {
+        return '🏎️';
+    }
     if (str_contains($code, 'volcan') || str_contains($code, 'cumbre') || str_contains($code, 'teide')) {
         return '🌋';
     }

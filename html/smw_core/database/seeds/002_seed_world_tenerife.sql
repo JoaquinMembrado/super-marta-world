@@ -86,9 +86,9 @@ INSERT INTO `missions` (
 (
     @world_tenerife_id, 'tenerife-buggy-teide', 'TFN-08',
     'Excursión en buggy por el Teide', 'Las Cañadas · Pistas Volcánicas',
-    'Conduce tu buggy por caminos de lava, pinos canarios y miradores alrededor del gran volcán.',
-    'Antes de conquistar la cumbre, recorre las pistas de tierra y lava que rodean el Parque Nacional del Teide sorteando rocas volcánicas y recogiendo muestras minerales.',
-    'buggy', NULL, 56.50, 63.50, 0, 1, 1, 8, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
+    'Compite en un rally 3D estilo 16 bits por Las Cañadas del Teide contra máquinas piloto IA en buggies volcánicos.',
+    '¡Arranca motores en Las Cañadas del Teide! Elige tu nivel de dificultad y tu buggy, compite contra máquinas piloto autónomas por pistas de tierra, barro, ceniza y asfalto, sigue las señales del copiloto y cruza los checkpoints hasta la meta para conseguir tu Sello Volcánico.',
+    'buggy', 'tenerife-buggy-teide', 56.50, 63.50, 0, 1, 1, 8, 'published', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP()
 ),
 (
     @world_tenerife_id, 'tenerife-pico-teide', 'TFN-09',
@@ -131,6 +131,11 @@ DELETE FROM `mission_phases`
 WHERE `mission_id` = @m_hardrock
   AND `phase_code` IN ('check-in-ritmo', 'llave-suite');
 
+-- Eliminar las antiguas fases provisionales de Excursión en buggy por el Teide para dejar la fase jugable real
+DELETE FROM `mission_phases`
+WHERE `mission_id` = @m_buggy
+  AND `phase_code` IN ('pista-volcanica', 'rocas-volcan');
+
 -- 3. Fases de cada misión (Misión 1: Pilotwings SNES Mode 7 · Misión 2: Hotel Hard Rock Adeje)
 INSERT INTO `mission_phases` (
     `mission_id`, `phase_code`, `name`, `description`, `display_order`,
@@ -161,8 +166,8 @@ INSERT INTO `mission_phases` (
 (@m_bajamar, 'ritmo-mareas', 'El ritmo de las mareas', 'Observa cuándo calma el oleaje para cruzar entre charcos volcánicos.', 1, 'sequence', 'server_challenge', NULL, 'BAJ-4C8', 3, 'active'),
 (@m_bajamar, 'tesoro-charcos', 'Colección de caracolas', 'Encuentra las parejas de tesoros marinos en las piscinas naturales.', 2, 'memory', 'server_challenge', NULL, 'BAJ-9L1', 3, 'active'),
 
-(@m_buggy, 'pista-volcanica', 'Ruta por Las Cañadas', 'Elige los desvíos correctos por las pistas de tierra alrededor del Teide.', 1, 'puzzle', 'server_challenge', NULL, 'BUG-2G5', 3, 'active'),
-(@m_buggy, 'rocas-volcan', 'Muestras minerales', 'Clasifica las piedras volcánicas recogidas durante la excursión.', 2, 'sorting', 'server_challenge', NULL, 'BUG-6M9', 3, 'active'),
+-- Misión 3 jugable: Excursión en buggy por el Teide (TFN-08 · Fase única: Rally Volcánico en Buggy)
+(@m_buggy, 'rally-buggy-teide', 'Rally Volcánico en Buggy · Las Cañadas', 'Elige tu nivel de dificultad y tu buggy, compite contra las máquinas piloto por las pistas del Teide, sigue las señales de curva y cruza los checkpoints hasta la meta.', 1, 'skill', 'server_challenge', JSON_OBJECT('difficulties', JSON_ARRAY('easy', 'normal', 'hard', 'arcade1993'), 'buggies', JSON_ARRAY('merengue-gt', 'teide-4x4', 'lava-turbo', 'arena-drift'), 'laps', 2, 'checkpoint_count', 4, 'rival_count', 3, 'mineral_count', 10), 'BUG-8R3', 20, 'active'),
 
 (@m_teide, 'teleferico-nubes', 'Ascenso sobre el mar de nubes', 'Supera las pruebas de altitud y orientación hacia La Rambleta.', 1, 'quiz', 'server_challenge', NULL, 'TEI-1S4', 3, 'active'),
 (@m_teide, 'sendero-cumbre', 'Sendero Telesforo Bravo', 'Combina las pistas aprendidas en tu viaje por Tenerife.', 2, 'puzzle', 'server_challenge', NULL, 'TEI-5Z8', 3, 'active'),
