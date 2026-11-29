@@ -245,7 +245,7 @@ final class AuthService
             $this->audit->log($userId, 'email_verified', 'user', (string) $userId, [], $ipAddress);
 
             if ($newStatus === 'suspended') {
-                return ['ok' => false, 'message' => 'Tu correo se ha registrado, pero la cuenta está suspendida.'];
+                return ['ok' => false, 'message' => 'Tu correo se ha verificado, pero esta cuenta no se encuentra disponible en este momento.'];
             }
 
             return ['ok' => true, 'message' => '¡Correo verificado! Tu cuenta ya está activa y puedes iniciar sesión.'];
@@ -710,14 +710,14 @@ final class AuthService
                     ? (string) $_SESSION['_smw_user']['token_family_id']
                     : null;
                 $this->authTokens->revokeCurrentTokens($this->requestIsHttps, 'session_invalidated', $knownFamilyId);
-                $this->sessionManager->resetSession();
+                $this->clearPlayerSessionSafely($userId);
                 $this->resolvedUser = null;
                 $this->userResolved = true;
                 return null;
             }
 
             if (!$this->syncTokensForActiveSession($user)) {
-                $this->sessionManager->resetSession();
+                $this->clearPlayerSessionSafely($userId);
                 $this->resolvedUser = null;
                 $this->userResolved = true;
                 return null;
@@ -812,7 +812,7 @@ final class AuthService
         );
 
         if ($result === null) {
-            $this->sessionManager->resetSession();
+            $this->clearPlayerSessionSafely($this->currentUserId());
             $this->resolvedUser = null;
             $this->userResolved = true;
             return ['ok' => false];
@@ -917,6 +917,25 @@ final class AuthService
         );
         $_SESSION['_smw_user']['token_family_id'] = $tokenMeta['family_id'];
         return true;
+    }
+
+    /**
+     * Invalida la sesión del jugador preservando `$_SESSION['_smw_admin']` si el
+     * administrador tiene una sesión activa en el mismo navegador.
+     */
+    private function clearPlayerSessionSafely(?int $userId = null): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION[AdminAuthService::SESSION_KEY])) {
+            unset($_SESSION['_smw_user']);
+            if ($userId !== null && isset($_SESSION['_smw_last_seen_touch']) && is_array($_SESSION['_smw_last_seen_touch'])) {
+                unset($_SESSION['_smw_last_seen_touch'][$userId]);
+            } else {
+                unset($_SESSION['_smw_last_seen_touch']);
+            }
+            return;
+        }
+
+        $this->sessionManager->resetSession();
     }
 
     /**

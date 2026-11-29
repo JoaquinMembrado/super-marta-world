@@ -37,6 +37,7 @@ final class HomeController
             'currentUser' => null,
             'unreadNotifications' => 0,
             'bodyClass' => 'smw-page-home',
+            'hideHeader' => true,
         ]);
 
         return Response::html($html, 200);

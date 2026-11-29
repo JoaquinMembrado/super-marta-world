@@ -3,9 +3,11 @@ declare(strict_types=1);
 /** @var string $pageTitle */
 /** @var string $content */
 /** @var string|null $bodyClass */
+/** @var bool|null $hideHeader */
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $extraBodyClass = trim((string) ($bodyClass ?? ''));
 $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : '');
+$showHeader = empty($hideHeader);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -28,7 +30,9 @@ $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : 
 </head>
 <body class="<?= $e($bodyClassAttr) ?>">
     <div class="smw-sky-layer" aria-hidden="true"></div>
-    <?php require dirname(__DIR__) . '/components/header.php'; ?>
+    <?php if ($showHeader): ?>
+        <?php require dirname(__DIR__) . '/components/header.php'; ?>
+    <?php endif; ?>
     <main class="smw-main smw-container">
         <?= $content ?>
     </main>

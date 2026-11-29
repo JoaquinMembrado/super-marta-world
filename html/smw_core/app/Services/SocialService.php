@@ -395,13 +395,14 @@ final class SocialService
     public function listFriends(int $userId): array
     {
         $stmt = $this->database->getConnection()->prepare(
-            'SELECT f.created_at AS friends_since,
+            "SELECT f.created_at AS friends_since,
                     u.id, u.player_id, u.nickname, u.avatar_key
              FROM friendships f
              INNER JOIN users u
                ON u.id = CASE WHEN f.user_a_id = :uid THEN f.user_b_id ELSE f.user_a_id END
-             WHERE f.user_a_id = :uid2 OR f.user_b_id = :uid3
-             ORDER BY u.nickname ASC'
+             WHERE (f.user_a_id = :uid2 OR f.user_b_id = :uid3)
+               AND u.account_status = 'active'
+             ORDER BY u.nickname ASC"
         );
         $stmt->execute(['uid' => $userId, 'uid2' => $userId, 'uid3' => $userId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -423,7 +424,9 @@ final class SocialService
             "SELECT fr.id, fr.created_at, u.id AS other_user_id, u.player_id, u.nickname, u.avatar_key
              FROM friendship_requests fr
              INNER JOIN users u ON u.id = fr.requester_user_id
-             WHERE fr.recipient_user_id = :uid AND fr.status = 'pending'
+             WHERE fr.recipient_user_id = :uid
+               AND fr.status = 'pending'
+               AND u.account_status = 'active'
              ORDER BY fr.created_at DESC"
         );
         $stmt->execute(['uid' => $userId]);
@@ -502,6 +505,16 @@ final class SocialService
         }
 
         $requesterId = (int) $req['requester_user_id'];
+        $reqUserStmt = $pdo->prepare(
+            "SELECT id FROM users
+             WHERE id = :id AND account_status = 'active' AND email_verified_at IS NOT NULL
+             LIMIT 1"
+        );
+        $reqUserStmt->execute(['id' => $requesterId]);
+        if ($reqUserStmt->fetchColumn() === false) {
+            return ['ok' => false, 'error' => 'Esta solicitud no se puede aceptar en este momento.'];
+        }
+
         if ($this->hasAnyBlock($pdo, $requesterId, $recipientId)) {
             return ['ok' => false, 'error' => 'No es posible completar esta amistad debido a un bloqueo.'];
         }

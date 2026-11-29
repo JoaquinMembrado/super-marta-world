@@ -518,6 +518,10 @@ code {
    Pantalla de Inicio (Hero 16-bit panorámico + Logo + Tarjetas visuales)
    ========================================================================== */
 
+body.smw-page-home .smw-main {
+    padding-top: max(1.5rem, calc(0.75rem + var(--smw-safe-top, 0px)));
+}
+
 .smw-card.smw-home-hero {
     padding: 0;
     margin-bottom: 0;
@@ -618,7 +622,7 @@ code {
 }
 
 .smw-home-hero-body {
-    padding: 4.15rem 1.75rem 1.85rem;
+    padding: 4.4rem 1.75rem 1.85rem;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -682,31 +686,100 @@ code {
     box-shadow: 0 2px 0 var(--smw-border-dark);
 }
 
-.smw-home-invite-pill {
-    margin-top: 0.45rem;
-    display: inline-flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-    max-width: 650px;
-    padding: 0.68rem 1rem;
-    background: rgba(11, 15, 31, 0.82);
-    border: 2px solid #2b3863;
-    border-left: 5px solid var(--smw-accent-sky);
-    border-radius: 8px;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: var(--smw-ink-muted);
-    text-align: left;
-}
-
-.smw-home-invite-pill strong {
+.smw-home-register-card {
+    margin-top: 0.35rem;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    width: 100%;
+    max-width: 580px;
+    padding: 0.85rem 1.1rem;
+    background: linear-gradient(180deg, rgba(16, 33, 66, 0.96) 0%, rgba(11, 15, 31, 0.96) 100%);
+    border: 2px solid var(--smw-accent-sky);
+    border-radius: 10px;
+    box-shadow: 0 4px 0 #072038;
+    text-decoration: none;
     color: var(--smw-ink);
+    text-align: left;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
 }
 
-.smw-home-invite-icon {
+.smw-home-register-card:hover {
+    border-color: var(--smw-accent-sun);
+    background: linear-gradient(180deg, rgba(22, 46, 89, 0.98) 0%, rgba(15, 22, 46, 0.98) 100%);
+    transform: translateY(-1px);
+}
+
+.smw-home-register-card:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 var(--smw-border-dark);
+}
+
+.smw-home-register-icon {
+    width: 44px;
+    height: 44px;
     flex-shrink: 0;
-    font-size: 1.05rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0f1f;
+    border: 2px solid #2b3863;
+    border-radius: 8px;
+    box-shadow: 0 3px 0 var(--smw-border-dark);
+}
+
+.smw-home-register-icon svg {
+    display: block;
+    image-rendering: pixelated;
+}
+
+.smw-home-register-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.smw-home-register-copy strong {
+    font-family: var(--smw-font-pixel);
+    font-size: 0.96rem;
+    line-height: 1.35;
+    color: #bae6fd;
+}
+
+.smw-home-register-card:hover .smw-home-register-copy strong {
+    color: var(--smw-accent-sun);
+}
+
+.smw-home-register-copy small {
+    font-size: 0.85rem;
     line-height: 1.4;
+    color: var(--smw-ink-muted);
+}
+
+.smw-home-register-arrow {
+    flex-shrink: 0;
+    font-family: var(--smw-font-pixel);
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--smw-accent-sky);
+    transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.smw-home-register-card:hover .smw-home-register-arrow {
+    color: var(--smw-accent-sun);
+    transform: translateX(3px);
+}
+
+.smw-home-install-btn {
+    margin-top: 0.1rem;
+}
+
+.smw-home-ios-panel {
+    width: 100%;
+    max-width: 580px;
+    text-align: left;
 }
 
 /* Banda visual de destacados */
@@ -853,7 +926,7 @@ code {
     }
 
     .smw-home-hero-body {
-        padding: 3.55rem 1.05rem 1.35rem;
+        padding: 3.9rem 1.05rem 1.35rem;
     }
 
     .smw-home-cta {
@@ -862,6 +935,15 @@ code {
 
     .smw-btn.smw-home-btn-lg {
         width: 100%;
+    }
+
+    .smw-home-register-card {
+        padding: 0.78rem 0.85rem;
+        gap: 0.7rem;
+    }
+
+    .smw-home-register-copy strong {
+        font-size: 0.9rem;
     }
 
     .smw-home-feature {
