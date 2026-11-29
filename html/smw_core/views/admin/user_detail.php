@@ -265,6 +265,24 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
             </div>
         <?php endif; ?>
     </article>
+
+    <article class="adm-card adm-danger-card adm-mt-md" aria-labelledby="danger-zone-title">
+        <div class="adm-danger-card-inner">
+            <div>
+                <h2 id="danger-zone-title" class="adm-h2 adm-danger-title">Zona de peligro · Eliminar cuenta</h2>
+                <p class="adm-muted">
+                    La eliminación de una cuenta de jugador es permanente e irreversible. Antes de confirmar podrás
+                    revisar el impacto exacto en sesiones, progreso, invitaciones y amistades, y elegir si transferir
+                    su linaje a otra cuenta receptora.
+                </p>
+            </div>
+            <div class="adm-danger-card-actions">
+                <a href="/merengue/users/<?= $uid ?>/delete" class="adm-btn adm-btn-danger-ghost">
+                    Revisar impacto y eliminar cuenta…
+                </a>
+            </div>
+        </div>
+    </article>
 </section>
 
 <!-- TAB 2: NIVEL DE AVANCE DETALLADO -->

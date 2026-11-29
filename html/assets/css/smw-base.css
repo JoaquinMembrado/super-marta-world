@@ -513,3 +513,366 @@ code {
         padding: 1rem;
     }
 }
+
+/* ==========================================================================
+   Pantalla de Inicio (Hero 16-bit panorámico + Logo + Tarjetas visuales)
+   ========================================================================== */
+
+.smw-card.smw-home-hero {
+    padding: 0;
+    margin-bottom: 0;
+    overflow: hidden;
+    background: linear-gradient(180deg, #131c39 0%, #171e38 55%, #11162b 100%);
+    border: 3px solid var(--smw-border);
+    box-shadow: 0 8px 0 var(--smw-border-dark);
+}
+
+.smw-home-stage {
+    position: relative;
+    width: 100%;
+    height: 215px;
+    background: #0d1b3e;
+    border-bottom: 3px solid var(--smw-border-dark);
+}
+
+.smw-home-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(9, 13, 26, 0) 58%, rgba(9, 13, 26, 0.45) 100%);
+    pointer-events: none;
+}
+
+.smw-home-panorama {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: pixelated;
+}
+
+.smw-home-star {
+    animation: smwHomeStarTwinkle 3.4s ease-in-out infinite;
+}
+
+.smw-home-star--2 {
+    animation-delay: 1.1s;
+}
+
+.smw-home-star--3 {
+    animation-delay: 2.2s;
+}
+
+.smw-home-cloud {
+    animation: smwHomeCloudDrift 11s ease-in-out infinite;
+}
+
+.smw-home-cloud--slow {
+    animation: smwHomeCloudDrift 16s ease-in-out infinite reverse;
+}
+
+.smw-home-logo-wrap {
+    position: absolute;
+    left: 50%;
+    bottom: -48px;
+    transform: translateX(-50%);
+    z-index: 3;
+}
+
+.smw-home-logo-crest {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 124px;
+    height: 124px;
+    border-radius: 20px;
+    background: radial-gradient(circle at 50% 35%, #243a73 0%, #11162b 80%);
+    border: 4px solid var(--smw-accent-sun);
+    box-shadow:
+        0 0 0 4px var(--smw-border-dark),
+        0 8px 0 var(--smw-border-dark),
+        0 14px 28px rgba(247, 201, 72, 0.25);
+}
+
+.smw-crest-stud {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    background: #fde68a;
+    border: 1px solid #92400e;
+}
+
+.smw-crest-stud--tl { top: 7px; left: 7px; }
+.smw-crest-stud--tr { top: 7px; right: 7px; }
+.smw-crest-stud--bl { bottom: 7px; left: 7px; }
+.smw-crest-stud--br { bottom: 7px; right: 7px; }
+
+.smw-home-logo-img {
+    width: 92px;
+    height: 92px;
+    display: block;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 4px 0 var(--smw-border-dark));
+    animation: smwHomeLogoBob 3.2s ease-in-out infinite;
+}
+
+.smw-home-hero-body {
+    padding: 4.15rem 1.75rem 1.85rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.smw-home-title {
+    margin: 0;
+    font-family: var(--smw-font-pixel);
+    font-size: clamp(1.65rem, 4.5vw, 2.55rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0.04em;
+    color: var(--smw-accent-sun);
+    text-transform: uppercase;
+    text-shadow: 0 3px 0 #92400e, 0 6px 0 var(--smw-border-dark);
+}
+
+.smw-home-lead {
+    margin: 0;
+    max-width: 58ch;
+    font-size: 1.04rem;
+    line-height: 1.62;
+    color: #e2e8f0;
+}
+
+.smw-home-cta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.85rem;
+    margin-top: 0.25rem;
+}
+
+.smw-btn.smw-home-btn-lg {
+    min-height: 48px;
+    padding: 0.72rem 1.4rem;
+    font-family: var(--smw-font-pixel);
+    font-size: 0.98rem;
+    letter-spacing: 0.02em;
+    transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+}
+
+.smw-btn-primary.smw-home-btn-lg {
+    box-shadow: 0 4px 0 #854d0e;
+}
+
+.smw-btn-secondary.smw-home-btn-lg {
+    box-shadow: 0 4px 0 #0369a1;
+}
+
+.smw-btn.smw-home-btn-lg:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.smw-btn.smw-home-btn-lg:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 var(--smw-border-dark);
+}
+
+.smw-home-invite-pill {
+    margin-top: 0.45rem;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    max-width: 650px;
+    padding: 0.68rem 1rem;
+    background: rgba(11, 15, 31, 0.82);
+    border: 2px solid #2b3863;
+    border-left: 5px solid var(--smw-accent-sky);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--smw-ink-muted);
+    text-align: left;
+}
+
+.smw-home-invite-pill strong {
+    color: var(--smw-ink);
+}
+
+.smw-home-invite-icon {
+    flex-shrink: 0;
+    font-size: 1.05rem;
+    line-height: 1.4;
+}
+
+/* Banda visual de destacados */
+.smw-home-showcase {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.smw-home-feature {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.95rem;
+    padding: 1.15rem;
+    background: linear-gradient(180deg, #192241 0%, #12182f 100%);
+    border: 3px solid var(--smw-border);
+    border-top-width: 5px;
+    border-radius: 10px;
+    box-shadow: var(--smw-pixel-shadow);
+}
+
+.smw-home-feature--map {
+    border-top-color: var(--smw-accent-sky);
+}
+
+.smw-home-feature--games {
+    border-top-color: var(--smw-accent-sun);
+}
+
+.smw-home-feature--stamps {
+    border-top-color: #4ade80;
+}
+
+.smw-home-feature-art {
+    width: 60px;
+    height: 60px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0f1f;
+    border: 2px solid #2b3863;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.03), 0 3px 0 var(--smw-border-dark);
+}
+
+.smw-home-feature-art svg {
+    display: block;
+    image-rendering: pixelated;
+}
+
+.smw-home-feature-copy {
+    min-width: 0;
+}
+
+.smw-home-feature-copy .smw-h2 {
+    margin-bottom: 0.35rem;
+    font-size: 1rem;
+}
+
+/* Tarjetas de principios con iconos pixel-art */
+.smw-card.smw-home-principle {
+    margin-bottom: 0;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    border-top-width: 4px;
+}
+
+.smw-card.smw-home-principle--pace {
+    border-top-color: var(--smw-accent-sun);
+}
+
+.smw-card.smw-home-principle--privacy {
+    border-top-color: var(--smw-accent-sky);
+}
+
+.smw-card.smw-home-principle--friends {
+    border-top-color: #4ade80;
+}
+
+.smw-home-principle-head {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+.smw-home-principle-head .smw-h2 {
+    margin: 0;
+}
+
+.smw-home-icon-badge {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0f1f;
+    border: 2px solid #2b3863;
+    border-radius: 8px;
+    box-shadow: 0 3px 0 var(--smw-border-dark);
+}
+
+.smw-home-icon-badge svg {
+    display: block;
+    image-rendering: pixelated;
+}
+
+@keyframes smwHomeLogoBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+}
+
+@keyframes smwHomeStarTwinkle {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@keyframes smwHomeCloudDrift {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(12px); }
+}
+
+@media (max-width: 720px) {
+    .smw-home-stage {
+        height: 170px;
+    }
+
+    .smw-home-logo-wrap {
+        bottom: -42px;
+    }
+
+    .smw-home-logo-crest {
+        width: 104px;
+        height: 104px;
+        border-radius: 16px;
+    }
+
+    .smw-home-logo-img {
+        width: 76px;
+        height: 76px;
+    }
+
+    .smw-home-hero-body {
+        padding: 3.55rem 1.05rem 1.35rem;
+    }
+
+    .smw-home-cta {
+        width: 100%;
+    }
+
+    .smw-btn.smw-home-btn-lg {
+        width: 100%;
+    }
+
+    .smw-home-feature {
+        padding: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .smw-home-logo-img,
+    .smw-home-star,
+    .smw-home-cloud {
+        animation: none;
+    }
+}

@@ -18,59 +18,200 @@
 
     // 2. Sistema de pestañas accesibles en la ficha de detalle del usuario
     var tabList = document.querySelector('[data-admin-tabs]');
-    if (!tabList) {
-        return;
-    }
+    if (tabList) {
+        var tabButtons = Array.prototype.slice.call(tabList.querySelectorAll('[data-tab-target]'));
+        var tabPanels = Array.prototype.slice.call(document.querySelectorAll('[data-tab-panel]'));
 
-    var tabButtons = Array.prototype.slice.call(tabList.querySelectorAll('[data-tab-target]'));
-    var tabPanels = Array.prototype.slice.call(document.querySelectorAll('[data-tab-panel]'));
+        function activateTab(targetId, updateHash) {
+            var found = false;
+            tabButtons.forEach(function (btn) {
+                var isTarget = btn.getAttribute('data-tab-target') === targetId;
+                if (isTarget) {
+                    found = true;
+                }
+                btn.classList.toggle('is-active', isTarget);
+                btn.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+            });
 
-    function activateTab(targetId, updateHash) {
-        var found = false;
+            if (!found) {
+                return;
+            }
+
+            tabPanels.forEach(function (panel) {
+                var isTarget = panel.getAttribute('data-tab-panel') === targetId;
+                panel.hidden = !isTarget;
+                panel.classList.toggle('is-active', isTarget);
+            });
+
+            if (updateHash && window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState(null, '', '#' + targetId);
+            }
+
+            document.dispatchEvent(new CustomEvent('smw:admin-tab-shown', {
+                detail: { tabId: targetId }
+            }));
+        }
+
         tabButtons.forEach(function (btn) {
-            var isTarget = btn.getAttribute('data-tab-target') === targetId;
-            if (isTarget) {
-                found = true;
+            btn.addEventListener('click', function () {
+                var targetId = btn.getAttribute('data-tab-target');
+                if (targetId) {
+                    activateTab(targetId, true);
+                }
+            });
+        });
+
+        function syncFromHash() {
+            var hash = (window.location.hash || '').replace(/^#/, '').trim();
+            if (hash && document.querySelector('[data-tab-panel="' + hash + '"]')) {
+                activateTab(hash, false);
             }
-            btn.classList.toggle('is-active', isTarget);
-            btn.setAttribute('aria-selected', isTarget ? 'true' : 'false');
-        });
-
-        if (!found) {
-            return;
         }
 
-        tabPanels.forEach(function (panel) {
-            var isTarget = panel.getAttribute('data-tab-panel') === targetId;
-            panel.hidden = !isTarget;
-            panel.classList.toggle('is-active', isTarget);
-        });
-
-        if (updateHash && window.history && typeof window.history.replaceState === 'function') {
-            window.history.replaceState(null, '', '#' + targetId);
-        }
-
-        document.dispatchEvent(new CustomEvent('smw:admin-tab-shown', {
-            detail: { tabId: targetId }
-        }));
+        window.addEventListener('hashchange', syncFromHash);
+        syncFromHash();
     }
 
-    tabButtons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var targetId = btn.getAttribute('data-tab-target');
-            if (targetId) {
-                activateTab(targetId, true);
+    // 3. Mejora progresiva para la pantalla de eliminación segura de cuentas
+    var deleteForm = document.querySelector('[data-delete-user-form]');
+    if (deleteForm) {
+        var expectedPlayerId = (deleteForm.getAttribute('data-expected-player-id') || '').trim().toUpperCase();
+        var modeRadios = Array.prototype.slice.call(deleteForm.querySelectorAll('[data-mode-radio]'));
+        var modeCards = Array.prototype.slice.call(deleteForm.querySelectorAll('[data-mode-card]'));
+        var transferPanel = deleteForm.querySelector('[data-transfer-panel]');
+        var targetFilter = deleteForm.querySelector('[data-target-filter]');
+        var targetFilterCount = deleteForm.querySelector('[data-target-filter-count]');
+        var targetSelect = deleteForm.querySelector('[data-target-select]');
+        var confirmInput = deleteForm.querySelector('[data-confirm-player-id]');
+        var confirmStatus = deleteForm.querySelector('[data-confirm-match-status]');
+        var passwordInput = deleteForm.querySelector('[data-admin-password]');
+        var submitBtn = deleteForm.querySelector('[data-delete-submit]');
+
+        function getSelectedMode() {
+            for (var i = 0; i < modeRadios.length; i++) {
+                if (modeRadios[i].checked) {
+                    return modeRadios[i].value;
+                }
             }
-        });
-    });
-
-    function syncFromHash() {
-        var hash = (window.location.hash || '').replace(/^#/, '').trim();
-        if (hash && document.querySelector('[data-tab-panel="' + hash + '"]')) {
-            activateTab(hash, false);
+            return 'clean';
         }
-    }
 
-    window.addEventListener('hashchange', syncFromHash);
-    syncFromHash();
+        function syncTransferPanel() {
+            var mode = getSelectedMode();
+            var isTransfer = mode === 'transfer';
+
+            if (transferPanel) {
+                transferPanel.hidden = !isTransfer;
+            }
+            if (targetSelect) {
+                targetSelect.required = isTransfer;
+            }
+            modeCards.forEach(function (card) {
+                card.classList.toggle('is-selected', card.getAttribute('data-mode-card') === mode);
+            });
+        }
+
+        modeRadios.forEach(function (radio) {
+            radio.addEventListener('change', syncTransferPanel);
+        });
+        syncTransferPanel();
+
+        // Filtro instantáneo en cliente sobre el selector de cuenta receptora
+        if (targetSelect && targetFilter) {
+            var placeholderOption = null;
+            var allTargetOptions = [];
+
+            Array.prototype.slice.call(targetSelect.options).forEach(function (opt) {
+                if (opt.value === '') {
+                    placeholderOption = { value: '', text: opt.textContent || '' };
+                } else {
+                    allTargetOptions.push({
+                        value: opt.value,
+                        text: opt.textContent || '',
+                        haystack: (opt.textContent || '').toLowerCase()
+                    });
+                }
+            });
+
+            function applyTargetFilter() {
+                var query = (targetFilter.value || '').trim().toLowerCase();
+                var currentValue = targetSelect.value;
+                var matches = allTargetOptions.filter(function (item) {
+                    return query === '' || item.haystack.indexOf(query) !== -1;
+                });
+
+                targetSelect.innerHTML = '';
+
+                if (placeholderOption) {
+                    var phEl = document.createElement('option');
+                    phEl.value = placeholderOption.value;
+                    phEl.textContent = placeholderOption.text;
+                    targetSelect.appendChild(phEl);
+                }
+
+                var preserved = false;
+                matches.forEach(function (item) {
+                    var optEl = document.createElement('option');
+                    optEl.value = item.value;
+                    optEl.textContent = item.text;
+                    if (item.value === currentValue) {
+                        optEl.selected = true;
+                        preserved = true;
+                    }
+                    targetSelect.appendChild(optEl);
+                });
+
+                if (!preserved && matches.length === 1 && query !== '') {
+                    targetSelect.value = matches[0].value;
+                }
+
+                if (targetFilterCount) {
+                    if (query === '') {
+                        targetFilterCount.textContent = allTargetOptions.length + ' cuenta(s) elegible(s) disponible(s).';
+                    } else if (matches.length === 0) {
+                        targetFilterCount.textContent = 'Ninguna cuenta coincide con «' + targetFilter.value.trim() + '».';
+                    } else {
+                        targetFilterCount.textContent = 'Mostrando ' + matches.length + ' de ' + allTargetOptions.length + ' cuenta(s).';
+                    }
+                }
+            }
+
+            targetFilter.addEventListener('input', applyTargetFilter);
+        }
+
+        // Indicador en tiempo real de coincidencia de confirm_player_id y contraseña
+        function syncConfirmationState() {
+            if (!confirmInput || !submitBtn) {
+                return;
+            }
+            var typed = (confirmInput.value || '').trim().toUpperCase();
+            var matchesId = expectedPlayerId !== '' && typed === expectedPlayerId;
+            var hasPassword = passwordInput ? passwordInput.value.length > 0 : true;
+
+            if (confirmStatus) {
+                confirmStatus.classList.toggle('is-match', matchesId);
+                confirmStatus.classList.toggle('is-mismatch', typed !== '' && !matchesId);
+
+                if (typed === '') {
+                    confirmStatus.textContent = 'Introduce exactamente ' + expectedPlayerId + ' para confirmar.';
+                } else if (matchesId) {
+                    confirmStatus.textContent = '✓ Identificador confirmado (' + expectedPlayerId + ').';
+                } else {
+                    confirmStatus.textContent = 'Todavía no coincide con ' + expectedPlayerId + '.';
+                }
+            }
+
+            var ready = matchesId && hasPassword;
+            submitBtn.disabled = !ready;
+            submitBtn.classList.toggle('is-ready', ready);
+        }
+
+        if (confirmInput) {
+            confirmInput.addEventListener('input', syncConfirmationState);
+        }
+        if (passwordInput) {
+            passwordInput.addEventListener('input', syncConfirmationState);
+        }
+        syncConfirmationState();
+    }
 })();

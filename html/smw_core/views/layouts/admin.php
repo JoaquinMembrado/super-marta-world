@@ -6,11 +6,17 @@ declare(strict_types=1);
 /** @var string $csrfField */
 /** @var string $activeNav */
 /** @var bool $loadGraphs */
+/** @var array<string, mixed>|null $adminFlash */
 
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $isAuthenticated = is_array($currentAdmin ?? null);
 $navActive = (string) ($activeNav ?? '');
 $shouldLoadGraphs = !empty($loadGraphs);
+$flash = is_array($adminFlash ?? null) ? $adminFlash : null;
+$flashType = $flash !== null ? (string) ($flash['type'] ?? 'info') : 'info';
+if (!in_array($flashType, ['success', 'danger', 'warning', 'info'], true)) {
+    $flashType = 'info';
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -62,6 +68,27 @@ $shouldLoadGraphs = !empty($loadGraphs);
     </header>
 
     <main class="adm-main adm-container">
+        <?php if ($flash !== null): ?>
+            <div class="adm-alert adm-alert-<?= $e($flashType) ?> adm-flash-banner" role="alert">
+                <?php if (!empty($flash['title'])): ?>
+                    <strong class="adm-flash-title"><?= $e($flash['title']) ?></strong>
+                <?php endif; ?>
+                <?php if (!empty($flash['message'])): ?>
+                    <p><?= $e($flash['message']) ?></p>
+                <?php endif; ?>
+                <?php if (!empty($flash['detail'])): ?>
+                    <p class="adm-flash-detail"><?= $e($flash['detail']) ?></p>
+                <?php endif; ?>
+                <?php if (!empty($flash['errors']) && is_array($flash['errors'])): ?>
+                    <ul>
+                        <?php foreach ($flash['errors'] as $flashErr): ?>
+                            <li><?= $e($flashErr) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+
         <?= $content ?>
     </main>
 

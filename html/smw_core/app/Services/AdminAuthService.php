@@ -375,6 +375,37 @@ final class AdminAuthService
     }
 
     /**
+     * Reautentica al administrador actualmente en sesión validando su contraseña
+     * frente a `admins.password_hash` para operaciones críticas (ej. eliminación de cuentas).
+     */
+    public function verifyCurrentAdminPassword(int $adminId, string $password): bool
+    {
+        if ($adminId <= 0 || $password === '') {
+            return false;
+        }
+
+        try {
+            $stmt = $this->database->getConnection()->prepare(
+                'SELECT id, password_hash, status
+                 FROM admins
+                 WHERE id = :id
+                 LIMIT 1'
+            );
+            $stmt->execute(['id' => $adminId]);
+            $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt->closeCursor();
+        } catch (PDOException) {
+            return false;
+        }
+
+        if (!is_array($admin) || (string) ($admin['status'] ?? '') !== 'active') {
+            return false;
+        }
+
+        return $this->hasher->verify($password, (string) ($admin['password_hash'] ?? ''));
+    }
+
+    /**
      * @return array<int, string>
      */
     private function validateAdminPasswordStrength(string $password): array

@@ -28,6 +28,7 @@ use SMW\Security\SecurityHeaders;
 use SMW\Security\SessionManager;
 use SMW\Services\AdminAnalyticsService;
 use SMW\Services\AdminAuthService;
+use SMW\Services\AdminUserManagementService;
 use SMW\Services\AuditLogger;
 use SMW\Services\AuthService;
 use SMW\Services\GameChallengeRegistry;
@@ -112,6 +113,7 @@ $challengeRegistry = new GameChallengeRegistry();
 $gameSessionService = new GameSessionService($database, $worldService, $challengeRegistry, $notificationService, $auditLogger);
 $adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $sessionManager, $auditLogger);
 $adminAnalyticsService = new AdminAnalyticsService($database, $config, $profileService, $worldService);
+$adminUserManagementService = new AdminUserManagementService($database, $profileService, $adminAnalyticsService, $auditLogger);
 
 $homeController = new HomeController($config, $view, $csrf, $authService, $notificationService);
 $authController = new AuthController($config, $view, $csrf, $authService, $rateLimiter);
@@ -123,7 +125,7 @@ $worldController = new WorldController($config, $view, $csrf, $authService, $wor
 $gameSandboxController = new GameSandboxController($config, $authService);
 $gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
 $adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager);
-$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger);
+$adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager);
 
 $router = new Router();
 
@@ -199,6 +201,8 @@ $router->post('/merengue/login', static fn (Request $req): Response => $adminAut
 $router->post('/merengue/logout', static fn (Request $req): Response => $adminAuthController->logout($req));
 $router->get('/merengue/users', static fn (Request $req): Response => $adminUsersController->index($req));
 $router->get('/merengue/users/{id}', static fn (Request $req, array $params): Response => $adminUsersController->show($req, $params));
+$router->get('/merengue/users/{id}/delete', static fn (Request $req, array $params): Response => $adminUsersController->showDelete($req, $params));
+$router->post('/merengue/users/{id}/delete', static fn (Request $req, array $params): Response => $adminUsersController->delete($req, $params));
 $router->get('/merengue/api/users/{id}/invitation-graph', static fn (Request $req, array $params): Response => $adminUsersController->invitationGraph($req, $params));
 $router->get('/merengue/api/users/{id}/friendship-graph', static fn (Request $req, array $params): Response => $adminUsersController->friendshipGraph($req, $params));
 

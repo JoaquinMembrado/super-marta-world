@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'smw-static-v2';
+const CACHE_NAME = 'smw-static-v3';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [

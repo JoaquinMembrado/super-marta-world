@@ -66,7 +66,7 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
   - `X-Robots-Tag: noindex, nofollow`
 - **Service Worker (`html/sw.js`):** `/merengue` y `/merengue/*` están excluidos explícitamente en `isExcludedPath()`. Ninguna vista ni JSON administrativo pasa por caché del Service Worker.
 - **CSP estricta (`script-src 'self'`):** sin scripts inline, sin manejadores `onclick="..."` y sin librerías externas desde CDN. Toda la interfaz y los grafos SVG interactivos residen en `html/assets/js/smw-admin.js` y `html/assets/js/smw-admin-graphs.js`.
-- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed` y `admin_friendship_graph_viewed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
+- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_deleted`, `admin_user_merged_and_deleted` y `admin_user_delete_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
 
 ---
 
@@ -100,7 +100,44 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
 
 ---
 
-## 5. Privacidad de menores y uso responsable
+## 5. Eliminación segura de cuentas de jugador (`/merengue/users/{id}/delete`)
+
+El panel `/merengue` incorpora un flujo controlado y auditable para dar de baja cuentas de jugadores sin necesidad de scripts manuales ni consultas SQL directas.
+
+### 5.1. Rutas y flujo PRG
+- **`GET /merengue/users/{id}/delete`:** muestra exclusivamente la pantalla de análisis previo de impacto (nunca ejecuta borrados por `GET`).
+  - Detalla todos los datos propios que desaparecerán en cascada (`game_sessions`, `user_mission_progress`, `user_phase_progress`, `user_rewards`, `user_playtime_daily`, `auth_refresh_tokens` vigentes y `notifications`).
+  - Detalla el impacto sobre terceros (invitados directos con muestra de hasta 10 cuentas, códigos de invitación creados y sus usos históricos de terceros, amistades activas, solicitudes pendientes y bloqueos).
+- **`POST /merengue/users/{id}/delete`:** ejecuta la baja dentro de una única transacción atómica en MySQL 8 tras superar las barreras de seguridad y redirige con patrón **PRG (Post/Redirect/Get)** mostrando un banner *flash* de resultado.
+- **Puntos de entrada:** desde el listado maestro (enlace discreto *Eliminar*) y desde la ficha del jugador (*Resumen y actividad → Zona de peligro · Eliminar cuenta*). Ambos conducen siempre a la previsualización de impacto.
+
+### 5.2. Modos de eliminación e integridad relacional
+1. **Modo A — Eliminación limpia (`mode = clean`):**
+   - Pensado para cuentas de prueba, cuentas `pending_verification`, cuentas sin descendencia o solicitudes de supresión completa (RGPD / familia).
+   - Resuelve explícitamente la restricción `fk_inv_uses_invitation` (`ON DELETE RESTRICT`) eliminando primero las filas asociadas de `invitation_uses` e `invitations` antes de borrar `users`.
+   - Si existieran invitados directos, quedan como cuentas independientes (`users.invited_by_user_id = NULL` vía `ON DELETE SET NULL`).
+   - Limpia notificaciones no leídas `friendship_received` dirigidas a terceros que referencien al `player_id` eliminado.
+2. **Modo B — Transferir linaje y eliminar (`mode = transfer`):**
+   - Recomendado automáticamente cuando la cuenta es raíz o tiene invitados directos / usos históricos de códigos por terceros.
+   - Bloquea ambas filas en `users` en orden ascendente de ID (`ORDER BY id ASC FOR UPDATE`) para evitar *deadlocks*.
+   - **Guarda anti-ciclos completa:** recorre los ancestros de la cuenta receptora (hasta 100 niveles). Si la cuenta a eliminar es ancestro de la receptora en cualquier nivel (`A → B → C`), reengancha automáticamente al hijo directo en esa cadena al padre original de `A` (o `NULL` si era raíz) antes de reasignar el resto de invitados, haciendo matemáticamente imposible generar ciclos en el grafo.
+   - Transfiere la titularidad de `invitations` y `invitation_uses` supervivientes a la cuenta receptora y limpia usos propios o auto-invitaciones.
+   - **Transferencia opcional de red social (`transfer_friendships`, desmarcada por defecto):** si se activa al fusionar cuentas duplicadas de la misma persona, migra `friendships` con `INSERT IGNORE` en orden canónico (`LEAST`/`GREATEST`) respetando siempre los bloqueos activos en `user_blocks`, migra solicitudes pendientes salientes/entrantes sin duplicados ni conflictos y cancela solicitudes obsoletas con usuarios que pasan a ser amigos.
+
+### 5.3. Salvaguardas, triple confirmación y privacidad en auditoría
+- **Protección de última cuenta:** el sistema impide eliminar la única cuenta restante en `users`, garantizando que siempre exista al menos un jugador capaz de generar invitaciones.
+- **Triple barrera en `POST`:**
+  1. Validación estricta de token **CSRF** (`Csrf::validate()`).
+  2. **Confirmación textual exacta** del `player_id` del jugador (comparación en servidor tras `strtoupper(trim(...))` con `hash_equals`).
+  3. **Reautenticación obligatoria del administrador** validando su contraseña actual frente a `admins.password_hash` (`AdminAuthService::verifyCurrentAdminPassword()`).
+- **Rate limiting:** clave `rate_limits.admin_user_delete` (`10` intentos / `600 s`, bloqueo `900 s`) más protección frente a fuerza bruta en fallos de contraseña de reautenticación (`admin_user_delete_auth`, `5` fallos / `900 s`, bloqueo `900 s`).
+- **Aislamiento de sesión en el mismo navegador:** eliminar una cuenta de `users` nunca afecta a `admins` ni cierra `$_SESSION['_smw_admin']`. Si el administrador tenía además abierta en el mismo navegador una sesión de jugador de la cuenta borrada, se limpia exclusivamente `$_SESSION['_smw_user']` (y `$_SESSION['_smw_last_seen_touch'][$userId]`) sin llamar a `resetSession()`.
+- **Compatibilidad de esquema:** `AdminUserManagementService` no consulta `age` ni `birth_date`, funcionando de forma idéntica antes y después de aplicar la migración `008_replace_age_with_birth_date.sql`.
+- **Auditoría con minimización de PII:** los eventos `admin_user_deleted`, `admin_user_merged_and_deleted` y `admin_user_delete_failed` registran únicamente identificadores técnicos (`deleted_user_id`, `deleted_player_id`, `deleted_account_status`, `target_user_id`, `target_player_id`), modo, motivo categorizado (`reason_code`), nota breve opcional y contadores de impacto. **Nunca** se almacenan `email`, `age`/`birth_date`, contraseñas ni tokens en `metadata_json`.
+
+---
+
+## 6. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 

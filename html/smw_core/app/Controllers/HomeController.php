@@ -32,11 +32,11 @@ final class HomeController
         $html = $this->view->render('pages/home', [
             'pageTitle' => (string) $this->config->get('app.name', 'Super Marta World') . ' — Universo de Aventuras',
             'appName' => (string) $this->config->get('app.name', 'Super Marta World'),
-            'phaseLabel' => (string) $this->config->get('app.phase', 'Fase 3 — Mundo Tenerife y Minijuegos'),
             'csrfToken' => $this->csrf->token(),
             'csrfField' => $this->csrf->field(),
             'currentUser' => null,
             'unreadNotifications' => 0,
+            'bodyClass' => 'smw-page-home',
         ]);
 
         return Response::html($html, 200);

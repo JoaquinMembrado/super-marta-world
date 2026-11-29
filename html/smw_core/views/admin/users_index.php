@@ -400,6 +400,9 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                     <a href="/merengue/users/<?= $uid ?>#tab-friendships" class="adm-btn adm-btn-ghost adm-btn-xs" title="Ver grafo de red de amistades">
                                         🕸 Amistades
                                     </a>
+                                    <a href="/merengue/users/<?= $uid ?>/delete" class="adm-btn adm-btn-danger-ghost adm-btn-xs" title="Revisar impacto y eliminar cuenta">
+                                        Eliminar
+                                    </a>
                                 </div>
                             </td>
                         </tr>
