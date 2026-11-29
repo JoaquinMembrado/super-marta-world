@@ -10,6 +10,7 @@ use SMW\Core\Response;
 use SMW\Core\View;
 use SMW\Security\Csrf;
 use SMW\Security\SessionManager;
+use SMW\Services\AdminAccountModerationService;
 use SMW\Services\AdminAnalyticsService;
 use SMW\Services\AdminAuthService;
 use SMW\Services\AdminUserManagementService;
@@ -36,6 +37,12 @@ final class AdminUsersController
         'block_seconds' => 900,
     ];
 
+    private const MODERATION_RATE_LIMIT_FALLBACK = [
+        'max_hits' => 30,
+        'window_seconds' => 600,
+        'block_seconds' => 300,
+    ];
+
     public function __construct(
         private readonly Config $config,
         private readonly View $view,
@@ -45,7 +52,8 @@ final class AdminUsersController
         private readonly AuditLogger $audit,
         private readonly AdminUserManagementService $userManagement,
         private readonly RateLimiter $rateLimiter,
-        private readonly SessionManager $sessionManager
+        private readonly SessionManager $sessionManager,
+        private readonly AdminAccountModerationService $moderation
     ) {
     }
 
@@ -112,6 +120,9 @@ final class AdminUsersController
         }
 
         $userId = (int) $rawId;
+        $adminFlash = $this->sessionManager->pullFlash('admin_flash');
+        $moderationOld = $this->sessionManager->pullFlash('admin_moderation_old');
+
         $detail = $this->analytics->getUserDetail($userId);
         if ($detail === null) {
             return $this->renderAdmin($admin, 'admin/error', 'Usuario no encontrado', [
@@ -119,8 +130,11 @@ final class AdminUsersController
                 'title' => 'Jugador no encontrado',
                 'message' => 'No existe ningún usuario con ese identificador en la base de datos.',
                 'showLoginLink' => false,
+                'adminFlash' => is_array($adminFlash) ? $adminFlash : null,
             ], 404);
         }
+
+        $moderationContext = $this->moderation->getModerationContext($userId);
 
         $this->audit->logAdmin(
             (int) $admin['id'],
@@ -133,9 +147,297 @@ final class AdminUsersController
 
         return $this->renderAdmin($admin, 'admin/user_detail', (string) $detail['user']['nickname'] . ' · Ficha', [
             'detail' => $detail,
+            'moderation' => $moderationContext,
+            'suspendReasons' => AdminAccountModerationService::suspendReasonCodes(),
+            'unsuspendReasons' => AdminAccountModerationService::unsuspendReasonCodes(),
+            'moderationOld' => is_array($moderationOld) ? $moderationOld : null,
+            'adminFlash' => is_array($adminFlash) ? $adminFlash : null,
             'activeNav' => 'users',
             'loadGraphs' => true,
         ]);
+    }
+
+    /**
+     * Bloqueo (suspensión reversible) de cuenta: POST /merengue/users/{id}/suspend
+     * Aplica validación CSRF, lista blanca de motivos, rate limiting y patrón PRG.
+     *
+     * @param array<string, string> $params
+     */
+    public function suspend(Request $request, array $params): Response
+    {
+        $admin = $this->adminAuth->currentAdmin();
+        if ($admin === null) {
+            return $this->adminRedirect('/merengue/login');
+        }
+
+        $rawId = (string) ($params['id'] ?? '');
+        if (!ctype_digit($rawId) || (int) $rawId <= 0) {
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Identificador no válido',
+                'message' => 'El identificador de usuario indicado no es válido.',
+            ]);
+            return $this->adminRedirect('/merengue/users');
+        }
+
+        $userId = (int) $rawId;
+        $adminId = (int) $admin['id'];
+        $ip = $request->ip();
+        $redirectUrl = $this->resolveModerationReturnUrl($request->postString('return_to', ''), $userId);
+
+        $reasonCode = trim($request->postString('reason_code', ''));
+        $reasonNote = AdminAccountModerationService::sanitizeReasonNote($request->postString('reason_note', ''));
+
+        $oldToPreserve = [
+            'action' => 'suspend',
+            'reason_code' => AdminAccountModerationService::isValidSuspendReason($reasonCode) ? $reasonCode : '',
+            'reason_note' => $reasonNote,
+        ];
+
+        // Barrera 1 — Validación estricta de CSRF
+        $csrfKey = (string) $this->config->get('security.csrf_token_key', '_smw_csrf_token');
+        if (!$this->csrf->validate($request->postString($csrfKey))) {
+            $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                'action_attempted' => 'suspend',
+                'reason' => 'csrf_invalid',
+            ], $ip);
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Sesión del formulario caducada',
+                'message' => 'El token de seguridad CSRF no es válido o ha caducado. Inténtalo de nuevo.',
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        // Rate limiting (`admin_user_moderation`)
+        $rateKey = $adminId . '|' . $ip;
+        $rl = $this->rateLimiter->checkAndHit('admin_user_moderation', $rateKey, self::MODERATION_RATE_LIMIT_FALLBACK);
+        if (!$rl['allowed']) {
+            $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                'action_attempted' => 'suspend',
+                'reason' => 'rate_limited',
+            ], $ip);
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Demasiadas operaciones de moderación',
+                'message' => "Por seguridad se ha limitado temporalmente esta acción. Espera {$rl['retry_after']} segundos antes de intentarlo de nuevo.",
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        // Barrera 2 — Motivo categorizado obligatorio dentro de la lista blanca
+        if (!AdminAccountModerationService::isValidSuspendReason($reasonCode)) {
+            $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                'action_attempted' => 'suspend',
+                'reason' => 'invalid_reason',
+            ], $ip);
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Motivo obligatorio',
+                'message' => 'Debes seleccionar un motivo válido de la lista antes de bloquear la cuenta.',
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        $outcome = $this->moderation->suspendUser($userId, $adminId, $reasonCode, $reasonNote, $ip);
+
+        if (!$outcome['ok']) {
+            $errorCode = (string) ($outcome['error_code'] ?? '');
+            $errorMsg = (string) ($outcome['error'] ?? 'No se pudo bloquear la cuenta.');
+
+            if ($errorCode === 'NOT_FOUND') {
+                $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                    'action_attempted' => 'suspend',
+                    'reason' => 'user_not_found',
+                ], $ip);
+                $this->sessionManager->setFlash('admin_flash', [
+                    'type' => 'warning',
+                    'title' => 'Cuenta no encontrada',
+                    'message' => $errorMsg,
+                ]);
+                return $this->adminRedirect('/merengue/users');
+            }
+
+            if ($errorCode === 'ALREADY_SUSPENDED') {
+                $this->sessionManager->setFlash('admin_flash', [
+                    'type' => 'warning',
+                    'title' => 'Cuenta ya bloqueada',
+                    'message' => $errorMsg,
+                ]);
+                return $this->adminRedirect($redirectUrl);
+            }
+
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'No se pudo bloquear la cuenta',
+                'message' => $errorMsg,
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        /** @var array<string, mixed> $res */
+        $res = $outcome['result'];
+        $nick = (string) ($res['nickname'] ?? '');
+        $pid = (string) ($res['player_id'] ?? '');
+        $revoked = (int) ($res['revoked_active_sessions'] ?? 0);
+        $sessionsText = $revoked === 1
+            ? '1 sesión persistente revocada'
+            : "{$revoked} sesiones persistentes revocadas";
+
+        $this->sessionManager->setFlash('admin_flash', [
+            'type' => 'success',
+            'title' => 'Cuenta bloqueada correctamente',
+            'message' => "La cuenta «{$nick}» ({$pid}) ha quedado suspendida y ya no puede iniciar sesión ni operar en la plataforma.",
+            'detail' => "Resumen: {$sessionsText} · Progreso, recompensas y amistades conservados intactos · Acción reversible desde esta ficha.",
+        ]);
+
+        return $this->adminRedirect($redirectUrl);
+    }
+
+    /**
+     * Desbloqueo (reactivación controlada) de cuenta: POST /merengue/users/{id}/unsuspend
+     * Aplica validación CSRF, lista blanca de motivos, rate limiting y patrón PRG.
+     *
+     * @param array<string, string> $params
+     */
+    public function unsuspend(Request $request, array $params): Response
+    {
+        $admin = $this->adminAuth->currentAdmin();
+        if ($admin === null) {
+            return $this->adminRedirect('/merengue/login');
+        }
+
+        $rawId = (string) ($params['id'] ?? '');
+        if (!ctype_digit($rawId) || (int) $rawId <= 0) {
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Identificador no válido',
+                'message' => 'El identificador de usuario indicado no es válido.',
+            ]);
+            return $this->adminRedirect('/merengue/users');
+        }
+
+        $userId = (int) $rawId;
+        $adminId = (int) $admin['id'];
+        $ip = $request->ip();
+        $redirectUrl = $this->resolveModerationReturnUrl($request->postString('return_to', ''), $userId);
+
+        $reasonCode = trim($request->postString('reason_code', ''));
+        $reasonNote = AdminAccountModerationService::sanitizeReasonNote($request->postString('reason_note', ''));
+
+        $oldToPreserve = [
+            'action' => 'unsuspend',
+            'reason_code' => AdminAccountModerationService::isValidUnsuspendReason($reasonCode) ? $reasonCode : '',
+            'reason_note' => $reasonNote,
+        ];
+
+        // Barrera 1 — Validación estricta de CSRF
+        $csrfKey = (string) $this->config->get('security.csrf_token_key', '_smw_csrf_token');
+        if (!$this->csrf->validate($request->postString($csrfKey))) {
+            $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                'action_attempted' => 'unsuspend',
+                'reason' => 'csrf_invalid',
+            ], $ip);
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Sesión del formulario caducada',
+                'message' => 'El token de seguridad CSRF no es válido o ha caducado. Inténtalo de nuevo.',
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        // Rate limiting (`admin_user_moderation`)
+        $rateKey = $adminId . '|' . $ip;
+        $rl = $this->rateLimiter->checkAndHit('admin_user_moderation', $rateKey, self::MODERATION_RATE_LIMIT_FALLBACK);
+        if (!$rl['allowed']) {
+            $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                'action_attempted' => 'unsuspend',
+                'reason' => 'rate_limited',
+            ], $ip);
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Demasiadas operaciones de moderación',
+                'message' => "Por seguridad se ha limitado temporalmente esta acción. Espera {$rl['retry_after']} segundos antes de intentarlo de nuevo.",
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        // Barrera 2 — Motivo categorizado obligatorio dentro de la lista blanca
+        if (!AdminAccountModerationService::isValidUnsuspendReason($reasonCode)) {
+            $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                'action_attempted' => 'unsuspend',
+                'reason' => 'invalid_reason',
+            ], $ip);
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'Motivo obligatorio',
+                'message' => 'Debes seleccionar un motivo válido de la lista antes de desbloquear la cuenta.',
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        $outcome = $this->moderation->unsuspendUser($userId, $adminId, $reasonCode, $reasonNote, $ip);
+
+        if (!$outcome['ok']) {
+            $errorCode = (string) ($outcome['error_code'] ?? '');
+            $errorMsg = (string) ($outcome['error'] ?? 'No se pudo desbloquear la cuenta.');
+
+            if ($errorCode === 'NOT_FOUND') {
+                $this->audit->logAdmin($adminId, 'admin_user_moderation_failed', 'user', (string) $userId, [
+                    'action_attempted' => 'unsuspend',
+                    'reason' => 'user_not_found',
+                ], $ip);
+                $this->sessionManager->setFlash('admin_flash', [
+                    'type' => 'warning',
+                    'title' => 'Cuenta no encontrada',
+                    'message' => $errorMsg,
+                ]);
+                return $this->adminRedirect('/merengue/users');
+            }
+
+            if ($errorCode === 'NOT_SUSPENDED') {
+                $this->sessionManager->setFlash('admin_flash', [
+                    'type' => 'warning',
+                    'title' => 'Cuenta no bloqueada',
+                    'message' => $errorMsg,
+                ]);
+                return $this->adminRedirect($redirectUrl);
+            }
+
+            $this->sessionManager->setFlash('admin_moderation_old', $oldToPreserve);
+            $this->sessionManager->setFlash('admin_flash', [
+                'type' => 'error',
+                'title' => 'No se pudo desbloquear la cuenta',
+                'message' => $errorMsg,
+            ]);
+            return $this->adminRedirect($redirectUrl);
+        }
+
+        /** @var array<string, mixed> $res */
+        $res = $outcome['result'];
+        $nick = (string) ($res['nickname'] ?? '');
+        $pid = (string) ($res['player_id'] ?? '');
+        $restoredStatus = (string) ($res['new_status'] ?? 'active');
+        $statusLabel = $restoredStatus === 'active' ? 'Activo' : 'Pendiente de verificación';
+        $detailText = $restoredStatus === 'active'
+            ? 'El jugador puede volver a iniciar sesión con su contraseña habitual; su progreso, amistades e invitaciones vigentes vuelven a estar disponibles.'
+            : 'La cuenta aún no había verificado su correo electrónico, por lo que regresa a «Pendiente de verificación» hasta que complete la confirmación.';
+
+        $this->sessionManager->setFlash('admin_flash', [
+            'type' => 'success',
+            'title' => 'Cuenta desbloqueada correctamente',
+            'message' => "La cuenta «{$nick}» ({$pid}) ha sido restaurada al estado «{$statusLabel}».",
+            'detail' => $detailText,
+        ]);
+
+        return $this->adminRedirect($redirectUrl);
     }
 
     /**
@@ -584,6 +886,16 @@ final class AdminUsersController
         ]), 'layouts/admin');
 
         return Response::html($html, $status, self::ADMIN_HEADERS);
+    }
+
+    private function resolveModerationReturnUrl(string $rawReturnTo, int $userId): string
+    {
+        $default = '/merengue/users/' . $userId . '#account-moderation';
+        $clean = str_replace(["\r", "\n", "\0"], '', trim($rawReturnTo));
+        if ($clean === '' || !str_starts_with($clean, '/merengue/') || str_starts_with($clean, '//')) {
+            return $default;
+        }
+        return $clean;
     }
 
     private function adminRedirect(string $location): Response

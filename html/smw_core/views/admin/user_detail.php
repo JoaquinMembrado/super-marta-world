@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 /** @var array<string, mixed> $detail */
+/** @var array<string, mixed>|null $moderation */
+/** @var array<string, string> $suspendReasons */
+/** @var array<string, string> $unsuspendReasons */
+/** @var array<string, mixed>|null $moderationOld */
+/** @var string $csrfField */
 
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
@@ -10,6 +15,35 @@ $prog = $detail['progress'];
 $soc = $detail['social'];
 $breadcrumb = is_array($detail['invitation_breadcrumb'] ?? null) ? $detail['invitation_breadcrumb'] : [];
 $uid = (int) $u['id'];
+
+$mod = is_array($moderation ?? null) ? $moderation : [
+    'user_id' => $uid,
+    'player_id' => (string) $u['player_id'],
+    'nickname' => (string) $u['nickname'],
+    'account_status' => (string) $u['account_status'],
+    'email_verified_at' => null,
+    'is_suspended' => (string) $u['account_status'] === 'suspended',
+    'restore_status' => 'active',
+    'active_sessions_count' => 0,
+    'active_invitations_count' => 0,
+    'is_last_active_user' => false,
+    'current_suspension' => null,
+    'history' => [],
+];
+$modIsSuspended = !empty($mod['is_suspended']);
+$modRestoreStatus = (string) ($mod['restore_status'] ?? 'active');
+$modRestoreLabel = $modRestoreStatus === 'active' ? 'Activo' : 'Pendiente de verificación';
+$modActiveSessions = (int) ($mod['active_sessions_count'] ?? 0);
+$modActiveInvitations = (int) ($mod['active_invitations_count'] ?? 0);
+$modIsLastActive = !empty($mod['is_last_active_user']);
+$modCurrentSuspension = is_array($mod['current_suspension'] ?? null) ? $mod['current_suspension'] : null;
+$modHistory = is_array($mod['history'] ?? null) ? $mod['history'] : [];
+$modSuspendReasons = is_array($suspendReasons ?? null) ? $suspendReasons : [];
+$modUnsuspendReasons = is_array($unsuspendReasons ?? null) ? $unsuspendReasons : [];
+$modOld = is_array($moderationOld ?? null) ? $moderationOld : [];
+$modOldAction = (string) ($modOld['action'] ?? '');
+$modOldReasonCode = (string) ($modOld['reason_code'] ?? '');
+$modOldReasonNote = (string) ($modOld['reason_note'] ?? '');
 
 $statusBadge = match ((string) $u['account_status']) {
     'active' => ['label' => 'Activo', 'class' => 'adm-badge-success'],
@@ -264,6 +298,186 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
                 </table>
             </div>
         <?php endif; ?>
+    </article>
+
+    <article id="account-moderation"
+             class="adm-card adm-mt-md adm-moderation-card<?= $modIsSuspended ? ' adm-moderation-card--suspended' : '' ?>"
+             aria-labelledby="account-moderation-title">
+        <div class="adm-moderation-head">
+            <div>
+                <h2 id="account-moderation-title" class="adm-h2">Moderación y estado de acceso</h2>
+                <p class="adm-muted">
+                    Control reversible del acceso del jugador a la plataforma. No envía correos electrónicos y preserva íntegros su progreso y relaciones.
+                </p>
+            </div>
+            <span class="adm-badge <?= $e($statusBadge['class']) ?>">
+                Estado actual: <?= $e($statusBadge['label']) ?>
+            </span>
+        </div>
+
+        <?php if (!$modIsSuspended): ?>
+            <p class="adm-moderation-summary">
+                Se cerrarán de inmediato sus sesiones activas
+                (<strong><?= $modActiveSessions ?> <?= $modActiveSessions === 1 ? 'dispositivo' : 'dispositivos' ?></strong>)
+                y se pausarán sus invitaciones vigentes
+                (<strong><?= $modActiveInvitations ?> <?= $modActiveInvitations === 1 ? 'código' : 'códigos' ?></strong>).
+                Su progreso, recompensas y amistades se conservarán intactos y podrás desbloquearla en cualquier momento.
+            </p>
+
+            <?php if ($modIsLastActive): ?>
+                <div class="adm-alert adm-alert-warning" role="alert">
+                    <strong>Aviso contextual:</strong> esta es actualmente la <strong>única cuenta activa</strong> en la plataforma.
+                    Puedes bloquearla si es necesario por seguridad y volver a desbloquearla desde <code>/merengue</code> cuando proceda.
+                </div>
+            <?php endif; ?>
+
+            <details class="adm-moderation-disclosure" data-moderation-disclosure<?= $modOldAction === 'suspend' ? ' open' : '' ?>>
+                <summary class="adm-btn adm-btn-warning">Bloquear cuenta…</summary>
+                <form method="post"
+                      action="/merengue/users/<?= $uid ?>/suspend"
+                      class="adm-form adm-moderation-form"
+                      data-moderation-form>
+                    <?= $csrfField ?>
+
+                    <div class="adm-moderation-form-grid">
+                        <div class="adm-field">
+                            <label for="mod_suspend_reason" class="adm-label">Motivo del bloqueo <span aria-hidden="true">*</span></label>
+                            <select id="mod_suspend_reason" name="reason_code" class="adm-select" required>
+                                <option value="">Selecciona un motivo…</option>
+                                <?php foreach ($modSuspendReasons as $rCode => $rLabel): ?>
+                                    <option value="<?= $e($rCode) ?>"<?= ($modOldAction === 'suspend' && $modOldReasonCode === $rCode) ? ' selected' : '' ?>>
+                                        <?= $e($rLabel) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="adm-field">
+                            <label for="mod_suspend_note" class="adm-label">Nota breve interna (opcional)</label>
+                            <input type="text"
+                                   id="mod_suspend_note"
+                                   name="reason_note"
+                                   class="adm-input"
+                                   maxlength="240"
+                                   value="<?= $e($modOldAction === 'suspend' ? $modOldReasonNote : '') ?>"
+                                   placeholder="Contexto breve para el registro de auditoría…">
+                            <span class="adm-help">Máx. 240 caracteres. No introduzcas datos personales de menores ni correos electrónicos.</span>
+                        </div>
+                    </div>
+
+                    <div class="adm-moderation-actions">
+                        <button type="submit"
+                                class="adm-btn adm-btn-warning"
+                                data-moderation-submit
+                                data-submitting-label="Bloqueando cuenta…">
+                            Confirmar bloqueo de cuenta
+                        </button>
+                    </div>
+                </form>
+            </details>
+        <?php else: ?>
+            <div class="adm-alert adm-alert-danger adm-moderation-banner" role="status">
+                <strong>Cuenta bloqueada (acceso suspendido)</strong>
+                <p>
+                    El jugador no puede iniciar sesión, usar invitaciones ni aparecer en perfiles públicos o listas sociales mientras dure el bloqueo.
+                    Al desbloquearla, volverá al estado <strong>«<?= $e($modRestoreLabel) ?>»</strong><?= $modRestoreStatus === 'active' ? ' (correo ya verificado)' : ' (aún pendiente de verificar su correo)' ?>.
+                </p>
+                <?php if ($modCurrentSuspension !== null): ?>
+                    <div class="adm-moderation-current-meta">
+                        <span><strong>Bloqueada el:</strong> <?= $e($modCurrentSuspension['created_at_formatted'] ?? '—') ?></span>
+                        <span>· <strong>Por:</strong> <?= $e($modCurrentSuspension['admin_display_name'] ?? 'Administrador') ?></span>
+                        <span>· <strong>Motivo:</strong> <?= $e($modCurrentSuspension['reason_label'] ?? '—') ?></span>
+                        <?php if (!empty($modCurrentSuspension['reason_note'])): ?>
+                            <div class="adm-moderation-note">Nota: <?= $e($modCurrentSuspension['reason_note']) ?></div>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <details class="adm-moderation-disclosure" data-moderation-disclosure open>
+                <summary class="adm-btn adm-btn-success">Desbloquear cuenta…</summary>
+                <form method="post"
+                      action="/merengue/users/<?= $uid ?>/unsuspend"
+                      class="adm-form adm-moderation-form"
+                      data-moderation-form>
+                    <?= $csrfField ?>
+
+                    <div class="adm-moderation-form-grid">
+                        <div class="adm-field">
+                            <label for="mod_unsuspend_reason" class="adm-label">Motivo del desbloqueo <span aria-hidden="true">*</span></label>
+                            <select id="mod_unsuspend_reason" name="reason_code" class="adm-select" required>
+                                <option value="">Selecciona un motivo…</option>
+                                <?php foreach ($modUnsuspendReasons as $rCode => $rLabel): ?>
+                                    <option value="<?= $e($rCode) ?>"<?= ($modOldAction === 'unsuspend' && $modOldReasonCode === $rCode) ? ' selected' : '' ?>>
+                                        <?= $e($rLabel) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="adm-field">
+                            <label for="mod_unsuspend_note" class="adm-label">Nota breve interna (opcional)</label>
+                            <input type="text"
+                                   id="mod_unsuspend_note"
+                                   name="reason_note"
+                                   class="adm-input"
+                                   maxlength="240"
+                                   value="<?= $e($modOldAction === 'unsuspend' ? $modOldReasonNote : '') ?>"
+                                   placeholder="Contexto breve para el registro de auditoría…">
+                            <span class="adm-help">Máx. 240 caracteres. No introduzcas datos personales de menores ni correos electrónicos.</span>
+                        </div>
+                    </div>
+
+                    <div class="adm-moderation-actions">
+                        <button type="submit"
+                                class="adm-btn adm-btn-success"
+                                data-moderation-submit
+                                data-submitting-label="Desbloqueando cuenta…">
+                            Desbloquear cuenta
+                        </button>
+                    </div>
+                </form>
+            </details>
+        <?php endif; ?>
+
+        <div class="adm-moderation-history">
+            <h3 class="adm-h3">Historial reciente de moderación</h3>
+            <?php if ($modHistory === []): ?>
+                <p class="adm-muted">Sin bloqueos ni desbloqueos registrados.</p>
+            <?php else: ?>
+                <div class="adm-table-wrap">
+                    <table class="adm-table adm-table--compact adm-moderation-history-table">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Acción</th>
+                                <th>Motivo y nota</th>
+                                <th>Administrador</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($modHistory as $ev): ?>
+                                <tr>
+                                    <td data-label="Fecha"><?= $e($ev['created_at_formatted'] ?? '—') ?></td>
+                                    <td data-label="Acción">
+                                        <span class="adm-badge <?= !empty($ev['is_suspend']) ? 'adm-badge-danger' : 'adm-badge-success' ?>">
+                                            <?= $e($ev['action_label'] ?? '—') ?>
+                                        </span>
+                                    </td>
+                                    <td data-label="Motivo y nota">
+                                        <strong><?= $e($ev['reason_label'] ?? '—') ?></strong>
+                                        <?php if (!empty($ev['reason_note'])): ?>
+                                            <div class="adm-cell-sub"><?= $e($ev['reason_note']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Administrador"><?= $e($ev['admin_display_name'] ?? 'Administrador') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
     </article>
 
     <article class="adm-card adm-danger-card adm-mt-md" aria-labelledby="danger-zone-title">

@@ -66,7 +66,7 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
   - `X-Robots-Tag: noindex, nofollow`
 - **Service Worker (`html/sw.js`):** `/merengue` y `/merengue/*` están excluidos explícitamente en `isExcludedPath()`. Ninguna vista ni JSON administrativo pasa por caché del Service Worker.
 - **CSP estricta (`script-src 'self'`):** sin scripts inline, sin manejadores `onclick="..."` y sin librerías externas desde CDN. Toda la interfaz y los grafos SVG interactivos residen en `html/assets/js/smw-admin.js` y `html/assets/js/smw-admin-graphs.js`.
-- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_deleted`, `admin_user_merged_and_deleted` y `admin_user_delete_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
+- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted` y `admin_user_delete_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
 
 ---
 
@@ -137,7 +137,38 @@ El panel `/merengue` incorpora un flujo controlado y auditable para dar de baja 
 
 ---
 
-## 6. Privacidad de menores y uso responsable
+## 6. Bloqueo y desbloqueo reversible de cuentas de jugador (`/merengue/users/{id}/suspend` y `/unsuspend`)
+
+El panel `/merengue` permite suspender temporal o indefinidamente el acceso de una cuenta de jugador y volver a habilitarla manualmente en cualquier momento **sin necesidad de ninguna migración SQL adicional** (reutilizando `users.account_status`, `users.session_version`, `users.email_verified_at`, `auth_refresh_tokens`, `audit_logs` y `admins`).
+
+### 6.1. Distinción frente al bloqueo social entre jugadores
+- **Bloqueo administrativo de cuenta (`users.account_status = 'suspended'`):** inhabilita el acceso y la interacción del jugador en toda la plataforma. Se gestiona exclusivamente desde `/merengue`.
+- **Bloqueo social entre jugadores (`user_blocks`):** relación privada jugador-a-jugador gestionada desde `/blocks`. Ambos mecanismos son totalmente independientes y nunca se mezclan.
+
+### 6.2. Efecto real durante el bloqueo y preservación de datos
+- **Revocación instantánea multidispositivo:** en una única transacción atómica, `AdminAccountModerationService::suspendUser()` cambia `account_status` a `'suspended'`, incrementa `users.session_version = session_version + 1` y revoca todos los tokens persistentes activos en `auth_refresh_tokens` con `revoked_reason = 'admin_account_suspended'`. Cualquier sesión PHP, cookie `SMW_ACCESS`/`SMW_REFRESH` o partida en curso falla de inmediato en la siguiente petición (`401 UNAUTHENTICATED`).
+- **Aislamiento de la sesión de administrador en el mismo navegador:** si el administrador tenía también abierta una sesión del jugador bloqueado en el mismo navegador, se limpia únicamente `$_SESSION['_smw_user']` (y `$_SESSION['_smw_last_seen_touch']`) sin invocar `resetSession()`. Además, `AuthService::currentUser()` y `refreshSessionTokens()` protegen `$_SESSION['_smw_admin']` si se navega de vuelta a la web pública.
+- **Preservación íntegra:** no se borran ni alteran `user_mission_progress`, `user_phase_progress`, `game_sessions`, `user_rewards`, `user_playtime_daily`, `friendships`, `friendship_requests`, `user_blocks` ni `invitations`.
+- **Pausa de invitaciones y visibilidad social:**
+  - Los códigos de invitación del jugador bloqueado no se revocan de forma destructiva; simplemente son rechazados en el registro (`InvitationService`) mientras dure la suspensión y vuelven a funcionar al desbloquearlo si siguen vigentes.
+  - El perfil público (`/players/{player_id}`) no es accesible, nadie puede enviarle nuevas solicitudes, queda oculto temporalmente en `SocialService::listFriends()` y `listIncomingRequests()` de terceros y `acceptRequestInternal()` impide aceptar solicitudes pendientes suyas con un mensaje neutro sin borrar la fila.
+  - En `/merengue`, el administrador sigue viendo la ficha completa, amistades, invitaciones y grafos de la cuenta bloqueada (identificada con el badge `Suspendido`).
+- **Mensajes neutros y cero correos electrónicos:** no se envía ningún email al bloquear ni al desbloquear. En `/login`, `/verify-email`, `/verify-email/resend`, `/password/forgot` y `/password/reset` la cuenta suspendida recibe únicamente mensajes neutros sin revelar motivos internos.
+
+### 6.3. Regla estricta de restauración al desbloquear
+Al ejecutar `POST /merengue/users/{id}/unsuspend`:
+- Si `users.email_verified_at IS NOT NULL`, la cuenta vuelve a **`active`** (recupera acceso con su contraseña habitual, visibilidad en amistades y validez de invitaciones vigentes).
+- Si `users.email_verified_at IS NULL`, la cuenta vuelve a **`pending_verification`** (**nunca** se omite la verificación de correo).
+- Los tokens antiguos revocados no se restauran; el jugador debe iniciar sesión de nuevo.
+
+### 6.4. Seguridad, confirmación ágil y auditoría
+- **Solo `POST` + PRG:** las rutas `POST /merengue/users/{id}/suspend` y `POST /merengue/users/{id}/unsuspend` exigen sesión administrativa válida, token **CSRF** (`Csrf::validate()`), motivo categorizado obligatorio de lista blanca (`reason_code`) y *rate limiting* (`rate_limits.admin_user_moderation`: `30` operaciones / `600 s`, bloqueo `300 s`). Al ser una acción 100% reversible, no exige reintroducir la contraseña del administrador. Peticiones `GET` sobre esas rutas responden `405 Method Not Allowed`.
+- **Idempotencia:** intentar bloquear una cuenta ya bloqueada o desbloquear una cuenta activa devuelve un aviso controlado sin incrementar `session_version` ni duplicar eventos de auditoría.
+- **Auditoría con minimización de PII:** los eventos `admin_user_suspended`, `admin_user_unsuspended` y `admin_user_moderation_failed` se registran con `actor_admin_id` y muestran su historial (últimos 10 eventos) en la tarjeta **Moderación y estado de acceso** de `/merengue/users/{id}`. En `metadata_json` **nunca** se guardan `email`, `age`/`birth_date`, contraseñas ni tokens.
+
+---
+
+## 7. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 

@@ -61,8 +61,29 @@
             });
         });
 
+        function focusModerationSection() {
+            var modCard = document.getElementById('account-moderation');
+            if (!modCard) {
+                return;
+            }
+            var disclosure = modCard.querySelector('[data-moderation-disclosure]');
+            if (disclosure && typeof disclosure.open === 'boolean') {
+                disclosure.open = true;
+            }
+            if (typeof modCard.scrollIntoView === 'function') {
+                window.requestAnimationFrame(function () {
+                    modCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
+        }
+
         function syncFromHash() {
             var hash = (window.location.hash || '').replace(/^#/, '').trim();
+            if (hash === 'account-moderation') {
+                activateTab('tab-overview', false);
+                focusModerationSection();
+                return;
+            }
             if (hash && document.querySelector('[data-tab-panel="' + hash + '"]')) {
                 activateTab(hash, false);
             }
@@ -71,6 +92,25 @@
         window.addEventListener('hashchange', syncFromHash);
         syncFromHash();
     }
+
+    // 2b. Protección frente a doble envío accidental en formularios de moderación (bloqueo/desbloqueo)
+    document.querySelectorAll('[data-moderation-form]').forEach(function (modForm) {
+        modForm.addEventListener('submit', function (event) {
+            if (modForm.getAttribute('data-submitting') === '1') {
+                event.preventDefault();
+                return;
+            }
+            modForm.setAttribute('data-submitting', '1');
+            var submitBtn = modForm.querySelector('[data-moderation-submit]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                var label = submitBtn.getAttribute('data-submitting-label');
+                if (label) {
+                    submitBtn.textContent = label;
+                }
+            }
+        });
+    });
 
     // 3. Mejora progresiva para la pantalla de eliminación segura de cuentas
     var deleteForm = document.querySelector('[data-delete-user-form]');

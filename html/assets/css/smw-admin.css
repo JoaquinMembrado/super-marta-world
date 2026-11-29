@@ -1811,3 +1811,166 @@ code {
         width: 100%;
     }
 }
+
+/* Account Moderation (Suspend / Unsuspend) UI */
+.adm-btn-warning {
+    background: var(--adm-warning);
+    color: #ffffff;
+    border-color: var(--adm-warning);
+}
+
+.adm-btn-warning:hover {
+    background: #92400e;
+    border-color: #92400e;
+    color: #ffffff;
+}
+
+.adm-btn-warning:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.adm-btn-warning-ghost {
+    background: var(--adm-surface);
+    color: var(--adm-warning);
+    border-color: #fcd34d;
+}
+
+.adm-btn-warning-ghost:hover {
+    background: var(--adm-warning-bg);
+    border-color: var(--adm-warning);
+    color: #92400e;
+}
+
+.adm-btn-success {
+    background: var(--adm-success);
+    color: #ffffff;
+    border-color: var(--adm-success);
+}
+
+.adm-btn-success:hover {
+    background: #166534;
+    border-color: #166534;
+    color: #ffffff;
+}
+
+.adm-btn-success:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.adm-btn-success-ghost {
+    background: var(--adm-surface);
+    color: var(--adm-success);
+    border-color: #86efac;
+}
+
+.adm-btn-success-ghost:hover {
+    background: var(--adm-success-bg);
+    border-color: var(--adm-success);
+    color: #166534;
+}
+
+.adm-moderation-card {
+    border-color: #fde68a;
+    border-left: 4px solid var(--adm-warning);
+    background: linear-gradient(180deg, #ffffff 0%, #fffdf7 100%);
+    scroll-margin-top: 4.5rem;
+}
+
+.adm-moderation-card--suspended {
+    border-color: #fecaca;
+    border-left: 4px solid var(--adm-danger);
+    background: linear-gradient(180deg, #ffffff 0%, #fff7f7 100%);
+}
+
+.adm-moderation-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.adm-moderation-summary {
+    margin: 0 0 0.9rem;
+    font-size: 0.9rem;
+    color: var(--adm-ink);
+    line-height: 1.5;
+}
+
+.adm-moderation-banner {
+    margin-bottom: 0.9rem;
+}
+
+.adm-moderation-current-meta {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px dashed #fca5a5;
+    font-size: 0.84rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.6rem;
+}
+
+.adm-moderation-note {
+    flex: 1 0 100%;
+    font-style: italic;
+}
+
+.adm-moderation-disclosure {
+    margin-top: 0.35rem;
+}
+
+.adm-moderation-disclosure > summary {
+    list-style: none;
+    width: fit-content;
+}
+
+.adm-moderation-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.adm-moderation-form {
+    margin-top: 0.85rem;
+    padding: 1rem 1.1rem;
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-sm);
+}
+
+.adm-moderation-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.adm-moderation-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    padding-top: 0.35rem;
+}
+
+.adm-moderation-history {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--adm-border);
+}
+
+.adm-moderation-history-table {
+    margin-top: 0.45rem;
+}
+
+@media (max-width: 960px) {
+    .adm-moderation-form-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 760px) {
+    .adm-moderation-actions .adm-btn {
+        width: 100%;
+    }
+}

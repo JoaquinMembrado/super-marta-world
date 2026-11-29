@@ -400,6 +400,15 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                     <a href="/merengue/users/<?= $uid ?>#tab-friendships" class="adm-btn adm-btn-ghost adm-btn-xs" title="Ver grafo de red de amistades">
                                         🕸 Amistades
                                     </a>
+                                    <?php if ((string) $u['account_status'] !== 'suspended'): ?>
+                                        <a href="/merengue/users/<?= $uid ?>#account-moderation" class="adm-btn adm-btn-warning-ghost adm-btn-xs" title="Bloquear (suspender) el acceso de esta cuenta">
+                                            Bloquear
+                                        </a>
+                                    <?php else: ?>
+                                        <a href="/merengue/users/<?= $uid ?>#account-moderation" class="adm-btn adm-btn-success-ghost adm-btn-xs" title="Desbloquear (reactivar) el acceso de esta cuenta">
+                                            Desbloquear
+                                        </a>
+                                    <?php endif; ?>
                                     <a href="/merengue/users/<?= $uid ?>/delete" class="adm-btn adm-btn-danger-ghost adm-btn-xs" title="Revisar impacto y eliminar cuenta">
                                         Eliminar
                                     </a>

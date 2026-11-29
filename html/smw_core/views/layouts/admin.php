@@ -14,9 +14,13 @@ $navActive = (string) ($activeNav ?? '');
 $shouldLoadGraphs = !empty($loadGraphs);
 $flash = is_array($adminFlash ?? null) ? $adminFlash : null;
 $flashType = $flash !== null ? (string) ($flash['type'] ?? 'info') : 'info';
+if ($flashType === 'error') {
+    $flashType = 'danger';
+}
 if (!in_array($flashType, ['success', 'danger', 'warning', 'info'], true)) {
     $flashType = 'info';
 }
+$flashRole = in_array($flashType, ['danger', 'warning'], true) ? 'alert' : 'status';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -69,7 +73,7 @@ if (!in_array($flashType, ['success', 'danger', 'warning', 'info'], true)) {
 
     <main class="adm-main adm-container">
         <?php if ($flash !== null): ?>
-            <div class="adm-alert adm-alert-<?= $e($flashType) ?> adm-flash-banner" role="alert">
+            <div class="adm-alert adm-alert-<?= $e($flashType) ?> adm-flash-banner" role="<?= $e($flashRole) ?>">
                 <?php if (!empty($flash['title'])): ?>
                     <strong class="adm-flash-title"><?= $e($flash['title']) ?></strong>
                 <?php endif; ?>

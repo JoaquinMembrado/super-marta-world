@@ -82,6 +82,7 @@ return [
         'admin_login' => ['max_hits' => 5, 'window_seconds' => 900, 'block_seconds' => 900],
         'admin_setup' => ['max_hits' => 5, 'window_seconds' => 3600, 'block_seconds' => 1800],
         'admin_user_delete' => ['max_hits' => 10, 'window_seconds' => 600, 'block_seconds' => 900],
+        'admin_user_moderation' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
         'register' => ['max_hits' => 6, 'window_seconds' => 3600, 'block_seconds' => 1800],
         'verify_resend' => ['max_hits' => 3, 'window_seconds' => 1800, 'block_seconds' => 1800],
         'verify_resend_cooldown' => ['max_hits' => 1, 'window_seconds' => 120, 'block_seconds' => 120],
