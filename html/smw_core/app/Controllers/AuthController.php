@@ -90,11 +90,19 @@ final class AuthController
             ], 422);
         }
 
+        $mailSent = (bool) ($result['mail_sent'] ?? false);
+        $cooldownSeconds = 0;
+        if ($mailSent) {
+            $cooldownSeconds = $this->mailCooldownDuration('verify_resend');
+            $this->setMailCooldown('verify_resend', $cooldownSeconds);
+        }
+
         return $this->renderAuth('auth/verification_sent', 'Verifica tu correo electrónico', [
             'registeredUser' => $result['user'] ?? [],
-            'mailSent' => (bool) ($result['mail_sent'] ?? false),
+            'mailSent' => $mailSent,
             'mailConfigured' => (bool) $this->config->get('mail.configured', false),
             'resendMessage' => null,
+            'cooldownSeconds' => $cooldownSeconds,
         ]);
     }
 
@@ -111,12 +119,22 @@ final class AuthController
 
     public function showResendVerification(): Response
     {
+        $flash = $this->pullMailFlash('verify_resend');
         $cooldown = $this->remainingMailCooldown('verify_resend');
+        $message = is_string($flash['message'] ?? null) ? $flash['message'] : null;
+        $sent = !empty($flash['sent']);
+        $email = is_string($flash['email'] ?? null) ? $flash['email'] : '';
+
+        if ($message === null && $cooldown > 0) {
+            $formatted = $this->formatCooldownDuration($cooldown);
+            $message = "Ya hemos procesado un envío reciente. Espera {$formatted} antes de volver a intentarlo.";
+        }
+
         return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
-            'message' => $cooldown > 0 ? "Ya hemos procesado un envío reciente. Espera {$cooldown} segundos antes de volver a intentarlo." : null,
-            'sent' => false,
+            'message' => $message,
+            'sent' => $sent,
             'cooldownSeconds' => $cooldown,
-            'email' => '',
+            'email' => $email,
             'mailConfigured' => (bool) $this->config->get('mail.configured', false),
         ]);
     }
@@ -136,50 +154,54 @@ final class AuthController
 
         $sessionCooldown = $this->remainingMailCooldown('verify_resend');
         if ($sessionCooldown > 0) {
-            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
-                'message' => "Ya se ha enviado un correo recientemente. Espera {$sessionCooldown} segundos antes de solicitar otro.",
+            $formatted = $this->formatCooldownDuration($sessionCooldown);
+            $this->setMailFlash('verify_resend', [
+                'message' => "Ya se ha enviado un correo recientemente. Espera {$formatted} antes de solicitar otro.",
                 'sent' => false,
-                'cooldownSeconds' => $sessionCooldown,
                 'email' => $email,
-                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
-            ], 429);
+            ]);
+            return Response::redirect('/verify-email/resend');
         }
 
         $ip = $request->ip();
         $rlCooldown = $this->rateLimiter->checkAndHit('verify_resend_cooldown', $ip . '|' . mb_strtolower(trim($email)));
         if (!$rlCooldown['allowed']) {
-            $this->setMailCooldown('verify_resend', (int) $rlCooldown['retry_after']);
-            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
-                'message' => "Ya se ha enviado un correo recientemente. Espera {$rlCooldown['retry_after']} segundos antes de solicitar otro.",
+            $retryAfter = max(1, (int) $rlCooldown['retry_after']);
+            $this->setMailCooldown('verify_resend', $retryAfter);
+            $formatted = $this->formatCooldownDuration($retryAfter);
+            $this->setMailFlash('verify_resend', [
+                'message' => "Ya se ha enviado un correo recientemente. Espera {$formatted} antes de solicitar otro.",
                 'sent' => false,
-                'cooldownSeconds' => (int) $rlCooldown['retry_after'],
                 'email' => $email,
-                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
-            ], 429);
+            ]);
+            return Response::redirect('/verify-email/resend');
         }
 
         $rl = $this->rateLimiter->checkAndHit('verify_resend', $ip . '|' . mb_strtolower(trim($email)));
         if (!$rl['allowed']) {
-            $this->setMailCooldown('verify_resend', (int) $rl['retry_after']);
-            return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
-                'message' => "Has solicitado demasiados reenvíos. Inténtalo de nuevo en {$rl['retry_after']} segundos.",
+            $retryAfter = max(1, (int) $rl['retry_after']);
+            $this->setMailCooldown('verify_resend', $retryAfter);
+            $formatted = $this->formatCooldownDuration($retryAfter);
+            $this->setMailFlash('verify_resend', [
+                'message' => "Has solicitado demasiados reenvíos. Inténtalo de nuevo en {$formatted}.",
                 'sent' => false,
-                'cooldownSeconds' => (int) $rl['retry_after'],
                 'email' => $email,
-                'mailConfigured' => (bool) $this->config->get('mail.configured', false),
-            ], 429);
+            ]);
+            return Response::redirect('/verify-email/resend');
         }
 
         $this->auth->resendVerification($email, $ip);
-        $this->setMailCooldown('verify_resend', 120);
+        $cooldownDuration = $this->mailCooldownDuration('verify_resend');
+        $this->setMailCooldown('verify_resend', $cooldownDuration);
+        $formatted = $this->formatCooldownDuration($cooldownDuration);
 
-        return $this->renderAuth('auth/resend_verification', 'Reenviar enlace de verificación', [
-            'message' => '¡Correo enviado! Si existe una cuenta pendiente de verificación asociada a esa dirección, revisa tu bandeja de entrada y correo no deseado. Podrás solicitar otro envío pasados 2 minutos.',
+        $this->setMailFlash('verify_resend', [
+            'message' => "¡Correo enviado! Si existe una cuenta pendiente de verificación asociada a esa dirección, revisa tu bandeja de entrada y correo no deseado. Podrás solicitar otro envío en {$formatted}.",
             'sent' => true,
-            'cooldownSeconds' => 120,
             'email' => $email,
-            'mailConfigured' => (bool) $this->config->get('mail.configured', false),
         ]);
+
+        return Response::redirect('/verify-email/resend');
     }
 
     public function showLogin(Request $request): Response
@@ -305,12 +327,22 @@ final class AuthController
 
     public function showForgotPassword(): Response
     {
+        $flash = $this->pullMailFlash('password_forgot');
         $cooldown = $this->remainingMailCooldown('password_forgot');
+        $message = is_string($flash['message'] ?? null) ? $flash['message'] : null;
+        $sent = !empty($flash['sent']);
+        $email = is_string($flash['email'] ?? null) ? $flash['email'] : '';
+
+        if ($message === null && $cooldown > 0) {
+            $formatted = $this->formatCooldownDuration($cooldown);
+            $message = "Ya hemos procesado una solicitud reciente. Espera {$formatted} antes de volver a intentarlo.";
+        }
+
         return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
-            'message' => $cooldown > 0 ? "Ya hemos procesado una solicitud reciente. Espera {$cooldown} segundos antes de volver a intentarlo." : null,
-            'sent' => false,
+            'message' => $message,
+            'sent' => $sent,
             'cooldownSeconds' => $cooldown,
-            'email' => '',
+            'email' => $email,
         ]);
     }
 
@@ -328,46 +360,54 @@ final class AuthController
 
         $sessionCooldown = $this->remainingMailCooldown('password_forgot');
         if ($sessionCooldown > 0) {
-            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
-                'message' => "Ya se ha enviado un correo de recuperación recientemente. Espera {$sessionCooldown} segundos antes de solicitar otro.",
+            $formatted = $this->formatCooldownDuration($sessionCooldown);
+            $this->setMailFlash('password_forgot', [
+                'message' => "Ya se ha enviado un correo de recuperación recientemente. Espera {$formatted} antes de solicitar otro.",
                 'sent' => false,
-                'cooldownSeconds' => $sessionCooldown,
                 'email' => $email,
-            ], 429);
+            ]);
+            return Response::redirect('/password/forgot');
         }
 
         $ip = $request->ip();
         $rlCooldown = $this->rateLimiter->checkAndHit('password_forgot_cooldown', $ip . '|' . mb_strtolower(trim($email)));
         if (!$rlCooldown['allowed']) {
-            $this->setMailCooldown('password_forgot', (int) $rlCooldown['retry_after']);
-            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
-                'message' => "Ya se ha enviado un correo de recuperación recientemente. Espera {$rlCooldown['retry_after']} segundos antes de solicitar otro.",
+            $retryAfter = max(1, (int) $rlCooldown['retry_after']);
+            $this->setMailCooldown('password_forgot', $retryAfter);
+            $formatted = $this->formatCooldownDuration($retryAfter);
+            $this->setMailFlash('password_forgot', [
+                'message' => "Ya se ha enviado un correo de recuperación recientemente. Espera {$formatted} antes de solicitar otro.",
                 'sent' => false,
-                'cooldownSeconds' => (int) $rlCooldown['retry_after'],
                 'email' => $email,
-            ], 429);
+            ]);
+            return Response::redirect('/password/forgot');
         }
 
         $rl = $this->rateLimiter->checkAndHit('password_forgot', $ip . '|' . mb_strtolower(trim($email)));
         if (!$rl['allowed']) {
-            $this->setMailCooldown('password_forgot', (int) $rl['retry_after']);
-            return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
-                'message' => "Has realizado demasiadas solicitudes. Espera {$rl['retry_after']} segundos.",
+            $retryAfter = max(1, (int) $rl['retry_after']);
+            $this->setMailCooldown('password_forgot', $retryAfter);
+            $formatted = $this->formatCooldownDuration($retryAfter);
+            $this->setMailFlash('password_forgot', [
+                'message' => "Has realizado demasiadas solicitudes. Espera {$formatted}.",
                 'sent' => false,
-                'cooldownSeconds' => (int) $rl['retry_after'],
                 'email' => $email,
-            ], 429);
+            ]);
+            return Response::redirect('/password/forgot');
         }
 
         $this->auth->requestPasswordReset($email, $ip);
-        $this->setMailCooldown('password_forgot', 120);
+        $cooldownDuration = $this->mailCooldownDuration('password_forgot');
+        $this->setMailCooldown('password_forgot', $cooldownDuration);
+        $formatted = $this->formatCooldownDuration($cooldownDuration);
 
-        return $this->renderAuth('auth/forgot_password', 'Recuperar contraseña', [
-            'message' => '¡Correo enviado! Si esa dirección está asociada a una cuenta registrada, recibirás un enlace de recuperación en unos instantes (revisa también la carpeta de spam). Podrás solicitar otro envío pasados 2 minutos.',
+        $this->setMailFlash('password_forgot', [
+            'message' => "¡Correo enviado! Si esa dirección está asociada a una cuenta registrada, recibirás un enlace de recuperación en unos instantes. Podrás solicitar otro envío en {$formatted}.",
             'sent' => true,
-            'cooldownSeconds' => 120,
             'email' => $email,
         ]);
+
+        return Response::redirect('/password/forgot');
     }
 
     public function showResetPassword(Request $request): Response
@@ -413,6 +453,18 @@ final class AuthController
         ]);
     }
 
+    private function mailCooldownDuration(string $key): int
+    {
+        $configured = (int) $this->config->get("rate_limits.{$key}_cooldown.block_seconds", 120);
+        return max(10, $configured > 0 ? $configured : 120);
+    }
+
+    private function formatCooldownDuration(int $seconds): string
+    {
+        $safe = max(0, $seconds);
+        return sprintf('%02d:%02d', intdiv($safe, 60), $safe % 60);
+    }
+
     private function setMailCooldown(string $key, int $seconds): void
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -421,7 +473,7 @@ final class AuthController
         if (!isset($_SESSION['_smw_mail_cooldown']) || !is_array($_SESSION['_smw_mail_cooldown'])) {
             $_SESSION['_smw_mail_cooldown'] = [];
         }
-        $_SESSION['_smw_mail_cooldown'][$key] = time() + max(10, $seconds);
+        $_SESSION['_smw_mail_cooldown'][$key] = time() + max(1, $seconds);
     }
 
     private function remainingMailCooldown(string $key): int
@@ -431,6 +483,40 @@ final class AuthController
         }
         $until = (int) ($_SESSION['_smw_mail_cooldown'][$key] ?? 0);
         return max(0, $until - time());
+    }
+
+    /**
+     * @param array{message: string, sent: bool, email: string} $payload
+     */
+    private function setMailFlash(string $key, array $payload): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        if (!isset($_SESSION['_smw_flash']) || !is_array($_SESSION['_smw_flash'])) {
+            $_SESSION['_smw_flash'] = [];
+        }
+        $_SESSION['_smw_flash']['auth_mail_' . $key] = $payload;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function pullMailFlash(string $key): array
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return [];
+        }
+        if (!isset($_SESSION['_smw_flash']) || !is_array($_SESSION['_smw_flash'])) {
+            return [];
+        }
+        $flashKey = 'auth_mail_' . $key;
+        if (!array_key_exists($flashKey, $_SESSION['_smw_flash'])) {
+            return [];
+        }
+        $value = $_SESSION['_smw_flash'][$flashKey];
+        unset($_SESSION['_smw_flash'][$flashKey]);
+        return is_array($value) ? $value : [];
     }
 
     /**

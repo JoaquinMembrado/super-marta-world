@@ -21,29 +21,157 @@
         }
     });
 
-    // Cuenta atrás visual en botones de reenvío de correo para evitar reintentos continuos
-    document.querySelectorAll('[data-cooldown-seconds]').forEach(function (btn) {
-        var remaining = parseInt(btn.getAttribute('data-cooldown-seconds') || '0', 10);
-        if (!remaining || remaining <= 0) {
+    function formatCooldown(totalSeconds) {
+        var safe = Math.max(0, totalSeconds);
+        var minutes = Math.floor(safe / 60);
+        var seconds = safe % 60;
+        var mm = minutes < 10 ? '0' + minutes : String(minutes);
+        var ss = seconds < 10 ? '0' + seconds : String(seconds);
+        return mm + ':' + ss;
+    }
+
+    function setCooldownDisabled(el, isDisabled) {
+        if (el.tagName === 'A') {
+            if (isDisabled) {
+                var currentHref = el.getAttribute('href');
+                if (currentHref && !el.getAttribute('data-cooldown-href')) {
+                    el.setAttribute('data-cooldown-href', currentHref);
+                }
+                el.removeAttribute('href');
+                el.setAttribute('role', 'link');
+                el.setAttribute('aria-disabled', 'true');
+                el.setAttribute('tabindex', '-1');
+                el.classList.add('is-disabled');
+            } else {
+                var targetHref = el.getAttribute('data-cooldown-href');
+                if (targetHref) {
+                    el.setAttribute('href', targetHref);
+                }
+                el.removeAttribute('role');
+                el.removeAttribute('aria-disabled');
+                el.removeAttribute('tabindex');
+                el.classList.remove('is-disabled');
+            }
             return;
         }
-        var baseLabel = btn.getAttribute('data-cooldown-label') || btn.textContent || 'Enviar';
-        btn.disabled = true;
 
-        function tick() {
+        el.disabled = isDisabled;
+        if (isDisabled) {
+            el.setAttribute('aria-disabled', 'true');
+            el.classList.add('is-disabled');
+        } else {
+            el.removeAttribute('aria-disabled');
+            el.classList.remove('is-disabled');
+        }
+    }
+
+    // Cuenta atrás visual mm:ss en botones/enlaces de reenvío de correo para evitar reintentos continuos
+    document.querySelectorAll('[data-cooldown-seconds]').forEach(function (el) {
+        var initial = parseInt(el.getAttribute('data-cooldown-seconds') || '0', 10);
+        if (!initial || initial <= 0) {
+            return;
+        }
+        var baseLabel = el.getAttribute('data-cooldown-label') || el.textContent || 'Enviar';
+        var endTime = Date.now() + (initial * 1000);
+        var lastShown = null;
+        var timerId = null;
+
+        setCooldownDisabled(el, true);
+
+        function renderRemaining() {
+            var remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
             if (remaining <= 0) {
-                btn.disabled = false;
-                btn.textContent = baseLabel;
+                if (timerId !== null) {
+                    window.clearInterval(timerId);
+                    timerId = null;
+                }
+                el.setAttribute('data-cooldown-seconds', '0');
+                setCooldownDisabled(el, false);
+                el.textContent = baseLabel;
                 return;
             }
-            btn.textContent = 'Espera ' + remaining + 's antes de volver a enviar';
-            remaining -= 1;
-            window.setTimeout(tick, 1000);
+            if (remaining !== lastShown) {
+                lastShown = remaining;
+                el.textContent = 'Volver a enviar en ' + formatCooldown(remaining);
+            }
         }
-        tick();
+
+        renderRemaining();
+        timerId = window.setInterval(renderRemaining, 250);
+    });
+
+    // Protección en cliente contra doble clic accidental durante envíos con latencia SMTP
+    document.querySelectorAll('form[data-prevent-double-submit]').forEach(function (form) {
+        var submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+        if (submitBtn && !submitBtn.getAttribute('data-original-label')) {
+            var initialLabel = submitBtn.getAttribute('data-cooldown-label')
+                || (submitBtn.tagName === 'INPUT' ? submitBtn.value : submitBtn.textContent)
+                || '';
+            submitBtn.setAttribute('data-original-label', initialLabel.trim());
+        }
+
+        form.addEventListener('submit', function (event) {
+            if (form.getAttribute('data-submitting') === 'true') {
+                event.preventDefault();
+                return;
+            }
+
+            if (submitBtn && (submitBtn.disabled || submitBtn.getAttribute('aria-disabled') === 'true')) {
+                event.preventDefault();
+                return;
+            }
+
+            form.setAttribute('data-submitting', 'true');
+            if (submitBtn) {
+                var submittingLabel = submitBtn.getAttribute('data-submitting-label') || 'Enviando...';
+                submitBtn.disabled = true;
+                submitBtn.setAttribute('aria-disabled', 'true');
+                submitBtn.setAttribute('aria-busy', 'true');
+                submitBtn.classList.add('is-disabled');
+                if (submitBtn.tagName === 'INPUT') {
+                    submitBtn.value = submittingLabel;
+                } else {
+                    submitBtn.textContent = submittingLabel;
+                }
+            }
+        });
+    });
+
+    window.addEventListener('pageshow', function (event) {
+        if (!event.persisted) {
+            return;
+        }
+        document.querySelectorAll('form[data-prevent-double-submit]').forEach(function (form) {
+            form.removeAttribute('data-submitting');
+            var submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+            if (!submitBtn) {
+                return;
+            }
+            var cooldown = parseInt(submitBtn.getAttribute('data-cooldown-seconds') || '0', 10);
+            if (cooldown > 0) {
+                return;
+            }
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-disabled');
+            submitBtn.removeAttribute('aria-busy');
+            submitBtn.classList.remove('is-disabled');
+            var originalLabel = submitBtn.getAttribute('data-original-label');
+            if (originalLabel) {
+                if (submitBtn.tagName === 'INPUT') {
+                    submitBtn.value = originalLabel;
+                } else {
+                    submitBtn.textContent = originalLabel;
+                }
+            }
+        });
     });
 
     document.addEventListener('click', function (event) {
+        if (event.target.closest('a[aria-disabled="true"]')) {
+            event.preventDefault();
+            return;
+        }
+
         var dropdownToggle = event.target.closest('[data-dropdown-toggle]');
         if (dropdownToggle) {
             var menuId = dropdownToggle.getAttribute('data-dropdown-toggle');
