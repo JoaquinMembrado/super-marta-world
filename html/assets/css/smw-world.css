@@ -1374,7 +1374,8 @@ body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-btn-label
 .smw-ap-ring--2 { animation-delay: 0.6s; }
 .smw-ap-ring--3 { animation-delay: 1.2s; }
 
-/* Easter egg secreto en la puerta de Llegadas (sutil sin botón llamativo) */
+/* Easter egg secreto en mapas (sutil sin botón llamativo) */
+.smw-map-easter-egg,
 .smw-ap-easter-egg {
     cursor: pointer;
     transition: transform 0.18s ease, filter 0.18s ease;
@@ -1382,6 +1383,9 @@ body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-btn-label
     transform-origin: center bottom;
 }
 
+.smw-map-easter-egg:hover,
+.smw-map-easter-egg:focus-visible,
+.smw-map-easter-egg.is-active,
 .smw-ap-easter-egg:hover,
 .smw-ap-easter-egg:focus-visible,
 .smw-ap-easter-egg.is-active {
@@ -1390,6 +1394,7 @@ body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-btn-label
     outline: none;
 }
 
+.smw-easter-wave-arm,
 .smw-ap-wave-arm {
     transform-box: fill-box;
     transform-origin: right bottom;
@@ -1406,6 +1411,7 @@ body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-hud-btn-label
     .smw-ap-windsock,
     .smw-ap-chute,
     .smw-ap-ring,
+    .smw-easter-wave-arm,
     .smw-ap-wave-arm {
         animation: none;
     }
@@ -2193,9 +2199,106 @@ body.smw-page-mission-map .smw-mission-stage.is-rotated-landscape .smw-mission-p
     }
 }
 
+/* Cuadro de diálogo flotante retro 16-bit para easter eggs en el mapa del mundo */
+@keyframes smwPoiPop {
+    0% {
+        transform: translateX(-50%) scale(0.96);
+    }
+    55% {
+        transform: translateX(-50%) scale(1.015);
+    }
+    100% {
+        transform: translateX(-50%) scale(1);
+    }
+}
+
+body.smw-page-world-map .smw-world-poi-panel {
+    position: absolute;
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    left: 50%;
+    top: auto;
+    transform: translateX(-50%);
+    z-index: 25;
+    width: min(520px, calc(100% - 1.5rem));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.95rem;
+    background: rgba(11, 15, 31, 0.94);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 2px solid #f7c948;
+    border-radius: 10px;
+    box-shadow: 0 6px 0 #090d1a, 0 14px 32px rgba(0, 0, 0, 0.55);
+    color: #f8fafc;
+}
+
+body.smw-page-world-map .smw-world-poi-panel[hidden] {
+    display: none;
+}
+
+body.smw-page-world-map .smw-world-poi-panel.is-refreshing,
+body.smw-page-mission-map .smw-mission-poi-panel.is-refreshing {
+    animation: smwPoiPop 0.24s ease-out;
+}
+
+body.smw-page-world-map .smw-world-poi-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+body.smw-page-world-map .smw-world-poi-icon {
+    font-size: 1.4rem;
+    line-height: 1.1;
+    flex-shrink: 0;
+}
+
+body.smw-page-world-map .smw-world-poi-copy {
+    min-width: 0;
+}
+
+body.smw-page-world-map .smw-world-poi-title {
+    display: block;
+    font-family: var(--smw-font-pixel);
+    font-size: 0.88rem;
+    color: #f7c948;
+    margin-bottom: 0.15rem;
+}
+
+body.smw-page-world-map .smw-world-poi-text {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.42;
+    color: #e2e8f0;
+}
+
+body.smw-page-world-map .smw-world-poi-close {
+    flex-shrink: 0;
+}
+
+body.smw-page-world-map .smw-world-stage.is-rotated-landscape .smw-world-poi-panel {
+    bottom: 0.45rem;
+    padding: 0.48rem 0.7rem;
+}
+
+@media (max-height: 540px) {
+    body.smw-page-world-map .smw-world-poi-panel {
+        bottom: max(0.45rem, env(safe-area-inset-bottom));
+        padding: 0.5rem 0.72rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     body.smw-page-mission-map .smw-rotate-phone {
         animation: none;
         transform: rotate(90deg);
+    }
+
+    body.smw-page-world-map .smw-world-poi-panel.is-refreshing,
+    body.smw-page-mission-map .smw-mission-poi-panel.is-refreshing {
+        animation: none;
     }
 }

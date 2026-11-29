@@ -807,90 +807,24 @@ $runwayLights = [
                 <use href="#apPalmTree" transform="translate(<?= $px ?>, <?= $py ?>) scale(<?= $pscale ?>)"/>
             <?php endforeach; ?>
 
-            <!-- 16. EASTER EGG SECRETO CLICABLE — PADRE E HIJO EN LA PUERTA DE LLEGADAS (100% SVG 16-BIT) -->
-            <!-- Integrado a escala arquitectónica sutil (24u padre / 19u hijo) sin icono ni cartel indicador -->
-            <a href="#smw-mission-poi-panel"
-               role="button"
-               class="smw-map-easter-egg smw-ap-easter-egg"
-               data-poi-id="arrivals-welcome"
-               data-poi-icon="👋"
-               data-poi-title="Llegadas · Comité de Bienvenida"
-               data-poi-message="Bienvenid@, esperamos que te diviertas!"
-               aria-label="Saludar a las dos personas en la puerta de llegadas">
-                <g transform="translate(310, 382)">
-                    <!-- Área táctil/clicable ampliada invisible (>= 36x36 unidades SVG) para pulsar cómodamente en móvil -->
-                    <rect x="-9" y="-7" width="44" height="40" rx="6" fill="transparent"/>
-
-                    <!-- Sombras sutiles en el suelo -->
-                    <ellipse cx="5" cy="24.5" rx="6" ry="2.1" fill="#183d1f" opacity="0.4"/>
-                    <ellipse cx="18.5" cy="24.5" rx="5" ry="1.9" fill="#183d1f" opacity="0.4"/>
-
-                    <!-- PADRE (45 años, 24u de altura, a la izquierda) -->
-                    <g>
-                        <!-- Brazo izquierdo levantado saludando suavemente -->
-                        <g transform="translate(0.5, 10.5)">
-                            <g class="smw-ap-wave-arm">
-                                <rect x="-3.4" y="-4.5" width="2.4" height="5.5" rx="1" fill="#f8fafc" stroke="#1c1917" stroke-width="0.6"/>
-                                <rect x="-3.6" y="-6.2" width="2.6" height="2.4" rx="0.8" fill="#f5cba7" stroke="#1c1917" stroke-width="0.5"/>
-                            </g>
-                        </g>
-                        <!-- Brazo derecho relajado -->
-                        <rect x="8.8" y="10.2" width="2.1" height="5.6" rx="0.8" fill="#f5cba7" stroke="#1c1917" stroke-width="0.5"/>
-                        <!-- Piernas y pantalón oscuro -->
-                        <rect x="1.8" y="17.2" width="2.9" height="5.4" fill="#273244" stroke="#111827" stroke-width="0.5"/>
-                        <rect x="5.2" y="17.2" width="2.9" height="5.4" fill="#273244" stroke="#111827" stroke-width="0.5"/>
-                        <!-- Zapatos oscuros -->
-                        <rect x="1.4" y="22.4" width="3.3" height="1.6" rx="0.5" fill="#18181b"/>
-                        <rect x="5.2" y="22.4" width="3.3" height="1.6" rx="0.5" fill="#18181b"/>
-                        <!-- Camiseta blanca con franja inferior de rayas horizontales azules -->
-                        <rect x="1.2" y="9.4" width="7.6" height="8.0" rx="1" fill="#f8fafc" stroke="#1c1917" stroke-width="0.65"/>
-                        <rect x="1.5" y="13.2" width="7.0" height="1.1" fill="#2563eb"/>
-                        <rect x="1.5" y="14.9" width="7.0" height="1.1" fill="#1d4ed8"/>
-                        <rect x="1.5" y="16.4" width="7.0" height="0.8" fill="#2563eb"/>
-                        <!-- Cabeza con piel cálida clara -->
-                        <rect x="1.6" y="1.6" width="6.8" height="7.4" rx="2.2" fill="#f5cba7" stroke="#1c1917" stroke-width="0.65"/>
-                        <!-- Pelo corto castaño oscuro con entradas sutiles -->
-                        <path d="M 1.6,4.2 L 1.6,2.8 Q 2.4,1.3 5.0,1.3 Q 7.6,1.3 8.4,2.8 L 8.4,4.2 L 7.4,3.3 L 6.6,2.7 L 5.0,2.5 L 3.4,2.7 L 2.6,3.3 Z"
-                              fill="#3d2415"/>
-                        <!-- Ojos pixel -->
-                        <rect x="3.2" y="4.5" width="1.1" height="1.1" fill="#1c1917"/>
-                        <rect x="5.7" y="4.5" width="1.1" height="1.1" fill="#1c1917"/>
-                        <!-- Barba oscura recortada con un toque grisáceo sutil -->
-                        <path d="M 1.8,6.6 L 2.8,6.8 L 3.8,7.4 L 6.2,7.4 L 7.2,6.8 L 8.2,6.6 L 8.0,8.2 Q 5.0,9.4 2.0,8.2 Z"
-                              fill="#3a2316"/>
-                        <rect x="3.0" y="7.6" width="0.9" height="0.7" fill="#9ca3af" opacity="0.85"/>
-                        <rect x="6.1" y="7.8" width="0.8" height="0.6" fill="#9ca3af" opacity="0.8"/>
-                        <!-- Sonrisa amable -->
-                        <rect x="4.1" y="7.1" width="1.8" height="0.7" rx="0.3" fill="#fef3c7"/>
-                    </g>
-
-                    <!-- HIJO (13 años, 19u de altura, justo a su lado derecho) -->
-                    <g transform="translate(13.5, 5)">
-                        <!-- Brazos -->
-                        <rect x="0.2" y="7.8" width="1.8" height="4.8" rx="0.7" fill="#f6cfa9" stroke="#1c1917" stroke-width="0.5"/>
-                        <rect x="8.0" y="7.8" width="1.8" height="4.8" rx="0.7" fill="#f6cfa9" stroke="#1c1917" stroke-width="0.5"/>
-                        <!-- Piernas y pantalón oscuro -->
-                        <rect x="2.1" y="13.4" width="2.6" height="4.3" fill="#1f2937" stroke="#111827" stroke-width="0.5"/>
-                        <rect x="5.2" y="13.4" width="2.6" height="4.3" fill="#1f2937" stroke="#111827" stroke-width="0.5"/>
-                        <!-- Zapatillas -->
-                        <rect x="1.8" y="17.6" width="3.0" height="1.4" rx="0.5" fill="#18181b"/>
-                        <rect x="5.2" y="17.6" width="3.0" height="1.4" rx="0.5" fill="#18181b"/>
-                        <!-- Camiseta azul marino con diminuto detalle blanco en el pecho -->
-                        <rect x="1.6" y="7.2" width="6.8" height="6.4" rx="1" fill="#1e3a6e" stroke="#0f172a" stroke-width="0.65"/>
-                        <rect x="5.6" y="9.1" width="1.5" height="1.5" rx="0.3" fill="#f8fafc"/>
-                        <!-- Cabeza con piel cálida clara -->
-                        <rect x="1.9" y="1.0" width="6.2" height="6.1" rx="2.0" fill="#f6cfa9" stroke="#1c1917" stroke-width="0.65"/>
-                        <!-- Pelo castaño claro / rubio oscuro con flequillo despeinado hacia delante -->
-                        <path d="M 1.6,3.4 Q 1.6,0.4 5.0,0.4 Q 8.4,0.4 8.4,3.4 L 7.5,2.6 L 6.7,3.5 L 5.6,2.4 L 4.5,3.6 L 3.4,2.5 L 2.4,3.4 Z"
-                              fill="#a6743c" stroke="#5c3d1e" stroke-width="0.45" stroke-linejoin="round"/>
-                        <!-- Ojos simpáticos -->
-                        <rect x="3.3" y="4.1" width="1.0" height="1.0" fill="#1c1917"/>
-                        <rect x="5.7" y="4.1" width="1.0" height="1.0" fill="#1c1917"/>
-                        <!-- Sonrisa -->
-                        <path d="M 3.9,5.6 Q 5.0,6.4 6.1,5.6" fill="none" stroke="#7c2d12" stroke-width="0.7" stroke-linecap="round"/>
-                    </g>
-                </g>
-            </a>
+            <!-- 16. EASTER EGG SECRETO CLICABLE — PADRE (45) Y HERMANO (13) EN LA PUERTA DE LLEGADAS (100% SVG 16-BIT) -->
+            <!-- Integrado a escala arquitectónica sutil (24u padre / 19u hermano) sin icono ni cartel indicador -->
+            <?php
+            $familyEasterEggConfig = [
+                'x' => 310,
+                'y' => 382,
+                'scale' => 1.0,
+                'variant' => 'classic',
+                'href' => '#smw-mission-poi-panel',
+                'poi_id' => 'arrivals-welcome',
+                'icon' => '👋',
+                'title' => 'Llegadas · Comité de Bienvenida',
+                'aria_label' => 'Saludar a las dos personas en la puerta de llegadas',
+                'class_extra' => 'smw-ap-easter-egg',
+                'shadow_color' => '#183d1f',
+            ];
+            require dirname(__DIR__, 2) . '/components/family_easter_egg.php';
+            ?>
 
             <!-- 17. CARTEL DE BIENVENIDA DE MADERA (ESQUINA INFERIOR IZQUIERDA) -->
             <g transform="translate(16, 464)" aria-hidden="true">

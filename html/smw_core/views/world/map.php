@@ -172,6 +172,8 @@ foreach ($missions as $mCandidate) {
 
             <!-- Playas doradas del Sur y Costa Adeje -->
             <path d="M 245,522 Q 350,602 490,618 Q 575,612 632,566" fill="none" stroke="#fde047" stroke-width="15" stroke-linecap="round" opacity="0.82"/>
+            <!-- Calita soleada en la costa este -->
+            <path d="M 738,376 Q 724,414 704,448" fill="none" stroke="#fde047" stroke-width="10" stroke-linecap="round" opacity="0.72"/>
 
             <!-- Acantilados de Los Gigantes -->
             <polygon points="164,424 198,370 236,392 216,458 182,456" fill="#475569" stroke="#1e293b" stroke-width="2.5"/>
@@ -288,7 +290,44 @@ foreach ($missions as $mCandidate) {
                     </text>
                 </a>
             <?php endforeach; ?>
+
+            <?php if ($worldSlug === 'tenerife'): ?>
+                <!-- Easter egg secreto clicable: Padre (45) y Hermano (13) en la costa soleada de Tenerife -->
+                <?php
+                $familyEasterEggConfig = [
+                    'x' => 686,
+                    'y' => 394,
+                    'scale' => 0.96,
+                    'variant' => 'classic',
+                    'href' => '#smw-world-poi-panel',
+                    'poi_id' => 'tenerife-coast-welcome',
+                    'icon' => '👋',
+                    'title' => 'Costa de Tenerife · Saludo Especial',
+                    'aria_label' => 'Saludar a las dos personas en la costa de Tenerife',
+                    'class_extra' => 'smw-world-easter-egg',
+                    'shadow_color' => '#713f12',
+                ];
+                require dirname(__DIR__) . '/components/family_easter_egg.php';
+                ?>
+            <?php endif; ?>
         </svg>
+    </div>
+
+    <!-- Cuadro de diálogo flotante retro 16-bit para easter eggs del mapa del mundo -->
+    <div id="smw-world-poi-panel" class="smw-world-poi-panel" role="status" aria-live="polite" hidden>
+        <div class="smw-world-poi-content">
+            <span id="smw-world-poi-icon" class="smw-world-poi-icon" aria-hidden="true">👋</span>
+            <div class="smw-world-poi-copy">
+                <strong id="smw-world-poi-title" class="smw-world-poi-title"></strong>
+                <p id="smw-world-poi-text" class="smw-world-poi-text"></p>
+            </div>
+        </div>
+        <button type="button"
+                id="smw-world-poi-close"
+                class="smw-btn smw-btn-ghost smw-btn-sm smw-world-poi-close"
+                aria-label="Cerrar mensaje">
+            ✕
+        </button>
     </div>
 
     <!-- Modal accesible de Sellos -->

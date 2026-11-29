@@ -10,6 +10,12 @@
     var stampsModal = document.getElementById('smw-stamps-modal');
     var stampsCloseBtn = document.getElementById('smw-stamps-close-btn');
 
+    var poiPanel = document.getElementById('smw-world-poi-panel');
+    var poiIcon = document.getElementById('smw-world-poi-icon');
+    var poiTitle = document.getElementById('smw-world-poi-title');
+    var poiText = document.getElementById('smw-world-poi-text');
+    var poiCloseBtn = document.getElementById('smw-world-poi-close');
+
     var fullscreenBtn = document.getElementById('smw-map-fullscreen-btn');
     var exitRotateBtn = document.getElementById('smw-map-exit-rotate-btn');
 
@@ -21,6 +27,130 @@
     var isCssFullscreen = false;
     var isRotatedFallback = false;
     var lastFocusedBeforeModal = null;
+    var activePoiTrigger = null;
+
+    /* ----------------------------------------------------------------------
+       Diálogo flotante de easter eggs del mapa (estrictamente con textContent)
+       ---------------------------------------------------------------------- */
+
+    function parsePoiMessages(triggerEl) {
+        var raw = triggerEl.getAttribute('data-poi-messages');
+        if (!raw) {
+            return null;
+        }
+        try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                var valid = [];
+                for (var i = 0; i < parsed.length; i++) {
+                    if (typeof parsed[i] === 'string' && parsed[i].trim() !== '') {
+                        valid.push(parsed[i]);
+                    }
+                }
+                if (valid.length > 0) {
+                    return valid;
+                }
+            }
+        } catch (e) {
+            // Respaldo seguro al atributo data-poi-message
+        }
+        return null;
+    }
+
+    function pickPoiMessage(triggerEl) {
+        var messages = parsePoiMessages(triggerEl);
+        if (!messages) {
+            return triggerEl.getAttribute('data-poi-message') || '';
+        }
+        if (messages.length === 1) {
+            return messages[0];
+        }
+        var lastIdx = typeof triggerEl._smwLastMsgIdx === 'number' ? triggerEl._smwLastMsgIdx : -1;
+        var nextIdx = Math.floor(Math.random() * messages.length);
+        if (nextIdx === lastIdx) {
+            nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (messages.length - 1))) % messages.length;
+        }
+        triggerEl._smwLastMsgIdx = nextIdx;
+        return messages[nextIdx];
+    }
+
+    function isPoiOpen() {
+        return !!(poiPanel && !poiPanel.hidden);
+    }
+
+    function showPoi(triggerEl) {
+        if (!poiPanel || !poiTitle || !poiText || !triggerEl) {
+            return;
+        }
+        var title = triggerEl.getAttribute('data-poi-title') || 'Isla de Tenerife';
+        var message = pickPoiMessage(triggerEl);
+        var icon = triggerEl.getAttribute('data-poi-icon') || '👋';
+
+        if (poiIcon) {
+            poiIcon.textContent = icon;
+        }
+        poiTitle.textContent = title;
+        poiText.textContent = message;
+        poiPanel.hidden = false;
+
+        poiPanel.classList.remove('is-refreshing');
+        void poiPanel.offsetWidth;
+        poiPanel.classList.add('is-refreshing');
+
+        if (activePoiTrigger && activePoiTrigger !== triggerEl) {
+            activePoiTrigger.classList.remove('is-active');
+        }
+        activePoiTrigger = triggerEl;
+        activePoiTrigger.classList.add('is-active');
+    }
+
+    function hidePoi(restoreFocus) {
+        if (!isPoiOpen()) {
+            return;
+        }
+        poiPanel.hidden = true;
+        poiPanel.classList.remove('is-refreshing');
+        if (activePoiTrigger) {
+            activePoiTrigger.classList.remove('is-active');
+            if (restoreFocus && typeof activePoiTrigger.focus === 'function') {
+                activePoiTrigger.focus();
+            }
+            activePoiTrigger = null;
+        }
+    }
+
+    function activatePoi(triggerEl) {
+        if (activePoiTrigger === triggerEl && isPoiOpen()) {
+            var multiMessages = parsePoiMessages(triggerEl);
+            if (multiMessages && multiMessages.length > 1) {
+                showPoi(triggerEl);
+                return;
+            }
+            hidePoi(false);
+            return;
+        }
+        showPoi(triggerEl);
+    }
+
+    var worldPoiTriggers = stageEl.querySelectorAll('.smw-map-easter-egg, .smw-world-easter-egg');
+    Array.prototype.forEach.call(worldPoiTriggers, function (el) {
+        el.addEventListener('click', function (event) {
+            event.preventDefault();
+            activatePoi(el);
+        });
+        el.addEventListener('keydown', function (event) {
+            if (event.key === ' ' || event.key === 'Enter') {
+                event.preventDefault();
+                activatePoi(el);
+            }
+        });
+    });
+
+    if (poiCloseBtn) {
+        poiCloseBtn.addEventListener('click', function () {
+            hidePoi(true);
+        });
+    }
 
     /* ----------------------------------------------------------------------
        Modal accesible de sellos
@@ -34,6 +164,7 @@
         if (!stampsModal) {
             return;
         }
+        hidePoi(false);
         lastFocusedBeforeModal = document.activeElement;
         stampsModal.hidden = false;
         document.body.classList.add('smw-modal-open');
@@ -304,6 +435,10 @@
         }
         if (isStampsModalOpen()) {
             closeStampsModal();
+            return;
+        }
+        if (isPoiOpen()) {
+            hidePoi(true);
             return;
         }
         if (isCssFullscreen) {

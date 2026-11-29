@@ -35,6 +35,47 @@
        Diálogo flotante de POIs y easter eggs (estrictamente con textContent)
        ---------------------------------------------------------------------- */
 
+    function parsePoiMessages(triggerEl) {
+        var raw = triggerEl.getAttribute('data-poi-messages');
+        if (!raw) {
+            return null;
+        }
+        try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                var valid = [];
+                for (var i = 0; i < parsed.length; i++) {
+                    if (typeof parsed[i] === 'string' && parsed[i].trim() !== '') {
+                        valid.push(parsed[i]);
+                    }
+                }
+                if (valid.length > 0) {
+                    return valid;
+                }
+            }
+        } catch (e) {
+            // Respaldo seguro al atributo data-poi-message
+        }
+        return null;
+    }
+
+    function pickPoiMessage(triggerEl) {
+        var messages = parsePoiMessages(triggerEl);
+        if (!messages) {
+            return triggerEl.getAttribute('data-poi-message') || '';
+        }
+        if (messages.length === 1) {
+            return messages[0];
+        }
+        var lastIdx = typeof triggerEl._smwLastMsgIdx === 'number' ? triggerEl._smwLastMsgIdx : -1;
+        var nextIdx = Math.floor(Math.random() * messages.length);
+        if (nextIdx === lastIdx) {
+            nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (messages.length - 1))) % messages.length;
+        }
+        triggerEl._smwLastMsgIdx = nextIdx;
+        return messages[nextIdx];
+    }
+
     function isPoiOpen() {
         return !!(poiPanel && !poiPanel.hidden);
     }
@@ -44,7 +85,7 @@
             return;
         }
         var title = triggerEl.getAttribute('data-poi-title') || missionName;
-        var message = triggerEl.getAttribute('data-poi-message') || '';
+        var message = pickPoiMessage(triggerEl);
         var icon = triggerEl.getAttribute('data-poi-icon') || '🗺️';
 
         if (poiIcon) {
@@ -53,6 +94,10 @@
         poiTitle.textContent = title;
         poiText.textContent = message;
         poiPanel.hidden = false;
+
+        poiPanel.classList.remove('is-refreshing');
+        void poiPanel.offsetWidth;
+        poiPanel.classList.add('is-refreshing');
 
         if (activePoiTrigger && activePoiTrigger !== triggerEl) {
             activePoiTrigger.classList.remove('is-active');
@@ -66,6 +111,7 @@
             return;
         }
         poiPanel.hidden = true;
+        poiPanel.classList.remove('is-refreshing');
         if (activePoiTrigger) {
             activePoiTrigger.classList.remove('is-active');
             if (restoreFocus && typeof activePoiTrigger.focus === 'function') {
@@ -77,13 +123,18 @@
 
     function togglePoi(triggerEl) {
         if (activePoiTrigger === triggerEl && isPoiOpen()) {
+            var multiMessages = parsePoiMessages(triggerEl);
+            if (multiMessages && multiMessages.length > 1) {
+                showPoi(triggerEl);
+                return;
+            }
             hidePoi(false);
             return;
         }
         showPoi(triggerEl);
     }
 
-    var poiTriggers = stageEl.querySelectorAll('.smw-map-poi, .smw-map-easter-egg, .smw-ap-poi, .smw-ap-easter-egg, .smw-hr-poi');
+    var poiTriggers = stageEl.querySelectorAll('.smw-map-poi, .smw-map-easter-egg, .smw-ap-poi, .smw-ap-easter-egg, .smw-hr-poi, .smw-hr-easter-egg');
     Array.prototype.forEach.call(poiTriggers, function (el) {
         el.addEventListener('click', function (event) {
             event.preventDefault();

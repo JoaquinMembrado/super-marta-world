@@ -633,6 +633,24 @@ $umbrellas = [
                 <?php endforeach; ?>
             </g>
 
+            <!-- 14b. EASTER EGG SECRETO CLICABLE — PADRE (45) Y HERMANO (13) EN MODO RESORT JUNTO A TORRE NIRVANA -->
+            <?php
+            $familyEasterEggConfig = [
+                'x' => 312,
+                'y' => 464,
+                'scale' => 1.0,
+                'variant' => 'resort',
+                'href' => '#smw-mission-poi-panel',
+                'poi_id' => 'hardrock-welcome',
+                'icon' => '🕶️',
+                'title' => 'Torre Nirvana · Comité de Bienvenida',
+                'aria_label' => 'Saludar a las dos personas frente a la entrada de Torre Nirvana',
+                'class_extra' => 'smw-hr-easter-egg',
+                'shadow_color' => '#785a28',
+            ];
+            require dirname(__DIR__, 2) . '/components/family_easter_egg.php';
+            ?>
+
             <!-- 15. CARTEL DE BIENVENIDA DE MADERA (ESQUINA INFERIOR IZQUIERDA) -->
             <g transform="translate(18, 462)" aria-hidden="true">
                 <!-- Espuma sutil en la base de los postes (continuidad visual en pantallas 4:3) -->
