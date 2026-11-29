@@ -34,7 +34,9 @@ use SMW\Security\AuthTokenService;
 use SMW\Security\Csrf;
 use SMW\Security\PasswordHasher;
 use SMW\Security\Sanitizer;
+use SMW\Services\AdminInvitationService;
 use SMW\Services\AuditLogger;
+use SMW\Services\InvitationService;
 use SMW\Validators\BirthDateValidator;
 use SMW\Validators\NicknameValidator;
 
@@ -137,6 +139,17 @@ $assert($tokenService->verifyAccessToken($tampered, $fixedNow + 3600) === null, 
 $assert($tokenService->verifyAccessToken($issued['token'], $fixedNow + 86401) === null, 'AuthTokenService rechaza Access Token caducado tras 1 día');
 $expiredClaims = $tokenService->verifyAccessToken($issued['token'], $fixedNow + 86401, true);
 $assert(is_array($expiredClaims) && $expiredClaims['fid'] === $familyId, 'AuthTokenService permite extraer family_id de token caducado para revocación');
+
+// 6b. Constantes de invitaciones simplificadas y metadatos de estado en admin
+$assert(
+    InvitationService::USER_DEFAULT_MAX_USES === 5 && InvitationService::USER_DEFAULT_TTL_DAYS === 14,
+    'InvitationService fija valores por defecto de jugador en 5 usos y 14 días'
+);
+$adminStatusMap = AdminInvitationService::statusMetaMap();
+$assert(
+    isset($adminStatusMap['active'], $adminStatusMap['exhausted'], $adminStatusMap['expired'], $adminStatusMap['revoked']),
+    'AdminInvitationService define metadatos para los 4 estados de invitación'
+);
 
 // 7. Comprobación opcional de esquema en MySQL si la BD es alcanzable
 if ($db->ping()) {

@@ -138,7 +138,8 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
         <span class="adm-kpi-label">Invitaciones utilizadas</span>
         <strong class="adm-kpi-value"><?= (int) ($kpis['invitations_used'] ?? 0) ?></strong>
         <span class="adm-kpi-sub">
-            de <?= (int) ($kpis['invitations_created'] ?? 0) ?> códigos creados
+            de <?= (int) ($kpis['invitations_created'] ?? 0) ?> códigos creados ·
+            <a href="/merengue/invitations" class="adm-inline-link">Gestionar →</a>
         </span>
     </article>
 

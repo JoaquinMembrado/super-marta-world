@@ -446,4 +446,77 @@
         syncSegmentPanel();
         updateFilterAndCount();
     });
+
+    // 6. Copiado rápido al portapapeles en vistas administrativas (p. ej. enlace de invitación)
+    document.addEventListener('click', function (event) {
+        var copyBtn = event.target.closest('[data-admin-copy-text]');
+        if (!copyBtn) {
+            return;
+        }
+        var text = copyBtn.getAttribute('data-admin-copy-text') || '';
+        if (!text) {
+            return;
+        }
+        var container = copyBtn.parentElement;
+        var feedback = container ? container.querySelector('.adm-copy-feedback') : null;
+
+        function setCopyFeedback(msg) {
+            if (!feedback) {
+                return;
+            }
+            feedback.textContent = msg;
+            window.setTimeout(function () {
+                if (feedback.textContent === msg) {
+                    feedback.textContent = '';
+                }
+            }, 2600);
+        }
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function () {
+                setCopyFeedback('Enlace copiado');
+            }).catch(function () {
+                setCopyFeedback('No se pudo copiar');
+            });
+            return;
+        }
+
+        try {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            setCopyFeedback('Enlace copiado');
+        } catch (e) {
+            setCopyFeedback('No se pudo copiar');
+        }
+    });
+
+    // 7. Confirmación segura y protección anti-doble envío para acciones administrativas (p. ej. revocar invitación)
+    document.querySelectorAll('[data-admin-confirm-form]').forEach(function (confirmForm) {
+        confirmForm.addEventListener('submit', function (event) {
+            if (confirmForm.getAttribute('data-submitting') === '1') {
+                event.preventDefault();
+                return;
+            }
+            var msg = confirmForm.getAttribute('data-confirm-message') || '¿Confirmar esta acción?';
+            if (!window.confirm(msg)) {
+                event.preventDefault();
+                return;
+            }
+            confirmForm.setAttribute('data-submitting', '1');
+            confirmForm.querySelectorAll('button[type="submit"]').forEach(function (btn) {
+                btn.disabled = true;
+                var label = btn.getAttribute('data-submitting-label');
+                if (label) {
+                    btn.textContent = label;
+                }
+            });
+        });
+    });
 })();

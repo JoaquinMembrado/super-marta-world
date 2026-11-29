@@ -13,6 +13,8 @@ use SMW\Core\Database;
 final class InvitationService
 {
     private const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    public const USER_DEFAULT_MAX_USES = 5;
+    public const USER_DEFAULT_TTL_DAYS = 14;
 
     public function __construct(
         private readonly Database $database,
@@ -162,10 +164,9 @@ final class InvitationService
     public function createInvitation(int $userId, int $maxUses, ?int $ttlDays, ?string $ipAddress = null): array
     {
         $maxActive = max(1, (int) $this->config->get('invitations.max_active_per_user', 10));
-        $maxTotal = max($maxActive, (int) $this->config->get('invitations.max_total_per_user', 25));
-        $maxUsesLimit = max(1, (int) $this->config->get('invitations.max_uses_per_code', 5));
+        $maxUsesLimit = max(self::USER_DEFAULT_MAX_USES, (int) $this->config->get('invitations.max_uses_per_code', self::USER_DEFAULT_MAX_USES));
         $allowNoExp = (bool) $this->config->get('invitations.allow_no_expiration', true);
-        $maxTtlDays = max(1, (int) $this->config->get('invitations.max_ttl_days', 90));
+        $maxTtlDays = max(self::USER_DEFAULT_TTL_DAYS, (int) $this->config->get('invitations.max_ttl_days', 90));
 
         if ($maxUses < 1 || $maxUses > $maxUsesLimit) {
             return ['ok' => false, 'error' => "El número de usos debe estar entre 1 y {$maxUsesLimit}."];
@@ -192,19 +193,13 @@ final class InvitationService
             $activeStmt = $pdo->prepare(
                 "SELECT COUNT(*) FROM invitations
                  WHERE inviter_user_id = :uid AND status = 'active'
+                   AND usage_count < max_uses
                    AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())"
             );
             $activeStmt->execute(['uid' => $userId]);
             if ((int) $activeStmt->fetchColumn() >= $maxActive) {
                 $pdo->rollBack();
-                return ['ok' => false, 'error' => "Has alcanzado el máximo de {$maxActive} invitaciones activas."];
-            }
-
-            $totalStmt = $pdo->prepare('SELECT COUNT(*) FROM invitations WHERE inviter_user_id = :uid');
-            $totalStmt->execute(['uid' => $userId]);
-            if ((int) $totalStmt->fetchColumn() >= $maxTotal) {
-                $pdo->rollBack();
-                return ['ok' => false, 'error' => "Has alcanzado el límite total de {$maxTotal} invitaciones generadas."];
+                return ['ok' => false, 'error' => "Has alcanzado el máximo de {$maxActive} invitaciones activas a la vez. Espera a que se utilicen o caduquen para generar más."];
             }
 
             $codeDisplay = $this->generateUniqueCode($pdo);
@@ -250,8 +245,8 @@ final class InvitationService
      */
     public function revokeInvitation(int $userId, int $invitationId, ?string $ipAddress = null): array
     {
-        if (!(bool) $this->config->get('invitations.allow_creator_revoke', true)) {
-            return ['ok' => false, 'error' => 'La revocación de invitaciones no está habilitada.'];
+        if (!(bool) $this->config->get('invitations.allow_creator_revoke', false)) {
+            return ['ok' => false, 'error' => 'La revocación de invitaciones está reservada al administrador.'];
         }
 
         $pdo = $this->database->getConnection();

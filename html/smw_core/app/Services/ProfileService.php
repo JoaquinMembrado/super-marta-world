@@ -73,6 +73,13 @@ final class ProfileService
         $invitationsCount = (int) $invCountStmt->fetchColumn();
         $invCountStmt->closeCursor();
 
+        $invitedCountStmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM invitation_uses WHERE inviter_user_id = :uid'
+        );
+        $invitedCountStmt->execute(['uid' => $userId]);
+        $invitedFriendsCount = (int) $invitedCountStmt->fetchColumn();
+        $invitedCountStmt->closeCursor();
+
         $timezone = (string) $this->config->get('app.timezone', BirthDateValidator::DEFAULT_TIMEZONE);
         $birthDate = is_string($profile['birth_date'] ?? null) && trim($profile['birth_date']) !== ''
             ? trim($profile['birth_date'])
@@ -84,6 +91,7 @@ final class ProfileService
         $profile['avatar_url'] = $this->resolveAvatarUrl((string) $profile['avatar_key']);
         $profile['friends_count'] = $friendsCount;
         $profile['invitations_count'] = $invitationsCount;
+        $profile['invited_friends_count'] = $invitedFriendsCount;
 
         $profile['future_modules'] = [
             'progress' => 'pending_phase',

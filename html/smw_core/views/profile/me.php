@@ -55,7 +55,7 @@ $playerId = (string) ($profile['player_id'] ?? '');
                     <?php endif; ?>
                 </li>
                 <li><strong>Amigos actuales:</strong> <?= (int) ($profile['friends_count'] ?? 0) ?></li>
-                <li><strong>Invitaciones generadas:</strong> <?= (int) ($profile['invitations_count'] ?? 0) ?></li>
+                <li><strong>Amigos invitados:</strong> <?= (int) ($profile['invited_friends_count'] ?? 0) ?></li>
             </ul>
             <div class="smw-actions">
                 <a href="/profile/edit" class="smw-btn smw-btn-primary">Editar perfil</a>

@@ -66,7 +66,7 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
   - `X-Robots-Tag: noindex, nofollow`
 - **Service Worker (`html/sw.js`):** `/merengue` y `/merengue/*` están excluidos explícitamente en `isExcludedPath()`. Ninguna vista ni JSON administrativo pasa por caché del Service Worker.
 - **CSP estricta (`script-src 'self'`):** sin scripts inline, sin manejadores `onclick="..."` y sin librerías externas desde CDN. Toda la interfaz y los grafos SVG interactivos residen en `html/assets/js/smw-admin.js` y `html/assets/js/smw-admin-graphs.js`.
-- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed`, `admin_push_test_sent`, `admin_mission_unlocked`, `admin_mission_unlock_revoked`, `admin_world_levels_unlocked`, `admin_world_levels_revoked`, `admin_bulk_levels_unlocked`, `admin_bulk_levels_revoked` y `admin_level_unlock_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
+- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_invitation_revoked`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed`, `admin_push_test_sent`, `admin_mission_unlocked`, `admin_mission_unlock_revoked`, `admin_world_levels_unlocked`, `admin_world_levels_revoked`, `admin_bulk_levels_unlocked`, `admin_bulk_levels_revoked` y `admin_level_unlock_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
 
 ---
 
@@ -314,7 +314,23 @@ html/smw_core/database/migrations/011_admin_mission_unlocks.sql
 
 ---
 
-## 10. Privacidad de menores y uso responsable
+## 10. Gestión centralizada de invitaciones (`/merengue/invitations`)
+
+Para simplificar la experiencia de los jugadores (que en `/invitations` generan códigos fijos de **5 usos** y **14 días**, los comparten al instante y se olvidan), la visibilidad del histórico completo y la revocación residen exclusivamente en `/merengue/invitations` (sin necesidad de migración SQL adicional):
+
+- **Navegación y accesos directos:** enlace `🎟️ Invitaciones` en `views/layouts/admin.php`, acceso directo desde el KPI de invitaciones en `/merengue/users` y enlace filtrado `Ver códigos →` en la ficha de cada usuario (`/merengue/users/{id}`).
+- **Sincronización sin Cron (`AdminInvitationService::syncStaleStatuses()`):** al cargar la sección, las invitaciones `active` cuyo plazo `expires_at <= UTC_TIMESTAMP()` pasan a `expired` y las que tengan `usage_count >= max_uses` pasan a `exhausted`.
+- **KPIs y filtros combinables (`GET /merengue/invitations`):**
+  - Indicadores de Total generadas, Activas, Agotadas, Caducadas, Revocadas y Registros realizados.
+  - Filtros por estado (`active`, `exhausted`, `expired`, `revoked`), creador (`creator_id`), búsqueda libre (`code_display`, `nickname` o `player_id` del creador) y paginación sin N+1.
+  - Detalle de usos mostrando cada jugador registrado con ese código (enlace directo a `/merengue/users/{id}`, `player_id` y fecha en `Europe/Madrid`) y botón de copiado rápido del enlace en las invitaciones activas.
+- **Revocación administrativa (`POST /merengue/invitations/{id}/revoke`):**
+  - Exige sesión de administrador, token CSRF (`Csrf::validate()`), *rate limiting* (`rate_limits.admin_invitation_action`: `60` operaciones / `600 s`) y confirmación en cliente (`data-admin-confirm-form`).
+  - Marca la invitación como `revoked` con `revoked_at = UTC_TIMESTAMP()` dentro de una transacción con bloqueo `FOR UPDATE`, conserva intactos los registros en `invitation_uses` y el linaje de los jugadores ya registrados, no envía avisos ni correos al menor y registra `admin_invitation_revoked` en `audit_logs` sin PII.
+
+---
+
+## 11. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 

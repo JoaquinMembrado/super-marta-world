@@ -1,6 +1,5 @@
 <?php
 declare(strict_types=1);
-/** @var array<int, array<string, mixed>> $invitations */
 /** @var array<int, string> $errors */
 /** @var string|null $successMessage */
 /** @var string|null $warningMessage */
@@ -8,40 +7,24 @@ declare(strict_types=1);
 /** @var string|null $createdInviteUrl */
 /** @var array<string, string> $old */
 /** @var bool $mailConfigured */
-/** @var array<string, mixed> $rules */
 /** @var array<string, mixed> $currentUser */
 /** @var string $csrfField */
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$invStatusLabels = [
-    'active' => 'Activa',
-    'exhausted' => 'Agotada',
-    'expired' => 'Caducada',
-    'revoked' => 'Revocada',
-];
-$invStatusClasses = [
-    'active' => 'smw-pill-ok',
-    'exhausted' => '',
-    'expired' => 'smw-pill-warn',
-    'revoked' => 'smw-pill-warn',
-];
 $inviterName = (string) ($currentUser['nickname'] ?? 'Un jugador');
 $sharePrefix = '¡Hola! Te invito a jugar conmigo en Super Marta World. Entra con este enlace y tu código ya estará completado: ';
 $buildWhatsappUrl = static fn (string $inviteUrl): string => 'https://wa.me/?text=' . rawurlencode($sharePrefix . $inviteUrl);
 
-$oldMaxUses = (string) ($old['max_uses'] ?? '1');
-$oldTtlDays = (string) ($old['ttl_days'] ?? '14');
 $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
-$maxUsesLimit = (int) ($rules['maxUsesPerCode'] ?? 5);
 ?>
 <section class="smw-card">
     <div class="smw-page-nav-row">
-        <h1 class="smw-title" style="margin:0;">Mis invitaciones</h1>
+        <h1 class="smw-title" style="margin:0;">Invitar amigos</h1>
         <div class="smw-actions">
             <a href="/worlds/tenerife" class="smw-btn smw-btn-ghost smw-btn-sm">← Mapa de Tenerife</a>
             <a href="/profile" class="smw-btn smw-btn-ghost smw-btn-sm">Mi perfil</a>
         </div>
     </div>
-    <p class="smw-subtitle">Genera códigos y compártelos al instante por enlace directo, móvil, WhatsApp, tarjeta QR o correo electrónico.</p>
+    <p class="smw-subtitle">Genera una invitación y compártela al instante por enlace directo, móvil, WhatsApp, tarjeta QR o correo electrónico.</p>
 
     <?php if ($errors !== []): ?>
         <div class="smw-alert smw-alert-error" role="alert">
@@ -107,30 +90,16 @@ $maxUsesLimit = (int) ($rules['maxUsesPerCode'] ?? 5);
                         data-copy-target="created-invite-code">Copiar código</button>
                 <span class="smw-copy-feedback" aria-live="polite"></span>
             </div>
+            <p class="smw-muted smw-mt-sm" style="margin-bottom:0;">
+                Compártela ahora y listo: cuando tu amigo se registre te avisaremos en <a href="/notifications">Avisos</a> y aparecerá automáticamente en tu lista de <a href="/friends">Amigos</a>.
+            </p>
         </div>
     <?php endif; ?>
 
     <div class="smw-panel smw-mt-sm">
-        <h2>Generar nuevo código</h2>
+        <h2>Generar nueva invitación</h2>
         <form method="post" action="/invitations/create" class="smw-form smw-invite-create-form" data-prevent-double-submit>
             <?= $csrfField ?>
-            <div class="smw-invite-form-row">
-                <div class="smw-field">
-                    <label for="max_uses">Usos máximos (1 - <?= $maxUsesLimit ?>)</label>
-                    <input id="max_uses" name="max_uses" type="number" min="1" max="<?= $maxUsesLimit ?>" value="<?= $e($oldMaxUses) ?>">
-                </div>
-                <div class="smw-field">
-                    <label for="ttl_days">Caducidad</label>
-                    <select id="ttl_days" name="ttl_days">
-                        <option value="7"<?= $oldTtlDays === '7' ? ' selected' : '' ?>>7 días</option>
-                        <option value="14"<?= $oldTtlDays === '14' || $oldTtlDays === '' ? ' selected' : '' ?>>14 días</option>
-                        <option value="30"<?= $oldTtlDays === '30' ? ' selected' : '' ?>>30 días</option>
-                        <?php if (!empty($rules['allowNoExpiration'])): ?>
-                            <option value="never"<?= $oldTtlDays === 'never' ? ' selected' : '' ?>>Sin caducidad</option>
-                        <?php endif; ?>
-                    </select>
-                </div>
-            </div>
             <div class="smw-field smw-field-full">
                 <label for="recipient_email">Enviar por correo electrónico (opcional)</label>
                 <input id="recipient_email" name="recipient_email" type="email" maxlength="190" autocomplete="off"
@@ -144,91 +113,6 @@ $maxUsesLimit = (int) ($rules['maxUsesPerCode'] ?? 5);
                 <button type="submit" class="smw-btn smw-btn-primary" data-submitting-label="Generando...">Generar invitación</button>
             </div>
         </form>
-    </div>
-
-    <div class="smw-panel smw-mt-md">
-        <h2>Códigos generados</h2>
-        <?php if ($invitations === []): ?>
-            <p class="smw-muted">Todavía no has generado ningún código de invitación.</p>
-        <?php else: ?>
-            <div class="smw-list">
-                <?php foreach ($invitations as $inv): ?>
-                    <?php
-                    $invId = (int) $inv['id'];
-                    $status = (string) $inv['status'];
-                    $isActive = $status === 'active';
-                    $codeDisplay = (string) $inv['code_display'];
-                    $inviteUrl = (string) ($inv['invite_url'] ?? '');
-                    $codeId = 'inv-code-' . $invId;
-                    $urlId = 'inv-url-' . $invId;
-                    $statusClass = $invStatusClasses[$status] ?? '';
-                    ?>
-                    <article class="smw-list-item smw-invite-item">
-                        <div class="smw-invite-item-info">
-                            <div class="smw-invite-item-head">
-                                <code id="<?= $codeId ?>"><?= $e($codeDisplay) ?></code>
-                                <span class="smw-pill <?= $e($statusClass) ?>"><?= $e($invStatusLabels[$status] ?? $status) ?></span>
-                            </div>
-                            <?php if ($isActive && $inviteUrl !== ''): ?>
-                                <div class="smw-invite-item-url">
-                                    <code id="<?= $urlId ?>" class="smw-invite-url-code"><?= $e($inviteUrl) ?></code>
-                                </div>
-                            <?php endif; ?>
-                            <div class="smw-muted">
-                                Usos: <?= (int) $inv['usage_count'] ?>/<?= (int) $inv['max_uses'] ?> ·
-                                Caduca: <?= $inv['expires_at'] !== null ? $e((string) $inv['expires_at']) . ' UTC' : 'Sin caducidad' ?>
-                            </div>
-                            <?php if (!empty($inv['uses'])): ?>
-                                <div class="smw-muted">
-                                    Jugadores registrados:
-                                    <?php foreach ($inv['uses'] as $u): ?>
-                                        <a href="/players/<?= $e($u['player_id']) ?>"><?= $e($u['nickname']) ?> (<?= $e($u['player_id']) ?>)</a>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-
-                        <?php if ($isActive): ?>
-                            <div class="smw-share-actions smw-invite-item-actions">
-                                <?php if ($inviteUrl !== ''): ?>
-                                    <button type="button"
-                                            class="smw-btn smw-btn-primary smw-btn-sm smw-share-native-btn"
-                                            data-share-invite
-                                            data-invite-code="<?= $e($codeDisplay) ?>"
-                                            data-invite-url="<?= $e($inviteUrl) ?>"
-                                            data-inviter-name="<?= $e($inviterName) ?>"
-                                            hidden>Compartir</button>
-                                    <a href="<?= $e($buildWhatsappUrl($inviteUrl)) ?>"
-                                       target="_blank"
-                                       rel="noopener noreferrer"
-                                       class="smw-btn smw-btn-whatsapp smw-btn-sm">WhatsApp</a>
-                                    <button type="button"
-                                            class="smw-btn smw-btn-secondary smw-btn-sm"
-                                            data-open-qr
-                                            data-invite-code="<?= $e($codeDisplay) ?>"
-                                            data-invite-url="<?= $e($inviteUrl) ?>"
-                                            data-inviter-name="<?= $e($inviterName) ?>">QR</button>
-                                    <button type="button"
-                                            class="smw-btn smw-btn-ghost smw-btn-sm"
-                                            data-copy-target="<?= $urlId ?>">Copiar enlace</button>
-                                <?php endif; ?>
-                                <button type="button"
-                                        class="smw-btn smw-btn-ghost smw-btn-sm"
-                                        data-copy-target="<?= $codeId ?>">Copiar código</button>
-                                <span class="smw-copy-feedback" aria-live="polite"></span>
-                                <?php if (!empty($rules['allowRevoke'])): ?>
-                                    <form method="post" action="/invitations/revoke" class="smw-inline-form">
-                                        <?= $csrfField ?>
-                                        <input type="hidden" name="invitation_id" value="<?= $invId ?>">
-                                        <button type="submit" class="smw-btn smw-btn-danger smw-btn-sm">Revocar</button>
-                                    </form>
-                                <?php endif; ?>
-                            </div>
-                        <?php endif; ?>
-                    </article>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
     </div>
 </section>
 

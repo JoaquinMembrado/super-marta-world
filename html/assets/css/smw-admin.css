@@ -2874,3 +2874,86 @@ code {
         margin-left: 0;
     }
 }
+
+/* Gestión de invitaciones (/merengue/invitations) */
+.adm-kpi-grid--invitations {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.adm-creator-filter-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.6rem 0.85rem;
+    margin-bottom: 0.85rem;
+    background: var(--adm-primary-soft);
+    border: 1px solid #c7d2fe;
+    border-radius: var(--adm-radius-sm);
+    font-size: 0.86rem;
+}
+
+.adm-invite-code-cell {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.adm-code-strong {
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.adm-row-muted {
+    background: #fafbfc;
+}
+
+.adm-invite-uses-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+    font-size: 0.83rem;
+}
+
+.adm-invite-uses-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.adm-invite-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+}
+
+.adm-copy-feedback {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--adm-success);
+    min-height: 1em;
+}
+
+@media (max-width: 1180px) {
+    .adm-kpi-grid--invitations {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .adm-kpi-grid--invitations {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .adm-invite-uses-list li {
+        justify-content: flex-end;
+    }
+}

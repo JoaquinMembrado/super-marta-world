@@ -124,8 +124,9 @@ final class Mailer
             }
         }
         $safeExpiration = htmlspecialchars($expirationText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $usesText = $maxUses === 1 ? '1 uso disponible' : "{$maxUses} usos disponibles";
-        $safeUsesText = htmlspecialchars($usesText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $expirationLineHtml = $expiresAtUtc !== null && trim($expiresAtUtc) !== ''
+            ? "<p style=\"font-size:13px;color:#cbd5e1;line-height:1.5;\"><strong>Válida hasta:</strong> {$safeExpiration}</p>"
+            : '';
 
         $subject = "{$rawAppName} — ¡{$rawNick} te ha invitado a jugar!";
         $body = "<!DOCTYPE html><html lang=\"es\"><body style=\"font-family:Arial,sans-serif;background:#121629;color:#f4f7ff;padding:24px;margin:0;\">"
@@ -138,7 +139,7 @@ final class Mailer
             . "<div style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px;\">Tu código de invitación (también puedes introducirlo manualmente en <a href=\"{$safeRegisterUrl}\" style=\"color:#38bdf8;\">super-marta-world.com/register</a>):</div>"
             . "<div style=\"font-family:'Courier New',Courier,monospace;font-size:20px;font-weight:bold;color:#f7c948;letter-spacing:1px;\">{$safeCode}</div>"
             . "</div>"
-            . "<p style=\"font-size:13px;color:#cbd5e1;line-height:1.5;\"><strong>Caducidad:</strong> {$safeExpiration} &middot; <strong>Capacidad:</strong> {$safeUsesText}</p>"
+            . $expirationLineHtml
             . "<p style=\"font-size:12px;color:#cbd5e1;word-break:break-all;line-height:1.5;\">Si el botón no funciona, copia y pega este enlace en tu navegador:<br>{$safeInviteUrl}</p>"
             . "<hr style=\"border:0;border-top:1px solid #334155;margin:18px 0;\">"
             . "<p style=\"font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:0;\">Si no esperabas este mensaje, puedes ignorarlo con tranquilidad. Por privacidad, {$safeAppName} no almacena tu dirección de correo electrónico salvo que decidas registrarte.</p>"

@@ -1,9 +1,15 @@
 # Sistema de Invitaciones
 
-## 1. Funcionamiento general
-- Gestionado desde `/invitations` (`GET /invitations`, `POST /invitations/create`, `POST /invitations/revoke`).
-- Cada código sigue el formato `SMW-XXXX-XXXX` generado con `random_int()` y almacenado con `code_hash` (SHA-256) y `code_display` para consulta, enlace compartible y copiado por el creador.
-- Durante el registro, `InvitationService::lockAndValidateForRegistration()` bloquea la fila (`SELECT ... FOR UPDATE`) para impedir que registros simultáneos consuman más usos de los permitidos.
+## 1. Funcionamiento general (flujo simplificado para jugadores)
+- **Área de jugador (`/invitations`):** `GET /invitations` y `POST /invitations/create`.
+  - Flujo **«generar, compartir y olvidar»**: el jugador no elige número de usos ni fecha de caducidad, ni ve un historial de códigos previos ni botones de revocación.
+  - Todas las invitaciones generadas por jugadores se crean en servidor con valores fijos: **`5` usos máximos** (`InvitationService::USER_DEFAULT_MAX_USES`) y **`14` días de caducidad** (`InvitationService::USER_DEFAULT_TTL_DAYS`), ignorando cualquier parámetro distinto enviado por POST.
+  - Cada código sigue el formato `SMW-XXXX-XXXX` generado con `random_int()` y almacenado con `code_hash` (SHA-256) y `code_display`.
+  - Durante el registro, `InvitationService::lockAndValidateForRegistration()` bloquea la fila (`SELECT ... FOR UPDATE`) para impedir que registros simultáneos consuman más usos de los permitidos.
+  - Al completarse un registro con la invitación, el invitador recibe una notificación positiva en `/notifications` (`invitation_used`) y queda vinculado automáticamente como amigo del nuevo jugador.
+- **Gestión administrativa (`/merengue/invitations`):**
+  - El administrador dispone de visibilidad completa del histórico de invitaciones (activas, agotadas, caducadas y revocadas), filtros por estado, creador o código, detalle de jugadores registrados con cada invitación, copiado rápido del enlace en las activas y acción de **Revocar** (`POST /merengue/invitations/{id}/revoke`).
+  - La revocación administrativa es silenciosa para el jugador, conserva intactos los registros históricos de `invitation_uses` y queda registrada en `audit_logs` (`admin_invitation_revoked`) con `actor_admin_id` y sin PII.
 
 ## 2. Enlace corto `/invite/{code}` y previsualización en `/register`
 - Cada invitación activa dispone de un enlace canónico construido con `InvitationService::buildInviteUrl()`:
@@ -15,8 +21,8 @@
   - Si el visitante ya tiene sesión iniciada, redirige directamente a `/worlds/tenerife`.
 - **Metadatos y cabeceras de privacidad:** `/invite/{code}` y `/register?invite=...` incluyen etiquetas Open Graph (`og:title`, `og:description`, `og:image`, `og:url`) para previsualizaciones limpias en WhatsApp/Telegram y devuelven `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store, no-cache, must-revalidate, private` y `Referrer-Policy: no-referrer`.
 
-## 3. Compartición móvil, WhatsApp y Tarjeta QR local (sin terceros)
-- Desde `/invitations` (tanto en el bloque destacado tras generar una invitación como en cada invitación con estado `active`):
+## 3. Compartición inmediata en móvil, WhatsApp y Tarjeta QR local (sin terceros)
+- En `/invitations`, inmediatamente tras generar la invitación (bloque flash PRG *«¡Invitación lista para compartir!»*):
   - **Compartir (nativo):** usa `Web Share API` (`navigator.share({ title, text, url })`) cuando el dispositivo lo soporta, sin duplicar la URL en el texto. Se oculta automáticamente en navegadores sin soporte.
   - **WhatsApp:** enlace directo `https://wa.me/?text=...` pre-formado en servidor (funciona incluso sin JavaScript).
   - **Tarjeta QR descargable (`smw-qr.js` + `smw-invitations.js`):**
@@ -24,22 +30,20 @@
     - Renderizada en `<canvas>` a alta resolución (`900 × 1140` px) con estética 16-bit de Super Marta World, emblema central `merengue-cap` (<= 20% del área de la matriz), *quiet zone* >= 4 módulos, pie visible con **`super-marta-world.com`** y el código `SMW-XXXX-XXXX`.
     - Permite descargar el PNG (`super-marta-world-invitacion-SMW-XXXX-XXXX.png`) y, en dispositivos compatibles (`navigator.canShare({ files })`), compartir directamente la imagen PNG.
   - **Copiar enlace** y **Copiar código** con confirmación accesible `aria-live="polite"`.
-- Las invitaciones `exhausted`, `expired` o `revoked` ocultan todas las acciones de compartición y QR.
 
 ## 4. Envío opcional por correo electrónico (cero retención de PII)
-- El formulario `POST /invitations/create` incluye un campo opcional `recipient_email` para crear y enviar la invitación por correo en un solo paso (`Mailer::sendInvitationEmail()`).
+- El formulario `POST /invitations/create` mantiene el campo opcional `recipient_email` para crear y enviar la invitación por correo en un solo paso (`Mailer::sendInvitationEmail()`).
 - Antes de crear el código en base de datos se validan: formato RFC del correo (rechazando `\r`, `\n`, `\0`), disponibilidad del transporte SMTP (`Mailer::isReady()`) y límites dedicados `invitation_email_cooldown` (1 / 30 s) e `invitation_email_send` (5 / hora) por usuario.
 - Si el envío SMTP falla una vez creado el código, la invitación se conserva y se muestra en pantalla junto con su enlace y QR con un aviso claro.
 - **Privacidad estricta:** la dirección de correo destinataria **nunca** se guarda en MySQL (`invitations`, `audit_logs.metadata_json`), ni en `storage/logs/*.log`, ni en los mensajes flash de sesión. En `audit_logs` solo se registra `invitation_email_sent` o `invitation_email_failed` con `{"channel":"email"}`.
 
 ## 5. Reglas configurables (`config.example.php` / `config.local.php`)
-- `invitations.max_active_per_user`: máximo de invitaciones activas simultáneas por jugador (por defecto `10`).
-- `invitations.max_total_per_user`: máximo histórico por jugador (`25`).
-- `invitations.max_uses_per_code`: usos máximos permitidos por código (`5`).
-- `invitations.default_ttl_days` (`14`) / `max_ttl_days` (`90`) / `allow_no_expiration` (`true`).
-- `invitations.allow_creator_revoke` (`true`).
-- `rate_limits.invitation_preview`, `rate_limits.invitation_email_cooldown`, `rate_limits.invitation_email_send` e `invitation_create`.
+- `invitations.max_active_per_user`: máximo de invitaciones activas simultáneas por jugador (por defecto `10`). Se ha eliminado el límite histórico total para no bloquear a jugadores habituales.
+- `invitations.default_max_uses`: `5` (fijado por servidor en la creación de jugador).
+- `invitations.default_ttl_days`: `14` (fijado por servidor en la creación de jugador).
+- `invitations.allow_creator_revoke`: `false` (revocación reservada al administrador en `/merengue/invitations`).
+- `rate_limits.invitation_preview`, `rate_limits.invitation_email_cooldown`, `rate_limits.invitation_email_send`, `rate_limits.invitation_create` y `rate_limits.admin_invitation_action`.
 
-## 6. Revocación, caducidad e historial
-- Las fechas de caducidad se calculan y comparan estrictamente en `UTC` (formateadas en `Europe/Madrid` solo a efectos visuales en el correo de invitación).
-- El creador puede revocar sus invitaciones activas; esto impide futuros registros y genera una notificación discreta (`invitation_revoked`), conservando intactos los registros históricos de `invitation_uses`.
+## 6. Caducidad y sincronización de estados
+- Las fechas de caducidad se calculan y comparan estrictamente en `UTC` (formateadas en `Europe/Madrid` en el correo y en `/merengue/invitations`).
+- Al consultar `/merengue/invitations`, `AdminInvitationService::syncStaleStatuses()` actualiza automáticamente las invitaciones `active` caducadas o agotadas sin necesidad de Cron.

@@ -56,13 +56,12 @@ return [
 
     'invitations' => [
         'max_active_per_user' => 10,
-        'max_total_per_user' => 25,
-        'default_max_uses' => 1,
+        'default_max_uses' => 5,
         'max_uses_per_code' => 5,
         'default_ttl_days' => 14,
         'max_ttl_days' => 90,
         'allow_no_expiration' => true,
-        'allow_creator_revoke' => true,
+        'allow_creator_revoke' => false,
     ],
 
     'profile' => [
@@ -84,6 +83,7 @@ return [
         'admin_user_delete' => ['max_hits' => 10, 'window_seconds' => 600, 'block_seconds' => 900],
         'admin_user_moderation' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
         'admin_level_unlock' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
+        'admin_invitation_action' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
         'admin_suggestion_update' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
         'admin_notification_action' => ['max_hits' => 60, 'window_seconds' => 300, 'block_seconds' => 300],
         'admin_push_subscribe' => ['max_hits' => 20, 'window_seconds' => 600, 'block_seconds' => 300],

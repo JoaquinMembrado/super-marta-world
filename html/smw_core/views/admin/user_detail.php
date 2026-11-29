@@ -126,7 +126,10 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
         <div class="adm-mini-stat">
             <span>Red social</span>
             <strong><?= (int) $soc['friends_count'] ?> amigos</strong>
-            <small><?= (int) $soc['invited_count'] ?> invitados · <?= (int) $soc['blocks_count'] ?> bloqueos</small>
+            <small>
+                <?= (int) $soc['invited_count'] ?> invitados · <?= (int) $soc['blocks_count'] ?> bloqueos ·
+                <a href="/merengue/invitations?creator_id=<?= $uid ?>" class="adm-inline-link">Ver códigos →</a>
+            </small>
         </div>
         <div class="adm-mini-stat">
             <span>Taller de Ideas</span>
