@@ -1,8 +1,8 @@
 # Sistema de Invitaciones
 
 ## 1. Funcionamiento general (flujo simplificado para jugadores)
-- **Área de jugador (`/invitations`):** `GET /invitations` y `POST /invitations/create`.
-  - Flujo **«generar, compartir y olvidar»**: el jugador no elige número de usos ni fecha de caducidad, ni ve un historial de códigos previos ni botones de revocación.
+- **Área de jugador (`/invitations`):** `GET /invitations`, `POST /invitations/create` y `POST /invitations/send-email`.
+  - Flujo **«generar, compartir y olvidar»**: el jugador genera una invitación en un clic (sin elegir usos, caducidad ni introducir un correo previo), ni ve un historial de códigos previos ni botones de revocación.
   - Todas las invitaciones generadas por jugadores se crean en servidor con valores fijos: **`5` usos máximos** (`InvitationService::USER_DEFAULT_MAX_USES`) y **`14` días de caducidad** (`InvitationService::USER_DEFAULT_TTL_DAYS`), ignorando cualquier parámetro distinto enviado por POST.
   - Cada código sigue el formato `SMW-XXXX-XXXX` generado con `random_int()` y almacenado con `code_hash` (SHA-256) y `code_display`.
   - Durante el registro, `InvitationService::lockAndValidateForRegistration()` bloquea la fila (`SELECT ... FOR UPDATE`) para impedir que registros simultáneos consuman más usos de los permitidos.
@@ -31,10 +31,10 @@
     - Permite descargar el PNG (`super-marta-world-invitacion-SMW-XXXX-XXXX.png`) y, en dispositivos compatibles (`navigator.canShare({ files })`), compartir directamente la imagen PNG.
   - **Copiar enlace** y **Copiar código** con confirmación accesible `aria-live="polite"`.
 
-## 4. Envío opcional por correo electrónico (cero retención de PII)
-- El formulario `POST /invitations/create` mantiene el campo opcional `recipient_email` para crear y enviar la invitación por correo en un solo paso (`Mailer::sendInvitationEmail()`).
-- Antes de crear el código en base de datos se validan: formato RFC del correo (rechazando `\r`, `\n`, `\0`), disponibilidad del transporte SMTP (`Mailer::isReady()`) y límites dedicados `invitation_email_cooldown` (1 / 30 s) e `invitation_email_send` (5 / hora) por usuario.
-- Si el envío SMTP falla una vez creado el código, la invitación se conserva y se muestra en pantalla junto con su enlace y QR con un aviso claro.
+## 4. Envío opcional por correo electrónico tras generar (cero retención de PII)
+- Al generarse la invitación, la tarjeta *«¡Invitación lista para compartir!»* incluye el botón **Enviar por correo** como opción de compartición adicional junto a Compartir, WhatsApp, QR y Copiar enlace/código (`POST /invitations/send-email`).
+- El servidor valida que la invitación pertenezca al usuario autenticado y siga activa (`InvitationService::findActiveForCreator()`), el formato RFC del correo (rechazando `\r`, `\n`, `\0`), la disponibilidad del transporte SMTP (`Mailer::isReady()`) y los límites dedicados `invitation_email_cooldown` (1 / 30 s) e `invitation_email_send` (5 / hora) por usuario.
+- Tras enviar el correo (o si ocurre algún aviso/error), la tarjeta de esa misma invitación permanece visible para seguir compartiéndola por WhatsApp, QR o enviándola a otro amigo.
 - **Privacidad estricta:** la dirección de correo destinataria **nunca** se guarda en MySQL (`invitations`, `audit_logs.metadata_json`), ni en `storage/logs/*.log`, ni en los mensajes flash de sesión. En `audit_logs` solo se registra `invitation_email_sent` o `invitation_email_failed` con `{"channel":"email"}`.
 
 ## 5. Reglas configurables (`config.example.php` / `config.local.php`)

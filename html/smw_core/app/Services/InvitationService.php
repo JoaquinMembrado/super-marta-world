@@ -440,6 +440,53 @@ final class InvitationService
         return $invitations;
     }
 
+    /**
+     * Obtiene una invitación activa perteneciente al creador para compartirla (p. ej. envío por correo tras generarla).
+     *
+     * @return array{id: int, code_display: string, invite_url: string, expires_at: ?string, max_uses: int}|null
+     */
+    public function findActiveForCreator(int $userId, int $invitationId): ?array
+    {
+        if ($userId <= 0 || $invitationId <= 0) {
+            return null;
+        }
+
+        $stmt = $this->database->getConnection()->prepare(
+            "SELECT id, code_display, max_uses, usage_count, expires_at, status
+             FROM invitations
+             WHERE id = :id AND inviter_user_id = :uid
+             LIMIT 1"
+        );
+        $stmt->execute(['id' => $invitationId, 'uid' => $userId]);
+        $inv = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        if (!is_array($inv)) {
+            return null;
+        }
+
+        if ((string) $inv['status'] !== 'active' || (int) $inv['usage_count'] >= (int) $inv['max_uses']) {
+            return null;
+        }
+
+        if ($inv['expires_at'] !== null) {
+            $nowUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+            if ((string) $inv['expires_at'] <= $nowUtc) {
+                return null;
+            }
+        }
+
+        $codeDisplay = (string) $inv['code_display'];
+
+        return [
+            'id' => (int) $inv['id'],
+            'code_display' => $codeDisplay,
+            'invite_url' => $this->buildInviteUrl($codeDisplay),
+            'expires_at' => is_string($inv['expires_at'] ?? null) ? (string) $inv['expires_at'] : null,
+            'max_uses' => (int) $inv['max_uses'],
+        ];
+    }
+
     private function resolvePublicAvatarUrl(string $avatarKey): ?string
     {
         $avatars = $this->config->get('profile.avatars', []);

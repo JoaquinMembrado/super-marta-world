@@ -333,8 +333,30 @@
     gap: 0.45rem;
 }
 .smw-share-native-btn[hidden],
+.smw-invite-email-panel[hidden],
 .smw-qr-modal [hidden] {
     display: none !important;
+}
+.smw-invite-email-panel {
+    margin-top: 0.85rem;
+    padding: 0.85rem;
+    background: rgba(11, 15, 31, 0.72);
+    border: 1px solid #3b4b80;
+    border-radius: 8px;
+}
+.smw-invite-email-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.smw-invite-email-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.5rem;
+}
+.smw-invite-email-inline input[type="email"] {
+    flex: 1 1 220px;
 }
 
 /* Modal Tarjeta QR */

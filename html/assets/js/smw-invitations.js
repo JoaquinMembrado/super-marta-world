@@ -541,6 +541,24 @@
     }
 
     document.addEventListener('click', function (event) {
+        var emailToggleBtn = event.target.closest('[data-toggle-email-share]');
+        if (emailToggleBtn) {
+            var panelId = emailToggleBtn.getAttribute('aria-controls') || 'smw-invite-email-panel';
+            var emailPanel = document.getElementById(panelId);
+            if (emailPanel) {
+                var willOpen = emailPanel.hidden;
+                emailPanel.hidden = !willOpen;
+                emailToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                if (willOpen) {
+                    var emailInput = emailPanel.querySelector('input[type="email"]');
+                    if (emailInput && typeof emailInput.focus === 'function') {
+                        emailInput.focus();
+                    }
+                }
+            }
+            return;
+        }
+
         var shareBtn = event.target.closest('[data-share-invite]');
         if (shareBtn) {
             var shareUrl = shareBtn.getAttribute('data-invite-url') || '';

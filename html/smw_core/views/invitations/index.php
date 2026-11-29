@@ -3,8 +3,10 @@ declare(strict_types=1);
 /** @var array<int, string> $errors */
 /** @var string|null $successMessage */
 /** @var string|null $warningMessage */
+/** @var int|null $createdInvitationId */
 /** @var string|null $createdCode */
 /** @var string|null $createdInviteUrl */
+/** @var bool $openEmailPanel */
 /** @var array<string, string> $old */
 /** @var bool $mailConfigured */
 /** @var array<string, mixed> $currentUser */
@@ -15,6 +17,9 @@ $sharePrefix = '¡Hola! Te invito a jugar conmigo en Super Marta World. Entra co
 $buildWhatsappUrl = static fn (string $inviteUrl): string => 'https://wa.me/?text=' . rawurlencode($sharePrefix . $inviteUrl);
 
 $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
+$hasCreatedInvite = !empty($createdCode);
+$createdInvId = (int) ($createdInvitationId ?? 0);
+$emailPanelOpen = !empty($openEmailPanel);
 ?>
 <section class="smw-card">
     <div class="smw-page-nav-row">
@@ -24,7 +29,7 @@ $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
             <a href="/profile" class="smw-btn smw-btn-ghost smw-btn-sm">Mi perfil</a>
         </div>
     </div>
-    <p class="smw-subtitle">Genera una invitación y compártela al instante por enlace directo, móvil, WhatsApp, tarjeta QR o correo electrónico.</p>
+    <p class="smw-subtitle">Genera una invitación en un clic y compártela al instante por enlace, móvil, WhatsApp, tarjeta QR o correo electrónico.</p>
 
     <?php if ($errors !== []): ?>
         <div class="smw-alert smw-alert-error" role="alert">
@@ -44,7 +49,7 @@ $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
         </div>
     <?php endif; ?>
 
-    <?php if (!empty($createdCode)): ?>
+    <?php if ($hasCreatedInvite): ?>
         <?php $createdUrl = !empty($createdInviteUrl) ? (string) $createdInviteUrl : ''; ?>
         <div class="smw-panel smw-invite-created-box">
             <div class="smw-invite-created-header">
@@ -81,6 +86,13 @@ $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
                             data-invite-code="<?= $e($createdCode) ?>"
                             data-invite-url="<?= $e($createdUrl) ?>"
                             data-inviter-name="<?= $e($inviterName) ?>">Ver QR bonito</button>
+                    <?php if ($createdInvId > 0): ?>
+                        <button type="button"
+                                class="smw-btn smw-btn-secondary smw-btn-sm"
+                                data-toggle-email-share
+                                aria-expanded="<?= $emailPanelOpen ? 'true' : 'false' ?>"
+                                aria-controls="smw-invite-email-panel">Enviar por correo</button>
+                    <?php endif; ?>
                     <button type="button"
                             class="smw-btn smw-btn-ghost smw-btn-sm"
                             data-copy-target="created-invite-url">Copiar enlace</button>
@@ -90,6 +102,37 @@ $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
                         data-copy-target="created-invite-code">Copiar código</button>
                 <span class="smw-copy-feedback" aria-live="polite"></span>
             </div>
+
+            <?php if ($createdInvId > 0): ?>
+                <div id="smw-invite-email-panel" class="smw-invite-email-panel"<?= $emailPanelOpen ? '' : ' hidden' ?>>
+                    <form method="post" action="/invitations/send-email" class="smw-form smw-invite-email-form" data-prevent-double-submit>
+                        <?= $csrfField ?>
+                        <input type="hidden" name="invitation_id" value="<?= $createdInvId ?>">
+                        <div class="smw-field smw-field-full">
+                            <label for="recipient_email">Correo electrónico de tu amigo</label>
+                            <div class="smw-invite-email-inline">
+                                <input id="recipient_email"
+                                       name="recipient_email"
+                                       type="email"
+                                       maxlength="190"
+                                       autocomplete="off"
+                                       required
+                                       placeholder="amigo@ejemplo.com"
+                                       value="<?= $e($oldRecipientEmail) ?>">
+                                <button type="submit"
+                                        class="smw-btn smw-btn-primary smw-btn-sm"
+                                        data-submitting-label="Enviando..."
+                                        <?= empty($mailConfigured) ? 'disabled' : '' ?>>Enviar correo</button>
+                            </div>
+                            <small>Le enviaremos el enlace directo y el código de esta invitación. Por privacidad, no guardamos su correo.</small>
+                            <?php if (empty($mailConfigured)): ?>
+                                <small class="smw-field-warn">Aviso: el envío de correo (SMTP) no está activo actualmente en el servidor. Puedes compartirla por WhatsApp, QR o enlace.</small>
+                            <?php endif; ?>
+                        </div>
+                    </form>
+                </div>
+            <?php endif; ?>
+
             <p class="smw-muted smw-mt-sm" style="margin-bottom:0;">
                 Compártela ahora y listo: cuando tu amigo se registre te avisaremos en <a href="/notifications">Avisos</a> y aparecerá automáticamente en tu lista de <a href="/friends">Amigos</a>.
             </p>
@@ -97,20 +140,18 @@ $oldRecipientEmail = (string) ($old['recipient_email'] ?? '');
     <?php endif; ?>
 
     <div class="smw-panel smw-mt-sm">
-        <h2>Generar nueva invitación</h2>
+        <h2><?= $hasCreatedInvite ? '¿Necesitas otra invitación?' : 'Generar nueva invitación' ?></h2>
+        <p class="smw-muted" style="margin-top:0;">
+            Pulsa el botón para crear una invitación y al instante verás todas las opciones para compartirla.
+        </p>
         <form method="post" action="/invitations/create" class="smw-form smw-invite-create-form" data-prevent-double-submit>
             <?= $csrfField ?>
-            <div class="smw-field smw-field-full">
-                <label for="recipient_email">Enviar por correo electrónico (opcional)</label>
-                <input id="recipient_email" name="recipient_email" type="email" maxlength="190" autocomplete="off"
-                       placeholder="amigo@ejemplo.com" value="<?= $e($oldRecipientEmail) ?>">
-                <small>Si introduces un correo, le enviaremos automáticamente la invitación con enlace directo y código. Por privacidad, no guardamos esta dirección.</small>
-                <?php if (empty($mailConfigured)): ?>
-                    <small class="smw-field-warn">Aviso: el envío SMTP no está activo actualmente en el servidor. Deja este campo vacío para compartir por enlace, WhatsApp o QR.</small>
-                <?php endif; ?>
-            </div>
             <div>
-                <button type="submit" class="smw-btn smw-btn-primary" data-submitting-label="Generando...">Generar invitación</button>
+                <button type="submit"
+                        class="smw-btn <?= $hasCreatedInvite ? 'smw-btn-secondary' : 'smw-btn-primary' ?>"
+                        data-submitting-label="Generando...">
+                    <?= $hasCreatedInvite ? 'Generar otra invitación' : 'Generar invitación' ?>
+                </button>
             </div>
         </form>
     </div>

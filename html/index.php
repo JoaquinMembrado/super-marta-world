@@ -181,6 +181,7 @@ $router->get('/players/{playerId}', static fn (Request $req, array $params): Res
 // Rutas de Fase 2: Invitaciones (simplificado: generar y compartir; la gestión/revocación vive en /merengue/invitations)
 $router->get('/invitations', static fn (): Response => $invitationController->index());
 $router->post('/invitations/create', static fn (Request $req): Response => $invitationController->create($req));
+$router->post('/invitations/send-email', static fn (Request $req): Response => $invitationController->sendEmail($req));
 
 // Rutas de Fase 2: Amistades y bloqueos
 $router->get('/friends', static fn (): Response => $friendshipController->index());
