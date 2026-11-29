@@ -74,15 +74,24 @@ $phaseBadgeIcon = static function (array $phase): string {
     };
 };
 
-// Selectores visuales personalizados por slug de misión o módulo (extensible sin romper el selector genérico)
-$customSelectorPartials = [
-    'tenerife-hard-rock-adeje' => __DIR__ . '/partials/hard_rock_map.php',
-    'tenerife-hard-rock' => __DIR__ . '/partials/hard_rock_map.php',
-];
-$customSelectorPartial = $customSelectorPartials[$missionSlug] ?? $customSelectorPartials[$moduleSlug] ?? null;
-$isHardRockMission = ($missionSlug === 'tenerife-hard-rock-adeje' || $moduleSlug === 'tenerife-hard-rock');
-$backToSelectorLabel = $isHardRockMission ? '← Plano del hotel' : '← Elegir fase';
-$celebrationSelectorLabel = $isHardRockMission ? '← Volver al plano del hotel' : '← Elegir fase';
+// Registro compartido de selectores/mapas visuales de etapas multi-fase (única fuente de verdad con WorldController)
+$missionMapConfig = is_array($missionMapConfig ?? null) ? $missionMapConfig : null;
+if ($missionMapConfig === null) {
+    $mapRegistryFile = __DIR__ . '/partials/mission_map_registry.php';
+    $mapRegistry = is_file($mapRegistryFile) ? (require $mapRegistryFile) : [];
+    if (is_array($mapRegistry)) {
+        $missionMapConfig = $mapRegistry[$missionSlug] ?? $mapRegistry[$moduleSlug] ?? null;
+    }
+}
+$customSelectorPartial = is_array($missionMapConfig) && is_string($missionMapConfig['partial'] ?? null)
+    ? (string) $missionMapConfig['partial']
+    : null;
+$backToSelectorLabel = is_array($missionMapConfig) && !empty($missionMapConfig['back_label'])
+    ? (string) $missionMapConfig['back_label']
+    : '← Elegir fase';
+$celebrationSelectorLabel = is_array($missionMapConfig) && !empty($missionMapConfig['celebration_label'])
+    ? (string) $missionMapConfig['celebration_label']
+    : '← Elegir fase';
 ?>
 <?php if ($selectedPhase === null): ?>
 <?php if ($customSelectorPartial !== null && is_file($customSelectorPartial)): ?>

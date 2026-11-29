@@ -164,17 +164,39 @@ final class WorldController
             $selectedPhase = $phases[0];
         }
 
-        $isHardRock = (string) ($mission['slug'] ?? '') === 'tenerife-hard-rock-adeje';
+        $missionSlugValue = (string) ($mission['slug'] ?? '');
+        $moduleSlugValue = (string) ($mission['game_module'] ?? '');
+        $mapRegistryPath = dirname(__DIR__, 2) . '/views/missions/partials/mission_map_registry.php';
+        $mapRegistry = is_file($mapRegistryPath) ? (require $mapRegistryPath) : [];
+        $missionMapConfig = is_array($mapRegistry)
+            ? ($mapRegistry[$missionSlugValue] ?? $mapRegistry[$moduleSlugValue] ?? null)
+            : null;
+
+        $selectorTitlePrefix = is_array($missionMapConfig)
+            ? (string) ($missionMapConfig['page_title_prefix'] ?? 'Elegir fase: ')
+            : 'Elegir fase: ';
         $pageTitle = $selectedPhase !== null
             ? 'Jugar: ' . (string) $mission['name']
-            : ($isHardRock ? 'Plano del hotel: ' : 'Elegir fase: ') . (string) $mission['name'];
+            : $selectorTitlePrefix . (string) $mission['name'];
 
-        return $this->renderPage($user, 'missions/play', $pageTitle, [
+        $useImmersiveMissionMap = $selectedPhase === null
+            && is_array($missionMapConfig)
+            && !empty($missionMapConfig['immersive'])
+            && is_string($missionMapConfig['partial'] ?? null)
+            && is_file((string) $missionMapConfig['partial']);
+
+        $viewData = [
             'world' => $detail['world'],
             'mission' => $mission,
             'selectedPhase' => $selectedPhase,
+            'missionMapConfig' => is_array($missionMapConfig) ? $missionMapConfig : null,
             'csrfToken' => $this->csrf->token(),
-        ]);
+        ];
+        if ($useImmersiveMissionMap) {
+            $viewData['bodyClass'] = 'smw-page-mission-map';
+        }
+
+        return $this->renderPage($user, 'missions/play', $pageTitle, $viewData);
     }
 
     /**
