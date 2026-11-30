@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 /** @var array<string, mixed> $detail */
+/** @var array<string, mixed>|null $connectionsReport */
 /** @var array<string, mixed>|null $moderation */
 /** @var array<string, mixed>|null $levelUnlocks */
 /** @var array<string, string>|null $levelUnlockReasons */
@@ -58,6 +59,70 @@ $lvlUnlocksByMission = is_array($lvlCtx['unlocks_by_mission'] ?? null) ? $lvlCtx
 $lvlHistory = is_array($lvlCtx['history'] ?? null) ? $lvlCtx['history'] : [];
 $lvlReasons = is_array($levelUnlockReasons ?? null) ? $levelUnlockReasons : [];
 $userAccountStatus = (string) ($u['account_status'] ?? 'active');
+
+$connReport = is_array($connectionsReport ?? null) ? $connectionsReport : [
+    'migration_ready' => false,
+    'summary' => [
+        'total_connections' => 0,
+        'total_app_seconds' => 0,
+        'total_app_formatted' => '0 min',
+        'avg_connection_seconds' => 0,
+        'avg_connection_formatted' => '0 min',
+        'distinct_devices' => 0,
+        'distinct_ips_30d' => 0,
+    ],
+    'devices' => [],
+    'connections' => [],
+    'filters' => [
+        'conn_from' => '',
+        'conn_to' => '',
+        'conn_device' => 'all',
+        'conn_mode' => 'all',
+        'conn_ip' => '',
+        'conn_per_page' => '20',
+    ],
+    'pagination' => [
+        'page' => 1,
+        'per_page' => 20,
+        'total_items' => 0,
+        'total_pages' => 1,
+    ],
+];
+$connMigrationReady = !empty($connReport['migration_ready']);
+$connSummary = is_array($connReport['summary'] ?? null) ? $connReport['summary'] : [];
+$connDevices = is_array($connReport['devices'] ?? null) ? $connReport['devices'] : [];
+$connRows = is_array($connReport['connections'] ?? null) ? $connReport['connections'] : [];
+$connFilters = is_array($connReport['filters'] ?? null) ? $connReport['filters'] : [];
+$connPagination = is_array($connReport['pagination'] ?? null) ? $connReport['pagination'] : ['page' => 1, 'total_items' => 0, 'total_pages' => 1];
+$connHasActiveFilters = ($connFilters['conn_from'] ?? '') !== ''
+    || ($connFilters['conn_to'] ?? '') !== ''
+    || ($connFilters['conn_device'] ?? 'all') !== 'all'
+    || ($connFilters['conn_mode'] ?? 'all') !== 'all'
+    || ($connFilters['conn_ip'] ?? '') !== '';
+
+$buildConnUrl = static function (array $overrides = []) use ($uid, $connFilters, $connPagination): string {
+    $params = [
+        'conn_from' => $connFilters['conn_from'] ?? '',
+        'conn_to' => $connFilters['conn_to'] ?? '',
+        'conn_device' => $connFilters['conn_device'] ?? 'all',
+        'conn_mode' => $connFilters['conn_mode'] ?? 'all',
+        'conn_ip' => $connFilters['conn_ip'] ?? '',
+        'conn_per_page' => $connFilters['conn_per_page'] ?? '20',
+        'conn_page' => (string) ($connPagination['page'] ?? 1),
+    ];
+    foreach ($overrides as $k => $v) {
+        $params[$k] = (string) $v;
+    }
+    $clean = [];
+    foreach ($params as $k => $v) {
+        if ($v === '' || ($k === 'conn_device' && $v === 'all') || ($k === 'conn_mode' && $v === 'all') || ($k === 'conn_page' && $v === '1') || ($k === 'conn_per_page' && $v === '20')) {
+            continue;
+        }
+        $clean[$k] = $v;
+    }
+    $qs = http_build_query($clean);
+    return '/merengue/users/' . $uid . ($qs !== '' ? '?' . $qs : '') . '#tab-connections';
+};
 
 $statusBadge = match ((string) $u['account_status']) {
     'active' => ['label' => 'Activo', 'class' => 'adm-badge-success'],
@@ -147,6 +212,9 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
     <button type="button" class="adm-tab is-active" role="tab" aria-selected="true" aria-controls="tab-overview" data-tab-target="tab-overview">
         Resumen y actividad
     </button>
+    <button type="button" class="adm-tab" role="tab" aria-selected="false" aria-controls="tab-connections" data-tab-target="tab-connections">
+        📱 Conexiones y dispositivos (<?= (int) ($connSummary['total_connections'] ?? 0) ?>)
+    </button>
     <button type="button" class="adm-tab" role="tab" aria-selected="false" aria-controls="tab-progress" data-tab-target="tab-progress">
         Nivel de avance (<?= (int) $prog['completed_phases'] ?>/<?= (int) $prog['total_phases'] ?>)
     </button>
@@ -196,6 +264,48 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
                     <?php if ($u['last_login_at_formatted'] !== '—'): ?>
                         <span class="adm-muted"> (<?= $e($u['last_login_relative']) ?>)</span>
                     <?php endif; ?>
+                </dd>
+
+                <dt>Último dispositivo</dt>
+                <dd>
+                    <?php if (!empty($u['last_device_label'])): ?>
+                        <?php if (!empty($u['last_device_icon'])): ?>
+                            <span aria-hidden="true"><?= $e($u['last_device_icon']) ?></span>
+                        <?php endif; ?>
+                        <strong><?= $e($u['last_device_label']) ?></strong>
+                        <?php if (!empty($u['last_resolution'])): ?>
+                            <span class="adm-muted">· <?= $e($u['last_resolution']) ?></span>
+                        <?php endif; ?>
+                        <?php if (!empty($u['last_display_mode_badge']) && $u['last_display_mode_badge'] !== '—'): ?>
+                            <span class="adm-mini-badge<?= ($u['last_display_mode'] ?? '') === 'pwa_standalone' ? ' adm-mini-badge--pwa' : '' ?>">
+                                <?= $e($u['last_display_mode_badge']) ?>
+                            </span>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <span class="adm-muted">Sin datos registrados todavía</span>
+                    <?php endif; ?>
+                </dd>
+
+                <dt>Última IP registrada</dt>
+                <dd>
+                    <?php if (!empty($u['last_ip_address'])): ?>
+                        <a href="/merengue/connections?ip=<?= rawurlencode((string) $u['last_ip_address']) ?>"
+                           class="adm-ip-link"
+                           title="Ver conexiones registradas desde esta IP">
+                            <code><?= $e($u['last_ip_address']) ?></code>
+                        </a>
+                        <a href="/merengue/connections?ip=<?= rawurlencode((string) $u['last_ip_address']) ?>" class="adm-inline-link adm-ml-xs">
+                            Ver en Conexiones →
+                        </a>
+                    <?php else: ?>
+                        <span class="adm-muted">Anonimizada / Sin registros</span>
+                    <?php endif; ?>
+                </dd>
+
+                <dt>Tiempo total en app/PWA</dt>
+                <dd>
+                    <strong><?= $e($u['total_app_formatted'] ?? '0 min') ?></strong>
+                    <span class="adm-muted"> · Tiempo en minijuegos: <strong><?= $e($pt['total_formatted']) ?></strong></span>
                 </dd>
 
                 <dt>Invitador directo</dt>
@@ -523,6 +633,253 @@ $missionStateMeta = static fn (string $st): array => match ($st) {
             </div>
         </div>
     </article>
+</section>
+
+<!-- TAB 1B: CONEXIONES Y DISPOSITIVOS -->
+<section id="tab-connections" class="adm-tab-panel" role="tabpanel" hidden data-tab-panel="tab-connections">
+    <?php if (!$connMigrationReady): ?>
+        <div class="adm-alert adm-alert-warning" role="alert">
+            <strong>Historial de conexiones pendiente de migración:</strong>
+            <p>
+                Importa <code>html/smw_core/database/migrations/014_user_connections_and_devices.sql</code> en phpMyAdmin para activar el registro de dispositivos, resoluciones, tiempo en app/PWA e historial de conexiones.
+            </p>
+        </div>
+    <?php else: ?>
+        <div class="adm-kpi-grid adm-kpi-grid--conn-user">
+            <article class="adm-kpi-card">
+                <span class="adm-kpi-label">Conexiones totales</span>
+                <strong class="adm-kpi-value"><?= (int) ($connSummary['total_connections'] ?? 0) ?></strong>
+                <span class="adm-kpi-sub">Sesiones de visita registradas</span>
+            </article>
+            <article class="adm-kpi-card adm-kpi-card--accent">
+                <span class="adm-kpi-label">Tiempo total en app/PWA</span>
+                <strong class="adm-kpi-value"><?= $e($connSummary['total_app_formatted'] ?? '0 min') ?></strong>
+                <span class="adm-kpi-sub">Minijuegos: <?= $e($pt['total_formatted']) ?></span>
+            </article>
+            <article class="adm-kpi-card">
+                <span class="adm-kpi-label">Duración media</span>
+                <strong class="adm-kpi-value"><?= $e($connSummary['avg_connection_formatted'] ?? '0 min') ?></strong>
+                <span class="adm-kpi-sub">Tiempo activo por conexión</span>
+            </article>
+            <article class="adm-kpi-card">
+                <span class="adm-kpi-label">Dispositivos distintos</span>
+                <strong class="adm-kpi-value"><?= (int) ($connSummary['distinct_devices'] ?? 0) ?></strong>
+                <span class="adm-kpi-sub">Combinaciones dispositivo/SO/modo</span>
+            </article>
+            <article class="adm-kpi-card">
+                <span class="adm-kpi-label">IPs distintas (30 días)</span>
+                <strong class="adm-kpi-value"><?= (int) ($connSummary['distinct_ips_30d'] ?? 0) ?></strong>
+                <span class="adm-kpi-sub">Redes detectadas en el último mes</span>
+            </article>
+        </div>
+
+        <article class="adm-card adm-mt-md">
+            <h2 class="adm-h2">Dispositivos detectados del jugador</h2>
+            <?php if ($connDevices === []): ?>
+                <p class="adm-muted">Todavía no se ha detectado ningún dispositivo para este jugador.</p>
+            <?php else: ?>
+                <div class="adm-device-cards-grid">
+                    <?php foreach ($connDevices as $dev): ?>
+                        <div class="adm-device-card">
+                            <div class="adm-device-card-head">
+                                <span class="adm-device-card-icon" aria-hidden="true"><?= $e($dev['device_icon'] ?? '🖥') ?></span>
+                                <div class="adm-device-card-title">
+                                    <strong><?= $e($dev['device_label'] ?? 'Dispositivo') ?></strong>
+                                    <div class="adm-cell-sub">
+                                        <?= $e($dev['os_name'] ?? 'Desconocido') ?><?php if (!empty($dev['os_version'])): ?> <?= $e($dev['os_version']) ?><?php endif; ?>
+                                        · <?= $e($dev['browser_name'] ?? 'Desconocido') ?>
+                                        <?php if (!empty($dev['resolution_bucket'])): ?>
+                                            · <?= $e($dev['resolution_bucket']) ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <?php if (!empty($dev['display_mode_badge']) && $dev['display_mode_badge'] !== '—'): ?>
+                                    <span class="adm-mini-badge<?= ($dev['display_mode'] ?? '') === 'pwa_standalone' ? ' adm-mini-badge--pwa' : '' ?>">
+                                        <?= $e($dev['display_mode_badge']) ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="adm-device-card-meta">
+                                <span><strong><?= (int) ($dev['connections_count'] ?? 0) ?></strong> <?= ((int) ($dev['connections_count'] ?? 0)) === 1 ? 'conexión' : 'conexiones' ?></span>
+                                <span>· <strong><?= $e($dev['total_formatted'] ?? '0 min') ?></strong> en app</span>
+                                <span>· Último uso: <?= $e($dev['last_used_formatted'] ?? '—') ?></span>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </article>
+
+        <article class="adm-card adm-mt-md">
+            <div class="adm-table-header">
+                <h2 class="adm-h2 adm-m-0">Historial de conexiones</h2>
+                <span class="adm-muted">
+                    <?= (int) ($connPagination['total_items'] ?? 0) ?> <?= ((int) ($connPagination['total_items'] ?? 0)) === 1 ? 'registro' : 'registros' ?>
+                    <?php if ($connHasActiveFilters): ?>(filtrados)<?php endif; ?>
+                </span>
+            </div>
+
+            <form method="get" action="/merengue/users/<?= $uid ?>#tab-connections" class="adm-filter-form adm-conn-filter-form">
+                <div class="adm-filter-group">
+                    <label for="conn_from" class="adm-label">Desde</label>
+                    <input type="date" id="conn_from" name="conn_from" class="adm-input" value="<?= $e($connFilters['conn_from'] ?? '') ?>">
+                </div>
+                <div class="adm-filter-group">
+                    <label for="conn_to" class="adm-label">Hasta</label>
+                    <input type="date" id="conn_to" name="conn_to" class="adm-input" value="<?= $e($connFilters['conn_to'] ?? '') ?>">
+                </div>
+                <div class="adm-filter-group">
+                    <label for="conn_device" class="adm-label">Dispositivo</label>
+                    <select id="conn_device" name="conn_device" class="adm-select">
+                        <option value="all"<?= ($connFilters['conn_device'] ?? 'all') === 'all' ? ' selected' : '' ?>>Todos</option>
+                        <option value="mobile"<?= ($connFilters['conn_device'] ?? '') === 'mobile' ? ' selected' : '' ?>>📱 Móvil</option>
+                        <option value="tablet"<?= ($connFilters['conn_device'] ?? '') === 'tablet' ? ' selected' : '' ?>>📲 Tablet</option>
+                        <option value="desktop"<?= ($connFilters['conn_device'] ?? '') === 'desktop' ? ' selected' : '' ?>>💻 Escritorio</option>
+                    </select>
+                </div>
+                <div class="adm-filter-group">
+                    <label for="conn_mode" class="adm-label">Modo</label>
+                    <select id="conn_mode" name="conn_mode" class="adm-select">
+                        <option value="all"<?= ($connFilters['conn_mode'] ?? 'all') === 'all' ? ' selected' : '' ?>>Todos</option>
+                        <option value="pwa_standalone"<?= ($connFilters['conn_mode'] ?? '') === 'pwa_standalone' ? ' selected' : '' ?>>PWA instalada</option>
+                        <option value="browser"<?= ($connFilters['conn_mode'] ?? '') === 'browser' ? ' selected' : '' ?>>Navegador web</option>
+                    </select>
+                </div>
+                <div class="adm-filter-group">
+                    <label for="conn_ip" class="adm-label">IP (exacta o prefijo)</label>
+                    <input type="search" id="conn_ip" name="conn_ip" class="adm-input" value="<?= $e($connFilters['conn_ip'] ?? '') ?>" placeholder="Ej. 83.42.">
+                </div>
+                <div class="adm-filter-actions">
+                    <button type="submit" class="adm-btn adm-btn-primary">Filtrar</button>
+                    <?php if ($connHasActiveFilters): ?>
+                        <a href="/merengue/users/<?= $uid ?>#tab-connections" class="adm-btn adm-btn-ghost">Limpiar</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+
+            <?php if ($connRows === []): ?>
+                <p class="adm-muted adm-mt-sm">No hay conexiones registradas que coincidan con los filtros seleccionados.</p>
+            <?php else: ?>
+                <div class="adm-table-wrap adm-mt-sm">
+                    <table class="adm-table adm-table--compact">
+                        <thead>
+                            <tr>
+                                <th>Fecha y hora</th>
+                                <th>Tiempo de uso</th>
+                                <th>Dispositivo y SO</th>
+                                <th>Resolución</th>
+                                <th>IP</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($connRows as $c): ?>
+                                <tr>
+                                    <td data-label="Fecha y hora">
+                                        <div class="adm-cell-main">
+                                            <strong><?= $e($c['date_formatted']) ?></strong>
+                                            <span>· <?= $e($c['start_time_formatted']) ?> → <?= !empty($c['is_live']) ? 'ahora' : $e($c['end_time_formatted']) ?></span>
+                                        </div>
+                                        <div class="adm-cell-sub">
+                                            <?php if (!empty($c['is_live'])): ?>
+                                                <span class="adm-badge adm-badge-success adm-badge--xs">🟢 Activa ahora</span>
+                                            <?php endif; ?>
+                                            <span class="adm-mini-badge"><?= $e($c['start_reason_label']) ?></span>
+                                            <?php if (empty($c['is_live']) && ($c['end_reason'] ?? '') !== 'active'): ?>
+                                                <span class="adm-muted">· <?= $e($c['end_reason_label']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                    <td data-label="Tiempo de uso">
+                                        <div class="adm-cell-main adm-playtime-val"><?= $e($c['active_formatted']) ?></div>
+                                        <div class="adm-cell-sub">Reloj: <?= $e($c['clock_duration_formatted']) ?></div>
+                                    </td>
+                                    <td data-label="Dispositivo y SO">
+                                        <div class="adm-cell-main">
+                                            <span aria-hidden="true"><?= $e($c['device_icon']) ?></span>
+                                            <strong><?= $e($c['device_type_label']) ?></strong>
+                                            <?php if (!empty($c['device_brand']) || !empty($c['device_model'])): ?>
+                                                <span class="adm-muted">· <?= $e(trim(($c['device_brand'] ?? '') . ' ' . ($c['device_model'] ?? ''))) ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($c['display_mode_badge']) && $c['display_mode_badge'] !== '—'): ?>
+                                                <span class="adm-mini-badge<?= ($c['display_mode'] ?? '') === 'pwa_standalone' ? ' adm-mini-badge--pwa' : '' ?>">
+                                                    <?= $e($c['display_mode_badge']) ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="adm-cell-sub">
+                                            <?= $e($c['os_name']) ?><?php if (!empty($c['os_version'])): ?> <?= $e($c['os_version']) ?><?php endif; ?>
+                                            · <?= $e($c['browser_name']) ?><?php if (!empty($c['browser_version'])): ?> <?= $e($c['browser_version']) ?><?php endif; ?>
+                                        </div>
+                                    </td>
+                                    <td data-label="Resolución">
+                                        <?php if ($c['screen_width'] !== null && $c['screen_height'] !== null): ?>
+                                            <div class="adm-cell-main">
+                                                <?= (int) $c['screen_width'] ?>×<?= (int) $c['screen_height'] ?>
+                                                <?php if ($c['device_pixel_ratio'] !== null): ?>
+                                                    <span class="adm-muted">@<?= $e(rtrim(rtrim(number_format((float) $c['device_pixel_ratio'], 2, '.', ''), '0'), '.')) ?>x</span>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="adm-cell-sub">
+                                                <?php if ($c['viewport_width'] !== null && $c['viewport_height'] !== null): ?>
+                                                    Viewport <?= (int) $c['viewport_width'] ?>×<?= (int) $c['viewport_height'] ?> ·
+                                                <?php endif; ?>
+                                                <?= $e($c['orientation_label']) ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="adm-muted">Sin telemetría JS</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="IP">
+                                        <?php if (!empty($c['ip_address'])): ?>
+                                            <a href="/merengue/connections?ip=<?= rawurlencode((string) $c['ip_address']) ?>"
+                                               class="adm-ip-link"
+                                               title="Ver todas las conexiones de esta IP">
+                                                <code><?= $e($c['ip_address']) ?></code>
+                                            </a>
+                                        <?php elseif (!empty($c['ip_anonymized'])): ?>
+                                            <code><?= $e($c['ip_anonymized']) ?></code>
+                                            <div class="adm-cell-sub"><span class="adm-mini-badge">Anonimizada</span></div>
+                                        <?php else: ?>
+                                            <span class="adm-muted">—</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <?php
+                $cPage = (int) ($connPagination['page'] ?? 1);
+                $cTotalPages = (int) ($connPagination['total_pages'] ?? 1);
+                if ($cTotalPages > 1):
+                ?>
+                    <nav class="adm-pagination" aria-label="Paginación de conexiones del usuario">
+                        <span class="adm-muted">Página <?= $cPage ?> de <?= $cTotalPages ?></span>
+                        <div class="adm-pagination-links">
+                            <?php if ($cPage > 1): ?>
+                                <a href="<?= $e($buildConnUrl(['conn_page' => (string) ($cPage - 1)])) ?>" class="adm-btn adm-btn-ghost adm-btn-sm">← Anterior</a>
+                            <?php endif; ?>
+                            <?php
+                            $cStart = max(1, $cPage - 2);
+                            $cEnd = min($cTotalPages, $cPage + 2);
+                            for ($cp = $cStart; $cp <= $cEnd; $cp++):
+                            ?>
+                                <a href="<?= $e($buildConnUrl(['conn_page' => (string) $cp])) ?>"
+                                   class="adm-btn adm-btn-sm <?= $cp === $cPage ? 'adm-btn-primary' : 'adm-btn-ghost' ?>"
+                                   <?= $cp === $cPage ? 'aria-current="page"' : '' ?>>
+                                    <?= $cp ?>
+                                </a>
+                            <?php endfor; ?>
+                            <?php if ($cPage < $cTotalPages): ?>
+                                <a href="<?= $e($buildConnUrl(['conn_page' => (string) ($cPage + 1)])) ?>" class="adm-btn adm-btn-ghost adm-btn-sm">Siguiente →</a>
+                            <?php endif; ?>
+                        </div>
+                    </nav>
+                <?php endif; ?>
+            <?php endif; ?>
+        </article>
+    <?php endif; ?>
 </section>
 
 <!-- TAB 2: NIVEL DE AVANCE DETALLADO -->

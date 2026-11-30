@@ -50,7 +50,8 @@ final class AdminAccountModerationService
         private readonly AuthTokenService $authTokens,
         private readonly AuditLogger $audit,
         private readonly Config $config,
-        private readonly ?AdminNotificationService $adminNotifications = null
+        private readonly ?AdminNotificationService $adminNotifications = null,
+        private readonly ?ConnectionTelemetryService $telemetry = null
     ) {
     }
 
@@ -256,6 +257,12 @@ final class AdminAccountModerationService
             $updStmt->execute(['id' => $userId]);
 
             $this->authTokens->revokeAllUserTokens($userId, 'admin_account_suspended', $pdo);
+            if ($this->telemetry !== null) {
+                try {
+                    $this->telemetry->closeAllUserConnections($userId, 'revoked', $pdo);
+                } catch (\Throwable) {
+                }
+            }
 
             $pdo->commit();
         } catch (\Throwable $e) {
@@ -658,6 +665,7 @@ final class AdminAccountModerationService
             && (int) ($_SESSION['_smw_user']['id'] ?? 0) === $suspendedUserId
         ) {
             unset($_SESSION['_smw_user']);
+            unset($_SESSION['_smw_conn_token']);
         }
 
         if (
@@ -666,6 +674,14 @@ final class AdminAccountModerationService
             && array_key_exists($suspendedUserId, $_SESSION['_smw_last_seen_touch'])
         ) {
             unset($_SESSION['_smw_last_seen_touch'][$suspendedUserId]);
+        }
+
+        if (
+            isset($_SESSION['_smw_conn_touch'])
+            && is_array($_SESSION['_smw_conn_touch'])
+            && array_key_exists($suspendedUserId, $_SESSION['_smw_conn_touch'])
+        ) {
+            unset($_SESSION['_smw_conn_touch'][$suspendedUserId]);
         }
     }
 }

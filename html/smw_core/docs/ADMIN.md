@@ -66,7 +66,7 @@ El sistema **nunca incluye contraseñas por defecto** y bloquea `/merengue/setup
   - `X-Robots-Tag: noindex, nofollow`
 - **Service Worker (`html/sw.js`):** `/merengue` y `/merengue/*` están excluidos explícitamente en `isExcludedPath()`. Ninguna vista ni JSON administrativo pasa por caché del Service Worker.
 - **CSP estricta (`script-src 'self'`):** sin scripts inline, sin manejadores `onclick="..."` y sin librerías externas desde CDN. Toda la interfaz y los grafos SVG interactivos residen en `html/assets/js/smw-admin.js` y `html/assets/js/smw-admin-graphs.js`.
-- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_invitation_revoked`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed`, `admin_push_test_sent`, `admin_mission_unlocked`, `admin_mission_unlock_revoked`, `admin_world_levels_unlocked`, `admin_world_levels_revoked`, `admin_bulk_levels_unlocked`, `admin_bulk_levels_revoked` y `admin_level_unlock_failed` quedan registrados en `audit_logs` mediante `actor_admin_id`.
+- **Auditoría:** los eventos `admin_bootstrap_completed`, `admin_bootstrap_failed`, `admin_login_success`, `admin_login_failed`, `admin_logout`, `admin_user_detail_viewed`, `admin_invitation_graph_viewed`, `admin_friendship_graph_viewed`, `admin_user_suspended`, `admin_user_unsuspended`, `admin_user_moderation_failed`, `admin_user_deleted`, `admin_user_merged_and_deleted`, `admin_user_delete_failed`, `admin_invitation_revoked`, `admin_suggestion_updated`, `admin_notification_preferences_updated`, `admin_push_subscribed`, `admin_push_unsubscribed`, `admin_push_test_sent`, `admin_mission_unlocked`, `admin_mission_unlock_revoked`, `admin_world_levels_unlocked`, `admin_world_levels_revoked`, `admin_bulk_levels_unlocked`, `admin_bulk_levels_revoked`, `admin_level_unlock_failed` y `admin_telemetry_retention_run` quedan registrados en `audit_logs` mediante `actor_admin_id`.
 
 ---
 
@@ -330,7 +330,69 @@ Para simplificar la experiencia de los jugadores (que en `/invitations` generan 
 
 ---
 
-## 11. Privacidad de menores y uso responsable
+## 11. Registro de dispositivos, SO, resolución e historial de conexiones (`/merengue/connections`)
+
+El panel `/merengue` ofrece visibilidad técnica completa sobre desde qué dispositivos, sistemas operativos, navegadores, resoluciones y modo (PWA instalada vs. navegador web) se conectan los jugadores, junto al historial de sesiones de visita con tiempo real de uso en la app/PWA y dirección IP.
+
+### 11.1. Importación de la migración SQL (`014`) y degradación segura
+
+Antes de activar la telemetría de conexiones en producción (Arsys / phpMyAdmin), importa en MySQL 8:
+
+```text
+html/smw_core/database/migrations/014_user_connections_and_devices.sql
+```
+
+La migración es **100% idempotente** (`CREATE TABLE IF NOT EXISTS` y comprobación `INFORMATION_SCHEMA` para `ALTER TABLE`, InnoDB, `utf8mb4_unicode_ci`, sin combinar `CHECK` con `CASCADE`) y realiza:
+1. Crea la tabla `user_connections` (FK `ON DELETE CASCADE` a `users(id)`) con índices para historial por usuario, conexiones activas, IP, dispositivo/SO, resolución, modo de acceso y retención.
+2. Amplía `users` con `total_app_seconds`, `last_device_type`, `last_device_label`, `last_os_name`, `last_resolution`, `last_display_mode` y `last_ip_address` (más índices sobre `last_device_type` y `last_ip_address`).
+3. **Degradación controlada:** si la migración `014` aún no se ha aplicado, ni el login, ni la navegación, ni los minijuegos, ni `/merengue/users` devuelven error 500; `POST /api/v1/telemetry/heartbeat` responde `200` con `migration_pending: true` y `/merengue/connections` (así como `#tab-connections` en la ficha de usuario) muestra un aviso claro indicando importar `014_user_connections_and_devices.sql`.
+
+### 11.2. Configuración (`telemetry`, `trusted_proxies` y `rate_limits`)
+
+En `html/smw_core/config/config.local.php` (plantilla en `config.example.php`):
+
+```php
+'security' => [
+    // Dejar vacío en Arsys directo (usa REMOTE_ADDR e ignora X-Forwarded-For falsificados).
+    // Rellenar únicamente con IPs o rangos CIDR de proxies confiables (p. ej. Cloudflare).
+    'trusted_proxies' => [],
+],
+
+'telemetry' => [
+    'enabled' => true,
+    'idle_timeout_minutes' => 30,
+    'heartbeat_interval_seconds' => 60,
+    'max_heartbeat_delta_seconds' => 75,
+    // Días de retención de IP completa antes de anonimizarla (/24 IPv4, /48 IPv6). 0 = sin anonimización automática.
+    'ip_retention_days' => 180,
+    // Días tras los cuales purgar filas muy antiguas. 0 = conservar historial técnico sin IP completa.
+    'connection_retention_days' => 0,
+],
+```
+
+Límites de frecuencia dedicados en `rate_limits`:
+- `telemetry_heartbeat`: `120` peticiones / `600 s`, bloqueo `120 s` (clave `user:{id}`).
+- `admin_connections_action`: `20` peticiones / `600 s`, bloqueo `300 s` (clave `{admin_id}|{ip}`).
+
+### 11.3. Captura técnica y ciclo de vida de conexión
+
+- **Separación de métricas:** `user_connections.active_seconds` y `users.total_app_seconds` miden el tiempo activo en **toda la app/PWA** en primer plano, completamente separado del tiempo en minijuegos (`game_sessions.active_seconds` / `users.total_play_seconds`).
+- **Cliente ligero (`html/assets/js/smw-telemetry.js`):** JS vanilla puro sin dependencias (compatible con `script-src 'self'`), cargado con `defer` **únicamente** en `views/layouts/main.php` cuando el jugador está autenticado (nunca en vistas públicas ni en `/merengue`). Envía `init`, pulsos periódicos `heartbeat` cada 60 s solo mientras `document.visibilityState === 'visible'` y `flush` con `keepalive: true` al ocultarse o salir (`visibilitychange`/`pagehide`). Incluye debouncing en `localStorage` para reducir ruido multi-pestaña.
+- **Validación estricta en servidor (`ConnectionTelemetryService`):** el servidor nunca acredita `delta_seconds` a ciegas; recorta cada pulso a `min(delta_cliente, segundos_reales_desde_ultimo_heartbeat, max_heartbeat_delta_seconds)` dentro de una transacción con bloqueo `FOR UPDATE`, evitando inflación manipulada y doble conteo con 2 pestañas abiertas.
+- **Detección en PHP puro (`DeviceDetector`):** combina `User-Agent Client Hints` (cabecera `Accept-CH` enviada en HTTPS desde `SecurityHeaders`), `User-Agent` y señales del cliente (`screen`, `viewport`, `devicePixelRatio`, `orientation`, `display_mode`, `max_touch_points`, `navigator.userAgentData`). Incluye detección precisa de **iPadOS moderno** (`Macintosh` + `max_touch_points > 1`) y **Windows 10 vs. Windows 11**.
+- **Ciclo de vida:** abre nueva conexión en login, retoma de sesión, expiración tras `idle_timeout_minutes` (30 min), cambio de IP o cambio sustancial de dispositivo; cierra inmediatamente en `logout`, suspensión de cuenta (`AdminAccountModerationService`) y cambio/restablecimiento de contraseña (`AuthService`).
+
+### 11.4. Vistas en `/merengue` y retención de IPs sin Cron
+
+- **Panel global (`/merengue/connections`):** selector de periodo (`7d`, `30d`, `90d`, `all`), KPIs globales, 4 gráficas en SVG/HTML vanilla (dispositivos, Top SO, Top 10 resoluciones de pantalla y modo PWA vs. web), buscador y filtros combinables (usuario, IP exacta o por prefijo, fechas, dispositivo, SO y modo) y tabla paginada.
+- **Ficha de usuario (`/merengue/users/{id}#tab-connections`):** último dispositivo/IP y tiempo en app/PWA en *Resumen y actividad*, más pestaña dedicada con tarjetas de dispositivos detectados del jugador, filtros propios e historial paginado.
+- **Listado maestro (`/merengue/users`):** columna *Último dispositivo / IP*, búsqueda también por IP y filtro por tipo de dispositivo.
+- **Retención oportunista sin Cron:** al acceder a `/merengue/connections` (máximo una vez cada 24 horas mediante archivo sello en `smw_core/storage/temporary/telemetry_retention.stamp`) o manualmente vía `POST /merengue/connections/retention` (CSRF + rate limit + auditoría `admin_telemetry_retention_run` solo con conteos, sin IPs ni PII), se anonimizan en lotes de 500 filas las IPs más antiguas que `ip_retention_days` (`/24` en IPv4, `/48` en IPv6) poniendo `ip_address = NULL` y limpiando `users.last_ip_address` obsoletas sin alterar estadísticas ni historial técnico.
+- **Privacidad absoluta:** ningún endpoint de jugador (`/api/v1/*`, `/profile`, `/players/*`) expone jamás `ip_address`, `ip_anonymized` ni el historial de conexiones.
+
+---
+
+## 12. Privacidad de menores y uso responsable
 
 De acuerdo con `0_fase.md` (§19 y §29):
 

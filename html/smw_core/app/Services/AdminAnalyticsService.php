@@ -21,12 +21,58 @@ final class AdminAnalyticsService
 {
     private const MAX_GRAPH_DEPTH = 50;
 
+    private ?bool $connectionsTableReady = null;
+    private ?bool $userDeviceColumnsReady = null;
+
     public function __construct(
         private readonly Database $database,
         private readonly Config $config,
         private readonly ProfileService $profileService,
         private readonly WorldService $worldService
     ) {
+    }
+
+    public function isConnectionsSchemaReady(): bool
+    {
+        try {
+            return $this->hasConnectionsTable($this->database->getConnection());
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    public function formatConnectionDuration(int $seconds): string
+    {
+        if ($seconds <= 0) {
+            return '0 min';
+        }
+        if ($seconds < 60) {
+            return '< 1 min';
+        }
+        $totalMinutes = (int) floor($seconds / 60);
+        $hours = (int) floor($totalMinutes / 60);
+        $minutes = $totalMinutes % 60;
+
+        if ($hours <= 0) {
+            return $minutes . ' min';
+        }
+        if ($minutes === 0) {
+            return $hours . ' h';
+        }
+        return $hours . ' h ' . $minutes . ' min';
+    }
+
+    public function formatTimeOnly(?string $utcDateTime): string
+    {
+        if ($utcDateTime === null || trim($utcDateTime) === '') {
+            return '—';
+        }
+        try {
+            $dt = new DateTimeImmutable($utcDateTime, new DateTimeZone('UTC'));
+            return $dt->setTimezone($this->displayTimezone())->format('H:i');
+        } catch (\Throwable) {
+            return $utcDateTime;
+        }
     }
 
     public function displayTimezone(): DateTimeZone
@@ -241,6 +287,14 @@ final class AdminAnalyticsService
             $activity = 'all';
         }
 
+        $deviceFilter = (string) ($params['device'] ?? 'all');
+        if (!in_array($deviceFilter, ['all', 'mobile', 'tablet', 'desktop'], true)) {
+            $deviceFilter = 'all';
+        }
+
+        $hasUserDeviceCols = $this->hasUserDeviceColumns($pdo);
+        $hasConnTable = $this->hasConnectionsTable($pdo);
+
         $sort = (string) ($params['sort'] ?? 'playtime');
         $allowedSorts = ['playtime', 'last_seen', 'progress', 'created_at', 'nickname', 'friends', 'invited'];
         if (!in_array($sort, $allowedSorts, true)) {
@@ -267,10 +321,26 @@ final class AdminAnalyticsService
         if ($search !== '') {
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
             $like = '%' . $escaped . '%';
-            $where[] = "(u.nickname LIKE :q1 ESCAPE '\\\\' OR u.player_id LIKE :q2 ESCAPE '\\\\' OR u.email LIKE :q3 ESCAPE '\\\\')";
+            $searchParts = [
+                "u.nickname LIKE :q1 ESCAPE '\\\\'",
+                "u.player_id LIKE :q2 ESCAPE '\\\\'",
+                "u.email LIKE :q3 ESCAPE '\\\\'",
+            ];
             $bindings['q1'] = $like;
             $bindings['q2'] = $like;
             $bindings['q3'] = $like;
+
+            if ($hasUserDeviceCols) {
+                $searchParts[] = "u.last_ip_address LIKE :q4 ESCAPE '\\\\'";
+                $bindings['q4'] = $escaped . '%';
+            }
+            if ($hasConnTable && preg_match('/^[0-9a-fA-F:.]{3,45}$/', $search) === 1) {
+                $searchParts[] = "EXISTS (SELECT 1 FROM user_connections uc_q WHERE uc_q.user_id = u.id AND (uc_q.ip_address LIKE :q5 ESCAPE '\\\\' OR uc_q.ip_anonymized LIKE :q6 ESCAPE '\\\\'))";
+                $bindings['q5'] = $escaped . '%';
+                $bindings['q6'] = $escaped . '%';
+            }
+
+            $where[] = '(' . implode(' OR ', $searchParts) . ')';
         }
 
         if ($status !== 'all') {
@@ -284,6 +354,11 @@ final class AdminAnalyticsService
             $where[] = '(COALESCE(u.last_seen_at, u.last_login_at) IS NOT NULL AND COALESCE(u.last_seen_at, u.last_login_at) < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY))';
         } elseif ($activity === 'never_seen') {
             $where[] = 'u.last_seen_at IS NULL AND u.last_login_at IS NULL';
+        }
+
+        if ($deviceFilter !== 'all' && $hasUserDeviceCols) {
+            $where[] = 'u.last_device_type = :device_type';
+            $bindings['device_type'] = $deviceFilter;
         }
 
         $whereSql = $where !== [] ? ('WHERE ' . implode(' AND ', $where)) : '';
@@ -321,6 +396,10 @@ final class AdminAnalyticsService
             default => "u.total_play_seconds DESC, u.id ASC",
         };
 
+        $userDeviceSelectSql = $hasUserDeviceCols
+            ? 'u.total_app_seconds, u.last_device_type, u.last_device_label, u.last_os_name, u.last_resolution, u.last_display_mode, u.last_ip_address,'
+            : '0 AS total_app_seconds, NULL AS last_device_type, NULL AS last_device_label, NULL AS last_os_name, NULL AS last_resolution, NULL AS last_display_mode, NULL AS last_ip_address,';
+
         $sql = "
             SELECT
                 u.id,
@@ -337,6 +416,7 @@ final class AdminAnalyticsService
                 u.last_seen_at,
                 COALESCE(u.last_seen_at, u.last_login_at) AS effective_last_seen_at,
                 u.total_play_seconds,
+                {$userDeviceSelectSql}
                 inv.id AS inviter_id,
                 inv.nickname AS inviter_nickname,
                 inv.player_id AS inviter_player_id,
@@ -438,6 +518,10 @@ final class AdminAnalyticsService
             $effectiveLastSeen = is_string($row['effective_last_seen_at'] ?? null) ? $row['effective_last_seen_at'] : null;
             $lastMission = $lastMissionsMap[$uid] ?? null;
             $birthDate = is_string($row['birth_date'] ?? null) && trim($row['birth_date']) !== '' ? trim($row['birth_date']) : null;
+            $appSeconds = (int) ($row['total_app_seconds'] ?? 0);
+            $lastDeviceType = is_string($row['last_device_type'] ?? null) && $row['last_device_type'] !== '' ? (string) $row['last_device_type'] : null;
+            $lastDisplayMode = is_string($row['last_display_mode'] ?? null) && $row['last_display_mode'] !== '' ? (string) $row['last_display_mode'] : null;
+            $lastIp = is_string($row['last_ip_address'] ?? null) && trim($row['last_ip_address']) !== '' ? trim($row['last_ip_address']) : null;
 
             $users[] = [
                 'id' => $uid,
@@ -459,6 +543,16 @@ final class AdminAnalyticsService
                 'last_seen_relative' => $this->formatRelativeTime($effectiveLastSeen),
                 'total_play_seconds' => $playSeconds,
                 'playtime_formatted' => $this->formatDuration($playSeconds),
+                'total_app_seconds' => $appSeconds,
+                'app_time_formatted' => $this->formatConnectionDuration($appSeconds),
+                'last_device_type' => $lastDeviceType,
+                'last_device_icon' => $lastDeviceType !== null ? DeviceDetector::deviceTypeIcon($lastDeviceType) : '',
+                'last_device_label' => is_string($row['last_device_label'] ?? null) && trim($row['last_device_label']) !== '' ? trim($row['last_device_label']) : null,
+                'last_os_name' => is_string($row['last_os_name'] ?? null) && trim($row['last_os_name']) !== '' ? trim($row['last_os_name']) : null,
+                'last_resolution' => is_string($row['last_resolution'] ?? null) && trim($row['last_resolution']) !== '' ? trim($row['last_resolution']) : null,
+                'last_display_mode' => $lastDisplayMode,
+                'last_display_mode_badge' => $lastDisplayMode !== null ? DeviceDetector::displayModeShortBadge($lastDisplayMode) : null,
+                'last_ip_address' => $lastIp,
                 'playtime_7d_seconds' => $play7d,
                 'playtime_7d_formatted' => $this->formatDuration($play7d),
                 'sessions_count' => $sessionsCount,
@@ -489,6 +583,7 @@ final class AdminAnalyticsService
                 'q' => $search,
                 'status' => $status,
                 'activity' => $activity,
+                'device' => $deviceFilter,
                 'sort' => $sort,
                 'dir' => $dir,
                 'per_page' => $perPageRaw,
@@ -501,6 +596,7 @@ final class AdminAnalyticsService
                 'total_pages' => $totalPages,
             ],
             'content_totals' => $totals,
+            'telemetry_ready' => $hasUserDeviceCols,
         ];
     }
 
@@ -517,10 +613,16 @@ final class AdminAnalyticsService
 
         $pdo = $this->database->getConnection();
 
+        $hasUserDeviceCols = $this->hasUserDeviceColumns($pdo);
+        $userDeviceSelectSql = $hasUserDeviceCols
+            ? 'u.total_app_seconds, u.last_device_type, u.last_device_label, u.last_os_name, u.last_resolution, u.last_display_mode, u.last_ip_address,'
+            : '0 AS total_app_seconds, NULL AS last_device_type, NULL AS last_device_label, NULL AS last_os_name, NULL AS last_resolution, NULL AS last_display_mode, NULL AS last_ip_address,';
+
         $uStmt = $pdo->prepare(
-            'SELECT u.id, u.player_id, u.nickname, u.email, u.birth_date, u.avatar_key, u.account_status,
+            "SELECT u.id, u.player_id, u.nickname, u.email, u.birth_date, u.avatar_key, u.account_status,
                     u.email_verified_at, u.invited_by_user_id, u.created_at, u.updated_at,
                     u.last_login_at, u.last_seen_at, u.total_play_seconds,
+                    {$userDeviceSelectSql}
                     inv.id AS inviter_id, inv.nickname AS inviter_nickname, inv.player_id AS inviter_player_id,
                     iu.used_at AS invite_used_at,
                     i.code_display AS invite_code_display, i.status AS invite_status
@@ -529,7 +631,7 @@ final class AdminAnalyticsService
              LEFT JOIN invitation_uses iu ON iu.invited_user_id = u.id
              LEFT JOIN invitations i ON i.id = iu.invitation_id
              WHERE u.id = :id
-             LIMIT 1'
+             LIMIT 1"
         );
         $uStmt->execute(['id' => $userId]);
         $user = $uStmt->fetch(PDO::FETCH_ASSOC);
@@ -753,6 +855,10 @@ final class AdminAnalyticsService
             : ($totalMissionsAll > 0 ? round(($completedMissionsAll / $totalMissionsAll) * 100, 1) : 0.0);
 
         $birthDate = is_string($user['birth_date'] ?? null) && trim($user['birth_date']) !== '' ? trim($user['birth_date']) : null;
+        $totalAppSeconds = (int) ($user['total_app_seconds'] ?? 0);
+        $lastDeviceType = is_string($user['last_device_type'] ?? null) && $user['last_device_type'] !== '' ? (string) $user['last_device_type'] : null;
+        $lastDisplayMode = is_string($user['last_display_mode'] ?? null) && $user['last_display_mode'] !== '' ? (string) $user['last_display_mode'] : null;
+        $lastIp = is_string($user['last_ip_address'] ?? null) && trim($user['last_ip_address']) !== '' ? trim($user['last_ip_address']) : null;
 
         return [
             'user' => [
@@ -771,6 +877,17 @@ final class AdminAnalyticsService
                 'last_seen_relative' => $this->formatRelativeTime($effectiveLastSeen),
                 'last_login_at_formatted' => $this->formatDateTime(is_string($user['last_login_at']) ? $user['last_login_at'] : null),
                 'last_login_relative' => $this->formatRelativeTime(is_string($user['last_login_at']) ? $user['last_login_at'] : null),
+                'total_app_seconds' => $totalAppSeconds,
+                'total_app_formatted' => $this->formatConnectionDuration($totalAppSeconds),
+                'last_device_type' => $lastDeviceType,
+                'last_device_icon' => $lastDeviceType !== null ? DeviceDetector::deviceTypeIcon($lastDeviceType) : '',
+                'last_device_label' => is_string($user['last_device_label'] ?? null) && trim($user['last_device_label']) !== '' ? trim($user['last_device_label']) : null,
+                'last_os_name' => is_string($user['last_os_name'] ?? null) && trim($user['last_os_name']) !== '' ? trim($user['last_os_name']) : null,
+                'last_resolution' => is_string($user['last_resolution'] ?? null) && trim($user['last_resolution']) !== '' ? trim($user['last_resolution']) : null,
+                'last_display_mode' => $lastDisplayMode,
+                'last_display_mode_label' => $lastDisplayMode !== null ? DeviceDetector::displayModeLabel($lastDisplayMode) : null,
+                'last_display_mode_badge' => $lastDisplayMode !== null ? DeviceDetector::displayModeShortBadge($lastDisplayMode) : null,
+                'last_ip_address' => $lastIp,
                 'inviter' => $user['inviter_id'] !== null ? [
                     'id' => (int) $user['inviter_id'],
                     'nickname' => (string) $user['inviter_nickname'],
@@ -1488,6 +1605,825 @@ final class AdminAnalyticsService
         }
         $stmt->closeCursor();
         return $map;
+    }
+
+    /**
+     * Informe detallado de conexiones y dispositivos de un jugador para `/merengue/users/{id}#tab-connections`.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    public function getUserConnectionsReport(int $userId, array $params = []): array
+    {
+        $from = $this->sanitizeDateFilter((string) ($params['conn_from'] ?? ''));
+        $to = $this->sanitizeDateFilter((string) ($params['conn_to'] ?? ''));
+        $device = (string) ($params['conn_device'] ?? 'all');
+        if (!in_array($device, ['all', 'mobile', 'tablet', 'desktop', 'unknown'], true)) {
+            $device = 'all';
+        }
+        $mode = (string) ($params['conn_mode'] ?? 'all');
+        if (!in_array($mode, ['all', 'pwa_standalone', 'browser', 'fullscreen', 'minimal_ui'], true)) {
+            $mode = 'all';
+        }
+        $ipFilter = trim((string) ($params['conn_ip'] ?? ''));
+        if (strlen($ipFilter) > 45) {
+            $ipFilter = substr($ipFilter, 0, 45);
+        }
+        $perPageRaw = (string) ($params['conn_per_page'] ?? '20');
+        if (!in_array($perPageRaw, ['10', '20', '50'], true)) {
+            $perPageRaw = '20';
+        }
+        $perPage = (int) $perPageRaw;
+        $page = max(1, (int) ($params['conn_page'] ?? 1));
+
+        $emptyReport = [
+            'migration_ready' => false,
+            'summary' => [
+                'total_connections' => 0,
+                'total_app_seconds' => 0,
+                'total_app_formatted' => '0 min',
+                'avg_connection_seconds' => 0,
+                'avg_connection_formatted' => '0 min',
+                'distinct_devices' => 0,
+                'distinct_ips_30d' => 0,
+            ],
+            'devices' => [],
+            'connections' => [],
+            'filters' => [
+                'conn_from' => $from,
+                'conn_to' => $to,
+                'conn_device' => $device,
+                'conn_mode' => $mode,
+                'conn_ip' => $ipFilter,
+                'conn_per_page' => $perPageRaw,
+            ],
+            'pagination' => [
+                'page' => 1,
+                'per_page' => $perPage,
+                'total_items' => 0,
+                'total_pages' => 1,
+            ],
+        ];
+
+        $pdo = $this->database->getConnection();
+        if (!$this->hasConnectionsTable($pdo)) {
+            return $emptyReport;
+        }
+
+        // 1. Resumen global del jugador
+        $sumStmt = $pdo->prepare(
+            "SELECT
+                COUNT(*) AS total_connections,
+                COALESCE(SUM(active_seconds), 0) AS total_seconds,
+                COUNT(DISTINCT COALESCE(device_signature_hash, device_label)) AS distinct_devices,
+                COUNT(DISTINCT CASE WHEN started_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) THEN COALESCE(ip_address, ip_anonymized) END) AS distinct_ips_30d
+             FROM user_connections
+             WHERE user_id = :uid"
+        );
+        $sumStmt->execute(['uid' => $userId]);
+        $sumRow = $sumStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $sumStmt->closeCursor();
+
+        $totalConnections = (int) ($sumRow['total_connections'] ?? 0);
+        $totalAppSec = (int) ($sumRow['total_seconds'] ?? 0);
+        $avgConnSec = $totalConnections > 0 ? (int) round($totalAppSec / $totalConnections) : 0;
+
+        // 2. Dispositivos detectados del jugador (agrupados por firma técnica)
+        $devStmt = $pdo->prepare(
+            "SELECT
+                device_type,
+                os_name,
+                MAX(os_version) AS os_version,
+                browser_name,
+                resolution_bucket,
+                display_mode,
+                MAX(device_label) AS device_label,
+                COUNT(*) AS connections_count,
+                COALESCE(SUM(active_seconds), 0) AS total_seconds,
+                MAX(last_activity_at) AS last_used_at
+             FROM user_connections
+             WHERE user_id = :uid
+             GROUP BY COALESCE(device_signature_hash, CONCAT(device_type, '|', os_name, '|', browser_name, '|', COALESCE(resolution_bucket, ''), '|', display_mode)),
+                      device_type, os_name, browser_name, resolution_bucket, display_mode
+             ORDER BY last_used_at DESC, connections_count DESC
+             LIMIT 12"
+        );
+        $devStmt->execute(['uid' => $userId]);
+        $devices = [];
+        foreach ($devStmt->fetchAll(PDO::FETCH_ASSOC) as $dRow) {
+            $dType = (string) ($dRow['device_type'] ?? 'unknown');
+            $dMode = (string) ($dRow['display_mode'] ?? 'unknown');
+            $dSec = (int) ($dRow['total_seconds'] ?? 0);
+            $lastUsed = is_string($dRow['last_used_at'] ?? null) ? (string) $dRow['last_used_at'] : null;
+
+            $devices[] = [
+                'device_type' => $dType,
+                'device_icon' => DeviceDetector::deviceTypeIcon($dType),
+                'device_type_label' => DeviceDetector::deviceTypeLabel($dType),
+                'device_label' => (string) ($dRow['device_label'] ?? 'Dispositivo desconocido'),
+                'os_name' => (string) ($dRow['os_name'] ?? 'Desconocido'),
+                'os_version' => is_string($dRow['os_version'] ?? null) ? (string) $dRow['os_version'] : null,
+                'browser_name' => (string) ($dRow['browser_name'] ?? 'Desconocido'),
+                'resolution_bucket' => is_string($dRow['resolution_bucket'] ?? null) ? (string) $dRow['resolution_bucket'] : null,
+                'display_mode' => $dMode,
+                'display_mode_label' => DeviceDetector::displayModeLabel($dMode),
+                'display_mode_badge' => DeviceDetector::displayModeShortBadge($dMode),
+                'connections_count' => (int) ($dRow['connections_count'] ?? 0),
+                'total_seconds' => $dSec,
+                'total_formatted' => $this->formatConnectionDuration($dSec),
+                'last_used_formatted' => $this->formatDateTime($lastUsed),
+                'last_used_relative' => $this->formatRelativeTime($lastUsed),
+            ];
+        }
+        $devStmt->closeCursor();
+
+        // 3. Historial filtrado y paginado
+        $where = ['uc.user_id = :uid'];
+        $bindings = ['uid' => $userId];
+
+        if ($from !== '') {
+            $fromUtc = $this->localDateBoundaryToUtc($from, false);
+            if ($fromUtc !== null) {
+                $where[] = 'uc.started_at >= :conn_from';
+                $bindings['conn_from'] = $fromUtc;
+            }
+        }
+        if ($to !== '') {
+            $toUtc = $this->localDateBoundaryToUtc($to, true);
+            if ($toUtc !== null) {
+                $where[] = 'uc.started_at <= :conn_to';
+                $bindings['conn_to'] = $toUtc;
+            }
+        }
+        if ($device !== 'all') {
+            $where[] = 'uc.device_type = :conn_device';
+            $bindings['conn_device'] = $device;
+        }
+        if ($mode !== 'all') {
+            $where[] = 'uc.display_mode = :conn_mode';
+            $bindings['conn_mode'] = $mode;
+        }
+        if ($ipFilter !== '') {
+            $escapedIp = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $ipFilter);
+            $where[] = "(uc.ip_address LIKE :conn_ip1 ESCAPE '\\\\' OR uc.ip_anonymized LIKE :conn_ip2 ESCAPE '\\\\')";
+            $bindings['conn_ip1'] = $escapedIp . '%';
+            $bindings['conn_ip2'] = $escapedIp . '%';
+        }
+
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
+
+        $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM user_connections uc {$whereSql}");
+        $cntStmt->execute($bindings);
+        $totalFiltered = (int) $cntStmt->fetchColumn();
+        $cntStmt->closeCursor();
+
+        $totalPages = max(1, (int) ceil($totalFiltered / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $perPage;
+
+        $listStmt = $pdo->prepare(
+            "SELECT uc.*
+             FROM user_connections uc
+             {$whereSql}
+             ORDER BY uc.started_at DESC, uc.id DESC
+             LIMIT {$perPage} OFFSET {$offset}"
+        );
+        $listStmt->execute($bindings);
+        $rawRows = $listStmt->fetchAll(PDO::FETCH_ASSOC);
+        $listStmt->closeCursor();
+
+        $nowUtcTs = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->getTimestamp();
+        $connections = [];
+        foreach ($rawRows as $r) {
+            $connections[] = $this->formatConnectionRow($r, $nowUtcTs);
+        }
+
+        return [
+            'migration_ready' => true,
+            'summary' => [
+                'total_connections' => $totalConnections,
+                'total_app_seconds' => $totalAppSec,
+                'total_app_formatted' => $this->formatConnectionDuration($totalAppSec),
+                'avg_connection_seconds' => $avgConnSec,
+                'avg_connection_formatted' => $this->formatConnectionDuration($avgConnSec),
+                'distinct_devices' => (int) ($sumRow['distinct_devices'] ?? 0),
+                'distinct_ips_30d' => (int) ($sumRow['distinct_ips_30d'] ?? 0),
+            ],
+            'devices' => $devices,
+            'connections' => $connections,
+            'filters' => [
+                'conn_from' => $from,
+                'conn_to' => $to,
+                'conn_device' => $device,
+                'conn_mode' => $mode,
+                'conn_ip' => $ipFilter,
+                'conn_per_page' => $perPageRaw,
+            ],
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total_items' => $totalFiltered,
+                'total_pages' => $totalPages,
+            ],
+        ];
+    }
+
+    /**
+     * Analítica global y registro paginado de conexiones para `/merengue/connections`.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    public function getGlobalConnectionsDashboard(array $params = []): array
+    {
+        $period = (string) ($params['period'] ?? '30d');
+        if (!in_array($period, ['7d', '30d', '90d', 'all'], true)) {
+            $period = '30d';
+        }
+
+        $search = trim((string) ($params['q'] ?? ''));
+        $ipFilter = trim((string) ($params['ip'] ?? ''));
+        if (strlen($ipFilter) > 45) {
+            $ipFilter = substr($ipFilter, 0, 45);
+        }
+        $from = $this->sanitizeDateFilter((string) ($params['from'] ?? ''));
+        $to = $this->sanitizeDateFilter((string) ($params['to'] ?? ''));
+
+        $deviceType = (string) ($params['device_type'] ?? 'all');
+        if (!in_array($deviceType, ['all', 'mobile', 'tablet', 'desktop', 'bot', 'unknown'], true)) {
+            $deviceType = 'all';
+        }
+        $osName = trim((string) ($params['os_name'] ?? 'all'));
+        if ($osName === '' || strlen($osName) > 64) {
+            $osName = 'all';
+        }
+        $displayMode = (string) ($params['display_mode'] ?? 'all');
+        if (!in_array($displayMode, ['all', 'pwa_standalone', 'browser', 'fullscreen', 'minimal_ui', 'unknown'], true)) {
+            $displayMode = 'all';
+        }
+
+        $perPageRaw = (string) ($params['per_page'] ?? '25');
+        if (!in_array($perPageRaw, ['25', '50', '100'], true)) {
+            $perPageRaw = '25';
+        }
+        $perPage = (int) $perPageRaw;
+        $page = max(1, (int) ($params['page'] ?? 1));
+
+        $filters = [
+            'period' => $period,
+            'q' => $search,
+            'ip' => $ipFilter,
+            'from' => $from,
+            'to' => $to,
+            'device_type' => $deviceType,
+            'os_name' => $osName,
+            'display_mode' => $displayMode,
+            'per_page' => $perPageRaw,
+        ];
+
+        $pdo = $this->database->getConnection();
+        if (!$this->hasConnectionsTable($pdo)) {
+            return [
+                'migration_ready' => false,
+                'kpis' => [
+                    'total_connections' => 0,
+                    'unique_users' => 0,
+                    'total_app_seconds' => 0,
+                    'total_app_formatted' => '0 min',
+                    'avg_connection_seconds' => 0,
+                    'avg_connection_formatted' => '0 min',
+                    'pwa_connections' => 0,
+                    'browser_connections' => 0,
+                    'pwa_percent' => 0.0,
+                    'browser_percent' => 0.0,
+                    'top_device_type' => null,
+                    'top_device_label' => '—',
+                    'top_os_name' => '—',
+                    'unique_ips' => 0,
+                ],
+                'charts' => [
+                    'by_device_type' => [],
+                    'by_os' => [],
+                    'by_resolution' => [],
+                    'by_display_mode' => [],
+                ],
+                'os_options' => [],
+                'connections' => [],
+                'filters' => $filters,
+                'pagination' => [
+                    'page' => 1,
+                    'per_page' => $perPage,
+                    'total_items' => 0,
+                    'total_pages' => 1,
+                ],
+            ];
+        }
+
+        // Cláusula de periodo para KPIs y gráficos globales
+        $periodWhereSql = '';
+        $periodBindings = [];
+        $periodCutoffUtc = null;
+        $periodDays = match ($period) {
+            '7d' => 7,
+            '30d' => 30,
+            '90d' => 90,
+            default => 0,
+        };
+        if ($periodDays > 0) {
+            $periodCutoffUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
+                ->modify("-{$periodDays} days")
+                ->format('Y-m-d H:i:s');
+            $periodWhereSql = 'WHERE started_at >= :period_cutoff';
+            $periodBindings['period_cutoff'] = $periodCutoffUtc;
+        }
+
+        // 1. KPIs globales del periodo
+        $kpiStmt = $pdo->prepare(
+            "SELECT
+                COUNT(*) AS total_connections,
+                COUNT(DISTINCT user_id) AS unique_users,
+                COALESCE(SUM(active_seconds), 0) AS total_seconds,
+                SUM(CASE WHEN display_mode IN ('pwa_standalone', 'fullscreen', 'minimal_ui') THEN 1 ELSE 0 END) AS pwa_connections,
+                SUM(CASE WHEN display_mode = 'browser' THEN 1 ELSE 0 END) AS browser_connections,
+                COUNT(DISTINCT COALESCE(ip_address, ip_anonymized)) AS unique_ips
+             FROM user_connections
+             {$periodWhereSql}"
+        );
+        $kpiStmt->execute($periodBindings);
+        $kpiRow = $kpiStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $kpiStmt->closeCursor();
+
+        $totalConns = (int) ($kpiRow['total_connections'] ?? 0);
+        $totalSec = (int) ($kpiRow['total_seconds'] ?? 0);
+        $avgSec = $totalConns > 0 ? (int) round($totalSec / $totalConns) : 0;
+        $pwaConns = (int) ($kpiRow['pwa_connections'] ?? 0);
+        $browserConns = (int) ($kpiRow['browser_connections'] ?? 0);
+        $modeKnownTotal = $pwaConns + $browserConns;
+        $pwaPct = $modeKnownTotal > 0 ? round(($pwaConns / $modeKnownTotal) * 100, 1) : 0.0;
+        $browserPct = $modeKnownTotal > 0 ? round(($browserConns / $modeKnownTotal) * 100, 1) : 0.0;
+
+        // 2. Gráfica 1: Distribución por tipo de dispositivo
+        $devDistStmt = $pdo->prepare(
+            "SELECT device_type, COUNT(*) AS cnt
+             FROM user_connections
+             {$periodWhereSql}
+             GROUP BY device_type
+             ORDER BY cnt DESC"
+        );
+        $devDistStmt->execute($periodBindings);
+        $rawDeviceDist = $devDistStmt->fetchAll(PDO::FETCH_ASSOC);
+        $devDistStmt->closeCursor();
+
+        $deviceBuckets = [
+            'mobile' => 0,
+            'tablet' => 0,
+            'desktop' => 0,
+            'other' => 0,
+        ];
+        foreach ($rawDeviceDist as $row) {
+            $dt = (string) ($row['device_type'] ?? 'unknown');
+            $cnt = (int) ($row['cnt'] ?? 0);
+            if (isset($deviceBuckets[$dt])) {
+                $deviceBuckets[$dt] += $cnt;
+            } else {
+                $deviceBuckets['other'] += $cnt;
+            }
+        }
+
+        $byDeviceType = [];
+        $topDeviceType = null;
+        $topDeviceCount = -1;
+        $deviceMetaMap = [
+            'mobile' => ['label' => 'Móvil', 'icon' => '📱', 'color' => '#4f46e5'],
+            'tablet' => ['label' => 'Tablet', 'icon' => '📲', 'color' => '#0284c7'],
+            'desktop' => ['label' => 'Escritorio', 'icon' => '💻', 'color' => '#059669'],
+            'other' => ['label' => 'Otro', 'icon' => '🖥', 'color' => '#64748b'],
+        ];
+        foreach ($deviceBuckets as $key => $cnt) {
+            if ($key === 'other' && $cnt === 0) {
+                continue;
+            }
+            $pct = $totalConns > 0 ? round(($cnt / $totalConns) * 100, 1) : 0.0;
+            $meta = $deviceMetaMap[$key];
+            $byDeviceType[] = [
+                'key' => $key,
+                'label' => $meta['label'],
+                'icon' => $meta['icon'],
+                'color' => $meta['color'],
+                'count' => $cnt,
+                'percent' => $pct,
+            ];
+            if ($cnt > $topDeviceCount && $cnt > 0) {
+                $topDeviceCount = $cnt;
+                $topDeviceType = $key;
+            }
+        }
+
+        // 3. Gráfica 2: Distribución por sistema operativo (Top 8)
+        $osDistStmt = $pdo->prepare(
+            "SELECT os_name, COUNT(*) AS cnt
+             FROM user_connections
+             {$periodWhereSql}
+             GROUP BY os_name
+             ORDER BY cnt DESC
+             LIMIT 8"
+        );
+        $osDistStmt->execute($periodBindings);
+        $rawOsDist = $osDistStmt->fetchAll(PDO::FETCH_ASSOC);
+        $osDistStmt->closeCursor();
+
+        $osPalette = ['#4f46e5', '#0284c7', '#16a34a', '#d97706', '#7c3aed', '#db2777', '#0d9488', '#64748b'];
+        $byOs = [];
+        $topOsName = '—';
+        foreach ($rawOsDist as $idx => $row) {
+            $name = (string) ($row['os_name'] ?? 'Desconocido');
+            $cnt = (int) ($row['cnt'] ?? 0);
+            if ($idx === 0 && $cnt > 0) {
+                $topOsName = $name;
+            }
+            $byOs[] = [
+                'label' => $name,
+                'count' => $cnt,
+                'percent' => $totalConns > 0 ? round(($cnt / $totalConns) * 100, 1) : 0.0,
+                'color' => $osPalette[$idx % count($osPalette)],
+            ];
+        }
+
+        // 4. Gráfica 3: Top 10 resoluciones de pantalla
+        $resWhere = $periodWhereSql !== ''
+            ? ($periodWhereSql . ' AND resolution_bucket IS NOT NULL AND resolution_bucket <> \'\'')
+            : 'WHERE resolution_bucket IS NOT NULL AND resolution_bucket <> \'\'';
+        $resTotalStmt = $pdo->prepare("SELECT COUNT(*) FROM user_connections {$resWhere}");
+        $resTotalStmt->execute($periodBindings);
+        $totalWithResolution = (int) $resTotalStmt->fetchColumn();
+        $resTotalStmt->closeCursor();
+
+        $resDistStmt = $pdo->prepare(
+            "SELECT resolution_bucket, device_type, COUNT(*) AS cnt
+             FROM user_connections
+             {$resWhere}
+             GROUP BY resolution_bucket, device_type
+             ORDER BY cnt DESC
+             LIMIT 10"
+        );
+        $resDistStmt->execute($periodBindings);
+        $byResolution = [];
+        foreach ($resDistStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $cnt = (int) ($row['cnt'] ?? 0);
+            $dt = (string) ($row['device_type'] ?? 'unknown');
+            $byResolution[] = [
+                'resolution' => (string) $row['resolution_bucket'],
+                'device_type' => $dt,
+                'device_icon' => DeviceDetector::deviceTypeIcon($dt),
+                'device_label' => DeviceDetector::deviceTypeLabel($dt),
+                'count' => $cnt,
+                'percent' => $totalWithResolution > 0 ? round(($cnt / $totalWithResolution) * 100, 1) : 0.0,
+            ];
+        }
+        $resDistStmt->closeCursor();
+
+        // 5. Gráfica 4: Modo de acceso (PWA vs Navegador web)
+        $modeDistStmt = $pdo->prepare(
+            "SELECT display_mode, COUNT(*) AS cnt
+             FROM user_connections
+             {$periodWhereSql}
+             GROUP BY display_mode
+             ORDER BY cnt DESC"
+        );
+        $modeDistStmt->execute($periodBindings);
+        $modeColors = [
+            'pwa_standalone' => '#4f46e5',
+            'browser' => '#0284c7',
+            'fullscreen' => '#7c3aed',
+            'minimal_ui' => '#0d9488',
+            'unknown' => '#94a3b8',
+        ];
+        $byDisplayMode = [];
+        foreach ($modeDistStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $mKey = (string) ($row['display_mode'] ?? 'unknown');
+            $cnt = (int) ($row['cnt'] ?? 0);
+            $byDisplayMode[] = [
+                'key' => $mKey,
+                'label' => DeviceDetector::displayModeLabel($mKey),
+                'count' => $cnt,
+                'percent' => $totalConns > 0 ? round(($cnt / $totalConns) * 100, 1) : 0.0,
+                'color' => $modeColors[$mKey] ?? '#64748b',
+            ];
+        }
+        $modeDistStmt->closeCursor();
+
+        // Opciones de SO disponibles para el selector de filtro
+        $osOptStmt = $pdo->query("SELECT DISTINCT os_name FROM user_connections WHERE os_name IS NOT NULL AND os_name <> '' ORDER BY os_name ASC LIMIT 30");
+        $osOptions = $osOptStmt !== false ? $osOptStmt->fetchAll(PDO::FETCH_COLUMN) : [];
+
+        // 6. Tabla paginada global con todos los filtros combinables
+        $where = [];
+        $bindings = [];
+
+        if ($from === '' && $to === '' && $periodCutoffUtc !== null) {
+            $where[] = 'uc.started_at >= :tbl_period_cutoff';
+            $bindings['tbl_period_cutoff'] = $periodCutoffUtc;
+        }
+        if ($from !== '') {
+            $fromUtc = $this->localDateBoundaryToUtc($from, false);
+            if ($fromUtc !== null) {
+                $where[] = 'uc.started_at >= :from_utc';
+                $bindings['from_utc'] = $fromUtc;
+            }
+        }
+        if ($to !== '') {
+            $toUtc = $this->localDateBoundaryToUtc($to, true);
+            if ($toUtc !== null) {
+                $where[] = 'uc.started_at <= :to_utc';
+                $bindings['to_utc'] = $toUtc;
+            }
+        }
+        if ($search !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $like = '%' . $escaped . '%';
+            $where[] = "(u.nickname LIKE :q1 ESCAPE '\\\\' OR u.player_id LIKE :q2 ESCAPE '\\\\' OR u.email LIKE :q3 ESCAPE '\\\\')";
+            $bindings['q1'] = $like;
+            $bindings['q2'] = $like;
+            $bindings['q3'] = $like;
+        }
+        if ($ipFilter !== '') {
+            $escapedIp = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $ipFilter);
+            $where[] = "(uc.ip_address LIKE :ip1 ESCAPE '\\\\' OR uc.ip_anonymized LIKE :ip2 ESCAPE '\\\\')";
+            $bindings['ip1'] = $escapedIp . '%';
+            $bindings['ip2'] = $escapedIp . '%';
+        }
+        if ($deviceType !== 'all') {
+            $where[] = 'uc.device_type = :dtype';
+            $bindings['dtype'] = $deviceType;
+        }
+        if ($osName !== 'all') {
+            $where[] = 'uc.os_name = :os_name';
+            $bindings['os_name'] = $osName;
+        }
+        if ($displayMode !== 'all') {
+            $where[] = 'uc.display_mode = :dmode';
+            $bindings['dmode'] = $displayMode;
+        }
+
+        $whereSql = $where !== [] ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+        $cntStmt = $pdo->prepare(
+            "SELECT COUNT(*)
+             FROM user_connections uc
+             INNER JOIN users u ON u.id = uc.user_id
+             {$whereSql}"
+        );
+        $cntStmt->execute($bindings);
+        $totalFiltered = (int) $cntStmt->fetchColumn();
+        $cntStmt->closeCursor();
+
+        $totalPages = max(1, (int) ceil($totalFiltered / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $perPage;
+
+        $listStmt = $pdo->prepare(
+            "SELECT uc.*,
+                    u.player_id,
+                    u.nickname,
+                    u.avatar_key,
+                    u.account_status
+             FROM user_connections uc
+             INNER JOIN users u ON u.id = uc.user_id
+             {$whereSql}
+             ORDER BY uc.started_at DESC, uc.id DESC
+             LIMIT {$perPage} OFFSET {$offset}"
+        );
+        $listStmt->execute($bindings);
+        $rawRows = $listStmt->fetchAll(PDO::FETCH_ASSOC);
+        $listStmt->closeCursor();
+
+        $nowUtcTs = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->getTimestamp();
+        $connections = [];
+        foreach ($rawRows as $r) {
+            $item = $this->formatConnectionRow($r, $nowUtcTs);
+            $item['user'] = [
+                'id' => (int) $r['user_id'],
+                'player_id' => (string) $r['player_id'],
+                'nickname' => (string) $r['nickname'],
+                'avatar_url' => $this->profileService->resolveAvatarUrl((string) $r['avatar_key']),
+                'account_status' => (string) $r['account_status'],
+            ];
+            $connections[] = $item;
+        }
+
+        return [
+            'migration_ready' => true,
+            'kpis' => [
+                'total_connections' => $totalConns,
+                'unique_users' => (int) ($kpiRow['unique_users'] ?? 0),
+                'total_app_seconds' => $totalSec,
+                'total_app_formatted' => $this->formatConnectionDuration($totalSec),
+                'avg_connection_seconds' => $avgSec,
+                'avg_connection_formatted' => $this->formatConnectionDuration($avgSec),
+                'pwa_connections' => $pwaConns,
+                'browser_connections' => $browserConns,
+                'pwa_percent' => $pwaPct,
+                'browser_percent' => $browserPct,
+                'top_device_type' => $topDeviceType,
+                'top_device_label' => $topDeviceType !== null ? ($deviceMetaMap[$topDeviceType]['icon'] . ' ' . $deviceMetaMap[$topDeviceType]['label']) : '—',
+                'top_os_name' => $topOsName,
+                'unique_ips' => (int) ($kpiRow['unique_ips'] ?? 0),
+            ],
+            'charts' => [
+                'by_device_type' => $byDeviceType,
+                'by_os' => $byOs,
+                'by_resolution' => $byResolution,
+                'by_display_mode' => $byDisplayMode,
+            ],
+            'os_options' => $osOptions,
+            'connections' => $connections,
+            'filters' => $filters,
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total_items' => $totalFiltered,
+                'total_pages' => $totalPages,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function formatConnectionRow(array $row, int $nowUtcTs): array
+    {
+        $startedAt = is_string($row['started_at'] ?? null) ? (string) $row['started_at'] : null;
+        $lastActivityAt = is_string($row['last_activity_at'] ?? null) ? (string) $row['last_activity_at'] : null;
+        $endedAt = is_string($row['ended_at'] ?? null) && $row['ended_at'] !== '' ? (string) $row['ended_at'] : null;
+        $isActive = (int) ($row['is_active'] ?? 0) === 1;
+
+        $isLive = false;
+        if ($isActive && $lastActivityAt !== null) {
+            try {
+                $lastTs = (new DateTimeImmutable($lastActivityAt, new DateTimeZone('UTC')))->getTimestamp();
+                $isLive = ($nowUtcTs - $lastTs) <= 300;
+            } catch (\Throwable) {
+            }
+        }
+
+        $effectiveEnd = $endedAt ?? $lastActivityAt;
+        $clockSeconds = 0;
+        if ($startedAt !== null && $effectiveEnd !== null) {
+            try {
+                $utc = new DateTimeZone('UTC');
+                $sTs = (new DateTimeImmutable($startedAt, $utc))->getTimestamp();
+                $eTs = (new DateTimeImmutable($effectiveEnd, $utc))->getTimestamp();
+                $clockSeconds = max(0, $eTs - $sTs);
+            } catch (\Throwable) {
+            }
+        }
+
+        $activeSeconds = (int) ($row['active_seconds'] ?? 0);
+        $deviceType = (string) ($row['device_type'] ?? 'unknown');
+        $displayMode = (string) ($row['display_mode'] ?? 'unknown');
+        $orientation = (string) ($row['orientation'] ?? 'unknown');
+
+        $ipAddress = is_string($row['ip_address'] ?? null) && trim($row['ip_address']) !== '' ? trim($row['ip_address']) : null;
+        $ipAnonymized = is_string($row['ip_anonymized'] ?? null) && trim($row['ip_anonymized']) !== '' ? trim($row['ip_anonymized']) : null;
+
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'user_id' => (int) ($row['user_id'] ?? 0),
+            'started_at' => $startedAt,
+            'last_activity_at' => $lastActivityAt,
+            'ended_at' => $endedAt,
+            'date_formatted' => $this->formatDateOnly($startedAt),
+            'start_time_formatted' => $this->formatTimeOnly($startedAt),
+            'end_time_formatted' => $this->formatTimeOnly($effectiveEnd),
+            'is_active' => $isActive,
+            'is_live' => $isLive,
+            'start_reason' => (string) ($row['start_reason'] ?? 'session_resume'),
+            'start_reason_label' => $this->startReasonLabel((string) ($row['start_reason'] ?? 'session_resume')),
+            'end_reason' => (string) ($row['end_reason'] ?? 'active'),
+            'end_reason_label' => $this->endReasonLabel((string) ($row['end_reason'] ?? 'active')),
+            'active_seconds' => $activeSeconds,
+            'active_formatted' => $this->formatConnectionDuration($activeSeconds),
+            'clock_duration_seconds' => $clockSeconds,
+            'clock_duration_formatted' => $this->formatConnectionDuration($clockSeconds),
+            'heartbeat_count' => (int) ($row['heartbeat_count'] ?? 0),
+            'device_type' => $deviceType,
+            'device_icon' => DeviceDetector::deviceTypeIcon($deviceType),
+            'device_type_label' => DeviceDetector::deviceTypeLabel($deviceType),
+            'device_brand' => is_string($row['device_brand'] ?? null) && $row['device_brand'] !== '' ? (string) $row['device_brand'] : null,
+            'device_model' => is_string($row['device_model'] ?? null) && $row['device_model'] !== '' ? (string) $row['device_model'] : null,
+            'os_name' => (string) ($row['os_name'] ?? 'Desconocido'),
+            'os_version' => is_string($row['os_version'] ?? null) && $row['os_version'] !== '' ? (string) $row['os_version'] : null,
+            'browser_name' => (string) ($row['browser_name'] ?? 'Desconocido'),
+            'browser_version' => is_string($row['browser_version'] ?? null) && $row['browser_version'] !== '' ? (string) $row['browser_version'] : null,
+            'device_label' => (string) ($row['device_label'] ?? 'Dispositivo desconocido'),
+            'screen_width' => $row['screen_width'] !== null ? (int) $row['screen_width'] : null,
+            'screen_height' => $row['screen_height'] !== null ? (int) $row['screen_height'] : null,
+            'viewport_width' => $row['viewport_width'] !== null ? (int) $row['viewport_width'] : null,
+            'viewport_height' => $row['viewport_height'] !== null ? (int) $row['viewport_height'] : null,
+            'device_pixel_ratio' => $row['device_pixel_ratio'] !== null ? (float) $row['device_pixel_ratio'] : null,
+            'orientation' => $orientation,
+            'orientation_label' => DeviceDetector::orientationLabel($orientation),
+            'display_mode' => $displayMode,
+            'display_mode_label' => DeviceDetector::displayModeLabel($displayMode),
+            'display_mode_badge' => DeviceDetector::displayModeShortBadge($displayMode),
+            'resolution_bucket' => is_string($row['resolution_bucket'] ?? null) && $row['resolution_bucket'] !== '' ? (string) $row['resolution_bucket'] : null,
+            'ip_address' => $ipAddress,
+            'ip_anonymized' => $ipAnonymized,
+            'is_ip_anonymized' => $ipAddress === null && $ipAnonymized !== null,
+        ];
+    }
+
+    private function startReasonLabel(string $reason): string
+    {
+        return match ($reason) {
+            'login' => 'Login',
+            'register' => 'Registro',
+            'session_resume' => 'Retoma',
+            'device_change' => 'Cambio dispositivo',
+            'ip_change' => 'Cambio IP',
+            'idle_timeout' => 'Nueva visita',
+            'heartbeat' => 'Actividad',
+            default => $reason,
+        };
+    }
+
+    private function endReasonLabel(string $reason): string
+    {
+        return match ($reason) {
+            'active' => 'Activa',
+            'logout' => 'Cierre de sesión',
+            'idle_timeout' => 'Inactividad',
+            'superseded' => 'Reemplazada',
+            'revoked' => 'Revocada',
+            default => $reason,
+        };
+    }
+
+    private function sanitizeDateFilter(string $raw): string
+    {
+        $clean = trim($raw);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $clean) !== 1) {
+            return '';
+        }
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $clean, $this->displayTimezone());
+        if ($dt === false || $dt->format('Y-m-d') !== $clean) {
+            return '';
+        }
+        return $clean;
+    }
+
+    private function localDateBoundaryToUtc(string $ymd, bool $endOfDay): ?string
+    {
+        try {
+            $timePart = $endOfDay ? '23:59:59' : '00:00:00';
+            $dt = new DateTimeImmutable($ymd . ' ' . $timePart, $this->displayTimezone());
+            return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function hasConnectionsTable(PDO $pdo): bool
+    {
+        if ($this->connectionsTableReady !== null) {
+            return $this->connectionsTableReady;
+        }
+        try {
+            $stmt = $pdo->query("SHOW TABLES LIKE 'user_connections'");
+            $exists = $stmt !== false && $stmt->fetchColumn() !== false;
+            if ($stmt !== false) {
+                $stmt->closeCursor();
+            }
+            $this->connectionsTableReady = $exists;
+            return $exists;
+        } catch (\Throwable) {
+            $this->connectionsTableReady = false;
+            return false;
+        }
+    }
+
+    private function hasUserDeviceColumns(PDO $pdo): bool
+    {
+        if ($this->userDeviceColumnsReady !== null) {
+            return $this->userDeviceColumnsReady;
+        }
+        try {
+            $stmt = $pdo->query("SHOW COLUMNS FROM `users` LIKE 'last_device_type'");
+            $exists = $stmt !== false && $stmt->fetchColumn() !== false;
+            if ($stmt !== false) {
+                $stmt->closeCursor();
+            }
+            $this->userDeviceColumnsReady = $exists;
+            return $exists;
+        } catch (\Throwable) {
+            $this->userDeviceColumnsReady = false;
+            return false;
+        }
     }
 
     private function shortWeekdayEs(int $isoDay): string

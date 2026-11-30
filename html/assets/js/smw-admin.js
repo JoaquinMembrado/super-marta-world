@@ -44,7 +44,7 @@
             });
 
             if (updateHash && window.history && typeof window.history.replaceState === 'function') {
-                window.history.replaceState(null, '', '#' + targetId);
+                window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + targetId);
             }
 
             document.dispatchEvent(new CustomEvent('smw:admin-tab-shown', {
@@ -96,6 +96,12 @@
             }
             if (hash && document.querySelector('[data-tab-panel="' + hash + '"]')) {
                 activateTab(hash, false);
+                return;
+            }
+            if (!hash && window.location.search && /(?:^|[?&])conn_(?:from|to|device|mode|ip|page|per_page)=/.test(window.location.search)) {
+                if (document.querySelector('[data-tab-panel="tab-connections"]')) {
+                    activateTab('tab-connections', false);
+                }
             }
         }
 

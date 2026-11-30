@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'smw-static-v8';
+const CACHE_NAME = 'smw-static-v9';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
     '/assets/css/smw-suggestions.css',
     '/assets/js/smw-base.js',
     '/assets/js/smw-pwa.js',
+    '/assets/js/smw-telemetry.js',
     '/assets/js/smw-offline.js',
     '/assets/js/smw-qr.js',
     '/assets/js/smw-invitations.js',

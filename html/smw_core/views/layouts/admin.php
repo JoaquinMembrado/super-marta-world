@@ -67,6 +67,9 @@ $flashRole = in_array($flashType, ['danger', 'warning'], true) ? 'alert' : 'stat
                     <a href="/merengue/users" class="adm-nav-link<?= $navActive === 'users' ? ' is-active' : '' ?>">
                         Usuarios y analítica
                     </a>
+                    <a href="/merengue/connections" class="adm-nav-link<?= $navActive === 'connections' ? ' is-active' : '' ?>">
+                        📱 Conexiones
+                    </a>
                     <a href="/merengue/invitations" class="adm-nav-link<?= $navActive === 'invitations' ? ' is-active' : '' ?>">
                         🎟️ Invitaciones
                     </a>

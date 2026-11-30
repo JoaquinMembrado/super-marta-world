@@ -78,6 +78,7 @@ final class AdminUsersController
                 'q' => $request->queryString('q', ''),
                 'status' => $request->queryString('status', 'all'),
                 'activity' => $request->queryString('activity', 'all'),
+                'device' => $request->queryString('device', 'all'),
                 'sort' => $request->queryString('sort', 'playtime'),
                 'dir' => $request->queryString('dir', 'desc'),
                 'per_page' => $request->queryString('per_page', '25'),
@@ -145,6 +146,15 @@ final class AdminUsersController
         $levelUnlocksContext = $this->levelUnlocks !== null
             ? $this->levelUnlocks->getUserUnlockContext($userId)
             : ['migration_ready' => false, 'unlocks_by_mission' => [], 'history' => []];
+        $connectionsReport = $this->analytics->getUserConnectionsReport($userId, [
+            'conn_from' => $request->queryString('conn_from', ''),
+            'conn_to' => $request->queryString('conn_to', ''),
+            'conn_device' => $request->queryString('conn_device', 'all'),
+            'conn_mode' => $request->queryString('conn_mode', 'all'),
+            'conn_ip' => $request->queryString('conn_ip', ''),
+            'conn_per_page' => $request->queryString('conn_per_page', '20'),
+            'conn_page' => (int) $request->queryString('conn_page', '1'),
+        ]);
 
         $this->audit->logAdmin(
             (int) $admin['id'],
@@ -157,6 +167,7 @@ final class AdminUsersController
 
         return $this->renderAdmin($admin, 'admin/user_detail', (string) $detail['user']['nickname'] . ' · Ficha', [
             'detail' => $detail,
+            'connectionsReport' => $connectionsReport,
             'moderation' => $moderationContext,
             'levelUnlocks' => $levelUnlocksContext,
             'levelUnlockReasons' => AdminLevelUnlockService::reasonCodes(),

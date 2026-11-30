@@ -13,6 +13,7 @@ $buildUrl = static function (array $overrides = []) use ($filters, $pagination):
         'q' => $filters['q'] ?? '',
         'status' => $filters['status'] ?? 'all',
         'activity' => $filters['activity'] ?? 'all',
+        'device' => $filters['device'] ?? 'all',
         'sort' => $filters['sort'] ?? 'playtime',
         'dir' => $filters['dir'] ?? 'desc',
         'per_page' => $filters['per_page'] ?? '25',
@@ -31,6 +32,9 @@ $buildUrl = static function (array $overrides = []) use ($filters, $pagination):
             continue;
         }
         if ($k === 'activity' && $v === 'all') {
+            continue;
+        }
+        if ($k === 'device' && $v === 'all') {
             continue;
         }
         if ($k === 'page' && $v === '1') {
@@ -67,7 +71,7 @@ $currentDir = (string) ($filters['dir'] ?? 'desc');
 $currentPage = (int) ($pagination['page'] ?? 1);
 $totalPages = (int) ($pagination['total_pages'] ?? 1);
 $totalItems = (int) ($pagination['total_items'] ?? 0);
-$hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all') !== 'all' || ($filters['activity'] ?? 'all') !== 'all';
+$hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all') !== 'all' || ($filters['activity'] ?? 'all') !== 'all' || ($filters['device'] ?? 'all') !== 'all';
 ?>
 <section class="adm-page-head">
     <div>
@@ -155,13 +159,13 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
 <section class="adm-card adm-toolbar-card" aria-label="Filtros y ordenación">
     <form method="get" action="/merengue/users" class="adm-filter-form" data-admin-filter-form>
         <div class="adm-filter-group adm-filter-group--search">
-            <label for="f_q" class="adm-label">Buscar jugador</label>
+            <label for="f_q" class="adm-label">Buscar jugador o IP</label>
             <input type="search"
                    id="f_q"
                    name="q"
                    class="adm-input"
                    value="<?= $e($filters['q'] ?? '') ?>"
-                   placeholder="Nickname, SMW-XXXXXX o correo…">
+                   placeholder="Nickname, SMW-XXXXXX, correo o IP…">
         </div>
 
         <div class="adm-filter-group">
@@ -181,6 +185,16 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                 <option value="active_7d"<?= ($filters['activity'] ?? '') === 'active_7d' ? ' selected' : '' ?>>Activos últimos 7 días</option>
                 <option value="inactive_14d"<?= ($filters['activity'] ?? '') === 'inactive_14d' ? ' selected' : '' ?>>Inactivos &gt; 14 días</option>
                 <option value="never_seen"<?= ($filters['activity'] ?? '') === 'never_seen' ? ' selected' : '' ?>>Sin conexión todavía</option>
+            </select>
+        </div>
+
+        <div class="adm-filter-group">
+            <label for="f_device" class="adm-label">Dispositivo</label>
+            <select id="f_device" name="device" class="adm-select" data-auto-submit>
+                <option value="all"<?= ($filters['device'] ?? 'all') === 'all' ? ' selected' : '' ?>>Todos</option>
+                <option value="mobile"<?= ($filters['device'] ?? '') === 'mobile' ? ' selected' : '' ?>>📱 Móvil</option>
+                <option value="tablet"<?= ($filters['device'] ?? '') === 'tablet' ? ' selected' : '' ?>>📲 Tablet</option>
+                <option value="desktop"<?= ($filters['device'] ?? '') === 'desktop' ? ' selected' : '' ?>>💻 Escritorio</option>
             </select>
         </div>
 
@@ -257,6 +271,7 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                 Última conexión <span><?= $sortArrow('last_seen') ?></span>
                             </a>
                         </th>
+                        <th>Último dispositivo / IP</th>
                         <th>
                             <a href="<?= $e($sortLink('playtime')) ?>" class="adm-th-sort<?= $currentSort === 'playtime' ? ' is-active' : '' ?>">
                                 Horas de juego <span><?= $sortArrow('playtime') ?></span>
@@ -329,6 +344,36 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                 <div class="adm-cell-sub"><?= $e($u['last_seen_formatted']) ?></div>
                             </td>
 
+                            <td data-label="Dispositivo / IP">
+                                <?php if (!empty($u['last_device_label']) || !empty($u['last_os_name'])): ?>
+                                    <div class="adm-device-cell-main">
+                                        <?php if (!empty($u['last_device_icon'])): ?>
+                                            <span aria-hidden="true"><?= $e($u['last_device_icon']) ?></span>
+                                        <?php endif; ?>
+                                        <span><?= $e($u['last_device_label'] ?: ($u['last_os_name'] ?? 'Dispositivo')) ?></span>
+                                        <?php if (!empty($u['last_display_mode_badge']) && $u['last_display_mode_badge'] !== '—'): ?>
+                                            <span class="adm-mini-badge<?= ($u['last_display_mode'] ?? '') === 'pwa_standalone' ? ' adm-mini-badge--pwa' : '' ?>">
+                                                <?= $e($u['last_display_mode_badge']) ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if (!empty($u['last_resolution'])): ?>
+                                        <div class="adm-cell-sub"><?= $e($u['last_resolution']) ?></div>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span class="adm-muted">Sin datos aún</span>
+                                <?php endif; ?>
+                                <?php if (!empty($u['last_ip_address'])): ?>
+                                    <div class="adm-cell-sub adm-ip-sub">
+                                        <a href="/merengue/connections?ip=<?= rawurlencode((string) $u['last_ip_address']) ?>"
+                                           class="adm-ip-link"
+                                           title="Ver todas las conexiones desde esta IP">
+                                            <code><?= $e($u['last_ip_address']) ?></code>
+                                        </a>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
+
                             <td data-label="Horas de juego" title="<?= $e($playTooltip) ?>">
                                 <div class="adm-cell-main adm-playtime-val"><?= $e($u['playtime_formatted']) ?></div>
                                 <div class="adm-cell-sub">
@@ -337,6 +382,9 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                         · 7d: <?= $e($u['playtime_7d_formatted']) ?>
                                     <?php endif; ?>
                                 </div>
+                                <?php if ((int) ($u['total_app_seconds'] ?? 0) > 0): ?>
+                                    <div class="adm-cell-sub">App/PWA: <?= $e($u['app_time_formatted'] ?? '0 min') ?></div>
+                                <?php endif; ?>
                             </td>
 
                             <td data-label="Nivel de avance">
@@ -397,6 +445,9 @@ $hasActiveFilters = ($filters['q'] ?? '') !== '' || ($filters['status'] ?? 'all'
                                 <div class="adm-row-actions">
                                     <a href="/merengue/users/<?= $uid ?>" class="adm-btn adm-btn-primary adm-btn-xs">
                                         Ficha
+                                    </a>
+                                    <a href="/merengue/users/<?= $uid ?>#tab-connections" class="adm-btn adm-btn-ghost adm-btn-xs" title="Ver historial de conexiones, dispositivos e IPs">
+                                        📱 Conexiones
                                     </a>
                                     <a href="/merengue/users/<?= $uid ?>#tab-progress" class="adm-btn adm-btn-ghost adm-btn-xs" title="Gestionar desbloqueos de niveles y progreso">
                                         🔓 Niveles

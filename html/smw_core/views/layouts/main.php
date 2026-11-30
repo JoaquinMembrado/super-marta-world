@@ -13,6 +13,14 @@ $extraBodyClass = trim((string) ($bodyClass ?? ''));
 $bodyClassAttr = 'smw-body' . ($extraBodyClass !== '' ? ' ' . $extraBodyClass : '');
 $showHeader = empty($hideHeader);
 $isUserLoggedIn = !empty($currentUser) && is_array($currentUser);
+$telemetryEnabled = $isUserLoggedIn && (bool) $config->get('telemetry.enabled', true);
+$telemetryInterval = max(15, min(300, (int) $config->get('telemetry.heartbeat_interval_seconds', 60)));
+$telemetryCsrfToken = '';
+if ($telemetryEnabled) {
+    $telemetryCsrfToken = is_string($csrfToken ?? null) && $csrfToken !== ''
+        ? $csrfToken
+        : (new \SMW\Security\Csrf($config))->token();
+}
 $footerIdeasHref = '/ideas';
 if ($isUserLoggedIn) {
     $safeFromPath = \SMW\Services\SuggestionService::sanitizeInternalFromPath((string) ($_SERVER['REQUEST_URI'] ?? ''));
@@ -33,6 +41,9 @@ if ($isUserLoggedIn) {
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Super Marta">
+    <?php if ($telemetryEnabled && $telemetryCsrfToken !== ''): ?>
+        <meta name="smw-csrf" content="<?= $e($telemetryCsrfToken) ?>">
+    <?php endif; ?>
     <link rel="icon" type="image/svg+xml" href="/assets/images/merengue-cap.svg">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon-180.png">
     <link rel="stylesheet" href="/assets/css/smw-base.css">
@@ -54,7 +65,7 @@ if ($isUserLoggedIn) {
         <?php endforeach; ?>
     <?php endif; ?>
 </head>
-<body class="<?= $e($bodyClassAttr) ?>">
+<body class="<?= $e($bodyClassAttr) ?>"<?= $telemetryEnabled ? ' data-telemetry-interval="' . $telemetryInterval . '"' : '' ?>>
     <div class="smw-sky-layer" aria-hidden="true"></div>
     <?php if ($showHeader): ?>
         <?php require dirname(__DIR__) . '/components/header.php'; ?>
@@ -73,6 +84,9 @@ if ($isUserLoggedIn) {
     </footer>
     <script src="/assets/js/smw-base.js" defer></script>
     <script src="/assets/js/smw-pwa.js" defer></script>
+    <?php if ($telemetryEnabled): ?>
+        <script src="/assets/js/smw-telemetry.js" defer></script>
+    <?php endif; ?>
     <?php if (!empty($extraScripts) && is_array($extraScripts)): ?>
         <?php foreach ($extraScripts as $scriptSrc): ?>
             <?php if (is_string($scriptSrc) && str_starts_with($scriptSrc, '/assets/')): ?>

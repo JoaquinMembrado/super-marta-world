@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use SMW\Controllers\AdminAuthController;
+use SMW\Controllers\AdminConnectionsController;
 use SMW\Controllers\AdminInvitationsController;
 use SMW\Controllers\AdminLevelsController;
 use SMW\Controllers\AdminNotificationController;
@@ -17,6 +18,7 @@ use SMW\Controllers\InvitationController;
 use SMW\Controllers\NotificationController;
 use SMW\Controllers\ProfileController;
 use SMW\Controllers\SuggestionController;
+use SMW\Controllers\TelemetryApiController;
 use SMW\Controllers\WorldController;
 use SMW\Core\Config;
 use SMW\Core\Database;
@@ -41,6 +43,8 @@ use SMW\Services\AdminUserManagementService;
 use SMW\Services\AdminWebPushClient;
 use SMW\Services\AuditLogger;
 use SMW\Services\AuthService;
+use SMW\Services\ConnectionTelemetryService;
+use SMW\Services\DeviceDetector;
 use SMW\Services\GameChallengeRegistry;
 use SMW\Services\GameSessionService;
 use SMW\Services\InvitationService;
@@ -84,7 +88,9 @@ $logger = new Logger($config);
 $errorHandler = new ErrorHandler($config, $logger);
 $errorHandler->register();
 
-$request = Request::fromGlobals();
+/** @var array<int, string> $trustedProxies */
+$trustedProxies = (array) $config->get('security.trusted_proxies', []);
+$request = Request::fromGlobals($trustedProxies);
 $isHttps = $request->isHttps();
 
 if ((bool) $config->get('security.force_https', true) && !$isHttps && $config->isProduction()) {
@@ -116,8 +122,10 @@ $adminWebPushClient = new AdminWebPushClient($config, $logger);
 $adminNotificationService = new AdminNotificationService($database, $config, $adminWebPushClient, $mailer, $auditLogger, $logger);
 $notificationService = new NotificationService($database);
 $invitationService = new InvitationService($database, $config, $notificationService, $auditLogger);
+$deviceDetector = new DeviceDetector();
+$connectionTelemetryService = new ConnectionTelemetryService($database, $config, $deviceDetector, $logger, $auditLogger);
 $authTokenService = new AuthTokenService($database, $config, $auditLogger, $logger);
-$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger, $authTokenService, $adminNotificationService);
+$authService = new AuthService($database, $config, $passwordHasher, $playerIdGenerator, $invitationService, $mailer, $sessionManager, $auditLogger, $authTokenService, $adminNotificationService, $connectionTelemetryService);
 $authService->setRequestContext($request);
 $profileService = new ProfileService($database, $config, $auditLogger);
 $socialService = new SocialService($database, $profileService, $notificationService, $auditLogger, $adminNotificationService);
@@ -127,7 +135,7 @@ $gameSessionService = new GameSessionService($database, $worldService, $challeng
 $adminAuthService = new AdminAuthService($database, $config, $passwordHasher, $sessionManager, $auditLogger, $adminNotificationService);
 $adminAnalyticsService = new AdminAnalyticsService($database, $config, $profileService, $worldService);
 $adminUserManagementService = new AdminUserManagementService($database, $profileService, $adminAnalyticsService, $auditLogger, $adminNotificationService);
-$adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config, $adminNotificationService);
+$adminAccountModerationService = new AdminAccountModerationService($database, $authTokenService, $auditLogger, $config, $adminNotificationService, $connectionTelemetryService);
 $adminInvitationService = new AdminInvitationService($database, $config, $invitationService, $auditLogger);
 $adminLevelUnlockService = new AdminLevelUnlockService($database, $worldService, $notificationService, $auditLogger, $config);
 $suggestionService = new SuggestionService($database, $config, $worldService, $notificationService, $auditLogger, $adminNotificationService);
@@ -142,8 +150,10 @@ $suggestionController = new SuggestionController($config, $view, $csrf, $authSer
 $worldController = new WorldController($config, $view, $csrf, $authService, $worldService, $notificationService);
 $gameSandboxController = new GameSandboxController($config, $authService);
 $gameApiController = new GameApiController($config, $csrf, $authService, $worldService, $gameSessionService, $rateLimiter);
+$telemetryApiController = new TelemetryApiController($config, $csrf, $authService, $connectionTelemetryService, $rateLimiter);
 $adminAuthController = new AdminAuthController($config, $view, $csrf, $adminAuthService, $rateLimiter, $sessionManager, $adminNotificationService);
 $adminUsersController = new AdminUsersController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $auditLogger, $adminUserManagementService, $rateLimiter, $sessionManager, $adminAccountModerationService, $suggestionService, $adminNotificationService, $adminLevelUnlockService);
+$adminConnectionsController = new AdminConnectionsController($config, $view, $csrf, $adminAuthService, $adminAnalyticsService, $connectionTelemetryService, $auditLogger, $rateLimiter, $sessionManager, $suggestionService, $adminNotificationService);
 $adminInvitationsController = new AdminInvitationsController($config, $view, $csrf, $adminAuthService, $adminInvitationService, $rateLimiter, $sessionManager, $suggestionService, $adminNotificationService);
 $adminLevelsController = new AdminLevelsController($config, $view, $csrf, $adminAuthService, $adminLevelUnlockService, $auditLogger, $rateLimiter, $sessionManager, $suggestionService, $adminNotificationService);
 $adminSuggestionsController = new AdminSuggestionsController($config, $view, $csrf, $adminAuthService, $suggestionService, $rateLimiter, $sessionManager, $adminNotificationService);
@@ -218,6 +228,7 @@ $router->get('/api/v1/worlds/{worldSlug}', static fn (Request $req, array $param
 $router->post('/api/v1/game-sessions/start', static fn (Request $req): Response => $gameApiController->startSession($req));
 $router->post('/api/v1/game-sessions/heartbeat', static fn (Request $req): Response => $gameApiController->heartbeatSession($req));
 $router->post('/api/v1/game-sessions/submit', static fn (Request $req): Response => $gameApiController->submitSession($req));
+$router->post('/api/v1/telemetry/heartbeat', static fn (Request $req): Response => $telemetryApiController->heartbeat($req));
 
 // Panel de Administración (/merengue): PWA independiente, autenticación aislada, analítica, ideas y alertas Push
 $router->get('/merengue/manifest.webmanifest', static fn (): Response => $adminNotificationController->manifest());
@@ -243,6 +254,8 @@ $router->post('/merengue/levels/bulk-unlock', static fn (Request $req): Response
 $router->post('/merengue/levels/bulk-revoke', static fn (Request $req): Response => $adminLevelsController->bulkRevoke($req));
 $router->get('/merengue/invitations', static fn (Request $req): Response => $adminInvitationsController->index($req));
 $router->post('/merengue/invitations/{id}/revoke', static fn (Request $req, array $params): Response => $adminInvitationsController->revoke($req, $params));
+$router->get('/merengue/connections', static fn (Request $req): Response => $adminConnectionsController->index($req));
+$router->post('/merengue/connections/retention', static fn (Request $req): Response => $adminConnectionsController->runRetention($req));
 $router->get('/merengue/api/users/{id}/invitation-graph', static fn (Request $req, array $params): Response => $adminUsersController->invitationGraph($req, $params));
 $router->get('/merengue/api/users/{id}/friendship-graph', static fn (Request $req, array $params): Response => $adminUsersController->friendshipGraph($req, $params));
 $router->get('/merengue/suggestions', static fn (Request $req): Response => $adminSuggestionsController->index($req));

@@ -25,6 +25,7 @@ final class SecurityHeaders
 
         if ($isHttps) {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+            header('Accept-CH: Sec-CH-UA-Mobile, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version, Sec-CH-UA-Model');
         }
 
         /** @var array<string, string> $cspDirectives */

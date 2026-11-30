@@ -105,6 +105,8 @@ return [
         'game_session_heartbeat' => ['max_hits' => 120, 'window_seconds' => 600, 'block_seconds' => 120],
         'game_session_submit' => ['max_hits' => 60, 'window_seconds' => 600, 'block_seconds' => 300],
         'auth_refresh' => ['max_hits' => 30, 'window_seconds' => 600, 'block_seconds' => 300],
+        'telemetry_heartbeat' => ['max_hits' => 120, 'window_seconds' => 600, 'block_seconds' => 120],
+        'admin_connections_action' => ['max_hits' => 20, 'window_seconds' => 600, 'block_seconds' => 300],
     ],
 
     'admin' => [
@@ -147,6 +149,8 @@ return [
         'refresh_grace_seconds' => 30, // Ventana de gracia para peticiones concurrentes durante la rotación
         'token_secret' => '', // Recomendado: cadena aleatoria larga en config.local.php (si está vacía, se deriva automáticamente)
         'csrf_token_key' => '_smw_csrf_token',
+        // Lista de IPs o rangos CIDR de proxies confiables (dejar vacío en Arsys directo; rellenar solo si hay Cloudflare/reverse proxy).
+        'trusted_proxies' => [],
         'csp' => [
             'default-src' => "'self'",
             'script-src' => "'self'",
@@ -161,6 +165,17 @@ return [
             'base-uri' => "'self'",
             'form-action' => "'self'",
         ],
+    ],
+
+    'telemetry' => [
+        'enabled' => true,
+        'idle_timeout_minutes' => 30,
+        'heartbeat_interval_seconds' => 60,
+        'max_heartbeat_delta_seconds' => 75,
+        // Días que se conserva la IP completa antes de anonimizarla automáticamente (0 = sin anonimización automática)
+        'ip_retention_days' => 180,
+        // Días tras los cuales purgar filas muy antiguas del historial (0 = conservar indefinidamente sin IP completa)
+        'connection_retention_days' => 0,
     ],
 
     'logging' => [

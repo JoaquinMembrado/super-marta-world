@@ -20,6 +20,7 @@ final class AuthService
     private ?string $requestIp = null;
     private ?string $requestUserAgent = null;
     private ?string $requestAuthorization = null;
+    private ?Request $requestContext = null;
     private bool $userResolved = false;
 
     /** @var array<string, mixed>|null */
@@ -35,12 +36,14 @@ final class AuthService
         private readonly SessionManager $sessionManager,
         private readonly AuditLogger $audit,
         private readonly AuthTokenService $authTokens,
-        private readonly ?AdminNotificationService $adminNotifications = null
+        private readonly ?AdminNotificationService $adminNotifications = null,
+        private readonly ?ConnectionTelemetryService $telemetry = null
     ) {
     }
 
     public function setRequestContext(Request $request): void
     {
+        $this->requestContext = $request;
         $this->requestIsHttps = $request->isHttps();
         $this->requestIp = $request->ip();
         $this->requestUserAgent = $request->header('User-Agent');
@@ -398,6 +401,13 @@ final class AuthService
         ];
 
         $this->touchLastSeen($userId, true);
+        if ($this->telemetry !== null && $this->requestContext !== null) {
+            try {
+                $this->telemetry->recordLogin($userId, $this->requestContext, $tokenMeta['family_id'], 'login');
+            } catch (\Throwable) {
+                // Nunca bloquear el inicio de sesión del jugador por telemetría o migración pendiente.
+            }
+        }
 
         $this->userResolved = false;
         $this->resolvedUser = null;
@@ -416,11 +426,19 @@ final class AuthService
             : null;
 
         $tokenOwnerId = $this->authTokens->revokeCurrentTokens($this->requestIsHttps, 'logout', $knownFamilyId);
+        $userId = $sessionUserId ?? $tokenOwnerId;
+
+        if ($this->telemetry !== null) {
+            try {
+                $this->telemetry->closeCurrentSessionConnection($userId, $knownFamilyId, 'logout');
+            } catch (\Throwable) {
+            }
+        }
+
         $this->sessionManager->resetSession();
         $this->resolvedUser = null;
         $this->userResolved = true;
 
-        $userId = $sessionUserId ?? $tokenOwnerId;
         if ($userId !== null) {
             $this->audit->log($userId, 'logout', 'user', (string) $userId, [], $ipAddress ?? $this->requestIp);
         }
@@ -565,6 +583,12 @@ final class AuthService
             $markAllUsed->execute(['uid' => $userId]);
 
             $this->authTokens->revokeAllUserTokens($userId, 'password_reset', $pdo);
+            if ($this->telemetry !== null) {
+                try {
+                    $this->telemetry->closeAllUserConnections($userId, 'revoked', $pdo);
+                } catch (\Throwable) {
+                }
+            }
 
             $pdo->commit();
 
@@ -657,6 +681,12 @@ final class AuthService
             $upd->execute(['hash' => $newHash, 'ver' => $newVersion, 'uid' => $userId]);
 
             $this->authTokens->revokeAllUserTokens($userId, 'password_changed', $pdo);
+            if ($this->telemetry !== null) {
+                try {
+                    $this->telemetry->closeAllUserConnections($userId, 'revoked', $pdo);
+                } catch (\Throwable) {
+                }
+            }
 
             $pdo->commit();
 
@@ -672,6 +702,13 @@ final class AuthService
             if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['_smw_user'])) {
                 $_SESSION['_smw_user']['session_version'] = $newVersion;
                 $_SESSION['_smw_user']['token_family_id'] = $tokenMeta['family_id'];
+            }
+
+            if ($this->telemetry !== null && $this->requestContext !== null) {
+                try {
+                    $this->telemetry->recordLogin($userId, $this->requestContext, $tokenMeta['family_id'], 'login');
+                } catch (\Throwable) {
+                }
             }
 
             $this->userResolved = false;
@@ -735,6 +772,7 @@ final class AuthService
             $_SESSION['_smw_user']['nickname'] = (string) $user['nickname'];
             $_SESSION['_smw_user']['avatar_key'] = (string) $user['avatar_key'];
             $this->touchLastSeen((int) $user['id']);
+            $this->touchTelemetrySafely((int) $user['id'], is_string($_SESSION['_smw_user']['token_family_id'] ?? null) ? (string) $_SESSION['_smw_user']['token_family_id'] : null);
             $this->resolvedUser = $user;
             $this->userResolved = true;
             return $user;
@@ -758,10 +796,27 @@ final class AuthService
         $familyId = (string) $authResult['family_id'];
         $this->hydratePhpSession($user, $familyId);
         $this->touchLastSeen((int) $user['id']);
+        $this->touchTelemetrySafely((int) $user['id'], $familyId);
 
         $this->resolvedUser = $user;
         $this->userResolved = true;
         return $user;
+    }
+
+    private function touchTelemetrySafely(int $userId, ?string $familyId): void
+    {
+        if ($this->telemetry === null || $this->requestContext === null) {
+            return;
+        }
+        // El propio endpoint de heartbeat gestiona directamente la conexión en su transacción
+        if ($this->requestContext->path() === '/api/v1/telemetry/heartbeat') {
+            return;
+        }
+        try {
+            $this->telemetry->touchSessionActivity($userId, $this->requestContext, $familyId);
+        } catch (\Throwable) {
+            // Degradación silenciosa si la migración 014 aún no existe
+        }
     }
 
     /**
@@ -828,8 +883,10 @@ final class AuthService
         }
 
         $user = $result['user'];
-        $this->hydratePhpSession($user, (string) $result['family_id']);
+        $familyId = (string) $result['family_id'];
+        $this->hydratePhpSession($user, $familyId);
         $this->touchLastSeen((int) $user['id'], true);
+        $this->touchTelemetrySafely((int) $user['id'], $familyId);
         $this->resolvedUser = $user;
         $this->userResolved = true;
 
